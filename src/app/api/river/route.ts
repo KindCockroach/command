@@ -146,6 +146,12 @@ Return ONLY valid JSON:
     verdict.account_reason = `You named ${namedAccount}, so it's routed there. (Your stated account is law.)`
   }
 
+  // Phase 8 · B7: journal entries and stories never auto-become tasks or calendar events.
+  // Writing from the Story tab (Full Send, Story Studio) only ever becomes a post, or nothing.
+  if ((source === 'story' || source === 'journal') && (verdict.kind === 'task' || verdict.kind === 'event')) {
+    return NextResponse.json({ error: 'That read like a to-do, so nothing was filed: story and journal writing never turns into a task. Process it again to make a post from it.' })
+  }
+
   // Task capture: "remind me to..." → straight to the Tasks panel
   if (verdict.kind === 'task' && verdict.task_title) {
     const today = new Date().toISOString().split('T')[0]
