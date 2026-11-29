@@ -71,6 +71,7 @@ export type ContentPiece = {
   characters?: string[]            // roster names (db.characters), open and extensible; a dialogue card has several
   characters_by?: 'auto' | 'cap' | 'mandi' | null  // 'mandi' = she set them by hand; auto-tagging never overwrites hers
   filmed_at?: string | null        // she tapped Filmed ✓ in Content Day (it leaves the shoot list, like an uploaded video)
+  filmed_chars?: string[]          // Film View: on a multi-character card, the characters she has filmed so far; filmed_at is set once all are done
   // Phase 8 A7: a quote card. The words on it and where they came from, always labeled.
   quote?: QuoteSource | null
   quote_format?: QuoteFormat | null

@@ -117,13 +117,17 @@ export default function ContentDay() {
     && (!p.filmed_at || filmedNow.includes(p.id)) && !p.film_hold   // B4: declined / out for a rewrite = off the deck
   ), [posts, filmedNow])
 
-  // Character rail: counts are UNFILMED cards (the batch size for that outfit).
+  // Film View: a multi-character card is filmed one character at a time (each outfit is its own pass).
+  const isMulti = (p: ContentPiece) => (p.characters?.length ?? 0) > 1
+  const doneFor = (p: ContentPiece, ch: string) => !!p.filmed_at || (isMulti(p) && (p.filmed_chars ?? []).includes(ch))
+
+  // Character rail: counts are UNFILMED cards for that character (the batch size for that outfit).
   const rail = useMemo(() => {
     const counts = new Map<string, number>()
     for (const p of shoot) {
       if (p.filmed_at) continue
       const cs = p.characters?.length ? p.characters : [UNTAGGED]
-      for (const c of cs) counts.set(c, (counts.get(c) ?? 0) + 1)
+      for (const c of cs) if (!doneFor(p, c)) counts.set(c, (counts.get(c) ?? 0) + 1)
     }
     const order = roster.map(r => r.name)
     return [...counts.entries()].sort((a, b) => b[1] - a[1] || order.indexOf(a[0]) - order.indexOf(b[0]))
@@ -142,9 +146,9 @@ export default function ContentDay() {
   // The deck for this character: soonest date first; filmed ones drop to the bottom.
   const deck = useMemo(() => shoot
     .filter(p => character === UNTAGGED ? !p.characters?.length : (p.characters ?? []).includes(character))
-    .sort((a, b) => (a.filmed_at ? 1 : 0) - (b.filmed_at ? 1 : 0) || (dates[a.id] ?? '9999').localeCompare(dates[b.id] ?? '9999') || a.id - b.id)
+    .sort((a, b) => (doneFor(a, character) ? 1 : 0) - (doneFor(b, character) ? 1 : 0) || (dates[a.id] ?? '9999').localeCompare(dates[b.id] ?? '9999') || a.id - b.id)
   , [shoot, character, dates])
-  const left = deck.filter(p => !p.filmed_at).length
+  const left = deck.filter(p => !doneFor(p, character)).length
 
   // Open the asked-for card: switch to its character, then land on it. If it isn't on the shoot
   // list, say why instead of showing some other card.
@@ -195,13 +199,22 @@ export default function ContentDay() {
     fetch('/api/content', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, ...body }) }).then(r => r.json()).catch(() => null)
 
   // Filmed ✓ → greys out and drops to the bottom of the batch; it's gone next time she opens.
+  // A multi-character card: Filmed ✓ marks THIS character only; the card is filmed once every character is.
   const markFilmed = async (p: ContentPiece) => {
-    const on = !p.filmed_at
-    const at = on ? new Date().toISOString() : null
-    setPosts(ps => ps.map(x => x.id === p.id ? { ...x, filmed_at: at } : x))
-    if (on) setFilmedNow(f => [...f, p.id])
-    const r = await patch(p.id, { filmed_at: at })
-    if (!r || r.error) { setErr('Couldn’t save that. Try again.'); setPosts(ps => ps.map(x => x.id === p.id ? { ...x, filmed_at: p.filmed_at ?? null } : x)) }
+    const multi = isMulti(p) && character !== UNTAGGED
+    const on = !doneFor(p, character)
+    const chars = multi ? (on ? Array.from(new Set([...(p.filmed_chars ?? []), character])) : (p.filmed_chars ?? []).filter(c => c !== character)) : (p.filmed_chars ?? [])
+    const all = multi ? (p.characters ?? []).every(c => chars.includes(c)) : on
+    const at = all ? (p.filmed_at ?? new Date().toISOString()) : null
+    const body: Partial<ContentPiece> = multi ? { filmed_chars: chars, filmed_at: at } : { filmed_at: at }
+    setPosts(ps => ps.map(x => x.id === p.id ? { ...x, ...body } : x))
+    if (all) setFilmedNow(f => [...f, p.id])
+    if (multi && on) {
+      const rest = (p.characters ?? []).filter(c => !chars.includes(c))
+      setNote(rest.length ? `#${p.id}: ${charName(character)} done. Still to film on this card: ${rest.map(charName).join(', ')}.` : `#${p.id}: every character is filmed.`)
+    }
+    const r = await patch(p.id, body)
+    if (!r || r.error) { setErr('Couldn’t save that. Try again.'); setPosts(ps => ps.map(x => x.id === p.id ? { ...x, filmed_at: p.filmed_at ?? null, filmed_chars: p.filmed_chars } : x)) }
     // Stay on the next unfilmed card in this character (the filmed one moved to the bottom).
     if (on) setIdx(i => Math.min(i, Math.max(0, left - 2)))
   }
@@ -454,7 +467,7 @@ export default function ContentDay() {
               <button onClick={() => go(1)} disabled={deck.length < 2} aria-label="Next card" style={{ ...btn, padding: '7px' }}><ChevronRight size={16} /></button>
             </div>
 
-            <div style={{ opacity: cur.filmed_at ? 0.5 : 1, transition: 'opacity .2s' }}>
+            <div style={{ opacity: doneFor(cur, character) ? 0.5 : 1, transition: 'opacity .2s' }}>
               {view === 'film' ? (
                 <div className="cd-film">
                   <div>{ScriptBlock({ p: cur })}</div>
@@ -465,17 +478,17 @@ export default function ContentDay() {
 
             <div style={{ display: 'flex', gap: '8px', marginTop: '16px', alignItems: 'center', flexWrap: 'wrap' }}>
               <button onClick={() => markFilmed(cur)}
-                style={{ ...btn, padding: '11px 18px', fontSize: '14px', border: 0, background: cur.filmed_at ? '#2E8B60' : 'var(--purple)', color: '#fff' }}>
-                <Check size={15} /> {cur.filmed_at ? 'Filmed ✓ (tap to undo)' : 'Filmed ✓'}
+                style={{ ...btn, padding: '11px 18px', fontSize: '14px', border: 0, background: doneFor(cur, character) ? '#2E8B60' : 'var(--purple)', color: '#fff' }}>
+                <Check size={15} /> {isMulti(cur) && character !== UNTAGGED ? (doneFor(cur, character) ? `Filmed as ${charName(character)} ✓ (tap to undo)` : `Filmed as ${charName(character)} ✓`) : (cur.filmed_at ? 'Filmed ✓ (tap to undo)' : 'Filmed ✓')}
               </button>
-              {!cur.filmed_at && <>
+              {!doneFor(cur, character) && <>
                 <button onClick={() => { setAsk(null); go(1) }} disabled={deck.length < 2} title="Next card. This one stays in the deck." style={{ ...btn, padding: '10px 14px' }}>Skip</button>
                 <button onClick={() => setAsk(a => a?.kind === 'rewrite' ? null : { kind: 'rewrite', text: '' })} aria-expanded={ask?.kind === 'rewrite'} title="Cap has Ed write a new script; it comes back here" style={{ ...btn, padding: '10px 14px' }}>Rewrite…</button>
                 <button onClick={() => setAsk(a => a?.kind === 'decline' ? null : { kind: 'decline', text: '' })} aria-expanded={ask?.kind === 'decline'} title="Take it off the deck; Cap fills the gap" style={{ ...btn, padding: '10px 14px', color: 'var(--needs, #B3125A)' }}>Decline…</button>
               </>}
-              {cur.filmed_at && <span style={{ fontSize: '12px', color: 'var(--text-subtle)' }}>Moved to the bottom. It leaves Content Day next time you open it.</span>}
+              {doneFor(cur, character) && <span style={{ fontSize: '12px', color: 'var(--text-subtle)' }}>{cur.filmed_at ? 'Moved to the bottom. It leaves Content Day next time you open it.' : `Moved to the bottom of ${charName(character)}. It stays in the other characters’ rails until you film them.`}</span>}
             </div>
-            {ask && !cur.filmed_at && (
+            {ask && !doneFor(cur, character) && (
               <form onSubmit={e => { e.preventDefault(); holdCard(cur, ask.kind, ask.text.trim()) }} style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '10px', padding: '12px', borderRadius: '12px', border: '1px solid var(--border)', background: 'var(--surface-raised, var(--surface))' }}>
                 <label style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-muted)' }}>
                   {ask.kind === 'rewrite' ? 'What should change? (optional: Cap passes it to Ed)' : 'Why not this one? (optional: kept on the card)'}
