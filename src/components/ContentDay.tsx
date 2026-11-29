@@ -114,7 +114,7 @@ export default function ContentDay() {
   // The shoot list: scripted, not faceless, no video yet, not filmed (unless filmed just now).
   const shoot = useMemo(() => posts.filter(p =>
     !['published', 'archived'].includes(p.status) && (p.script ?? '').trim() && !isFaceless(p) && !hasVideo(p)
-    && (!p.filmed_at || filmedNow.includes(p.id))
+    && (!p.filmed_at || filmedNow.includes(p.id)) && !p.film_hold   // B4: declined / out for a rewrite = off the deck
   ), [posts, filmedNow])
 
   // Character rail: counts are UNFILMED cards (the batch size for that outfit).
@@ -204,6 +204,26 @@ export default function ContentDay() {
     if (!r || r.error) { setErr('Couldn’t save that. Try again.'); setPosts(ps => ps.map(x => x.id === p.id ? { ...x, filmed_at: p.filmed_at ?? null } : x)) }
     // Stay on the next unfilmed card in this character (the filmed one moved to the bottom).
     if (on) setIdx(i => Math.min(i, Math.max(0, left - 2)))
+  }
+
+  // B4: Skip (next card, stays in the deck), Rewrite (her note → Cap → Ed; leaves until it's back),
+  // Decline (leaves the deck, kept; Cap fills the gap). No reschedule here: dates are Cap's.
+  const [ask, setAsk] = useState<{ kind: 'rewrite' | 'decline'; text: string } | null>(null)
+  const [acting, setActing] = useState(false)
+  const holdCard = async (p: ContentPiece, kind: 'rewrite' | 'decline', text: string) => {
+    setActing(true); setErr('')
+    const r = await fetch('/api/contentday', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(kind === 'rewrite' ? { action: 'rewrite', id: p.id, note: text } : { action: 'decline', id: p.id, reason: text }) }).then(x => x.json()).catch(() => null)
+    setActing(false)
+    if (!r || r.error) { setErr(r?.error ?? 'Couldn’t do that. Try again.'); return }
+    setAsk(null)
+    const at = new Date().toISOString()
+    setPosts(ps => ps.map(x => x.id === p.id ? { ...x, film_hold: { kind: kind === 'rewrite' ? 'rewrite' : 'declined', at, note: text || undefined, handoff_id: r.handoff_id }, ...(kind === 'decline' ? { status: 'archived' as const } : {}) } : x))
+    setIdx(i => Math.max(0, Math.min(i, deck.length - 2)))
+    setNote(kind === 'rewrite'
+      ? `#${p.id} went to Cap for a new script. Ed writes it; it comes back to this deck on its same date.`
+      : `#${p.id} is off the deck (kept in the archive). Cap is filling the gap from the plan.`)
+    window.dispatchEvent(new Event('rise-data-changed'))
   }
 
   // Direction (emotion + camera per line) for a card that hasn't been directed yet.
@@ -448,8 +468,29 @@ export default function ContentDay() {
                 style={{ ...btn, padding: '11px 18px', fontSize: '14px', border: 0, background: cur.filmed_at ? '#2E8B60' : 'var(--purple)', color: '#fff' }}>
                 <Check size={15} /> {cur.filmed_at ? 'Filmed ✓ (tap to undo)' : 'Filmed ✓'}
               </button>
+              {!cur.filmed_at && <>
+                <button onClick={() => { setAsk(null); go(1) }} disabled={deck.length < 2} title="Next card. This one stays in the deck." style={{ ...btn, padding: '10px 14px' }}>Skip</button>
+                <button onClick={() => setAsk(a => a?.kind === 'rewrite' ? null : { kind: 'rewrite', text: '' })} aria-expanded={ask?.kind === 'rewrite'} title="Cap has Ed write a new script; it comes back here" style={{ ...btn, padding: '10px 14px' }}>Rewrite…</button>
+                <button onClick={() => setAsk(a => a?.kind === 'decline' ? null : { kind: 'decline', text: '' })} aria-expanded={ask?.kind === 'decline'} title="Take it off the deck; Cap fills the gap" style={{ ...btn, padding: '10px 14px', color: 'var(--needs, #B3125A)' }}>Decline…</button>
+              </>}
               {cur.filmed_at && <span style={{ fontSize: '12px', color: 'var(--text-subtle)' }}>Moved to the bottom. It leaves Content Day next time you open it.</span>}
             </div>
+            {ask && !cur.filmed_at && (
+              <form onSubmit={e => { e.preventDefault(); holdCard(cur, ask.kind, ask.text.trim()) }} style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '10px', padding: '12px', borderRadius: '12px', border: '1px solid var(--border)', background: 'var(--surface-raised, var(--surface))' }}>
+                <label style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-muted)' }}>
+                  {ask.kind === 'rewrite' ? 'What should change? (optional: Cap passes it to Ed)' : 'Why not this one? (optional: kept on the card)'}
+                </label>
+                <textarea autoFocus rows={2} value={ask.text} onChange={e => setAsk({ ...ask, text: e.target.value })}
+                  placeholder={ask.kind === 'rewrite' ? 'e.g. Shorter. Say it like you’re texting a friend.' : 'e.g. Not true for me anymore.'}
+                  style={{ width: '100%', boxSizing: 'border-box', fontFamily: 'inherit', fontSize: '16px', padding: '9px 11px', borderRadius: '10px', border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--text)', resize: 'vertical' }} />
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                  <button type="submit" disabled={acting} style={{ ...btn, border: 0, padding: '9px 16px', background: ask.kind === 'rewrite' ? 'var(--purple)' : 'var(--needs, #B3125A)', color: '#fff' }}>
+                    {acting ? <Loader2 size={13} style={{ animation: 'spin 1s linear infinite' }} /> : null}{ask.kind === 'rewrite' ? 'Send to Cap' : 'Decline it'}
+                  </button>
+                  <button type="button" onClick={() => setAsk(null)} style={{ ...btn, padding: '9px 14px' }}>Cancel</button>
+                </div>
+              </form>
+            )}
           </>
         )}
       </div>

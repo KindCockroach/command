@@ -35,6 +35,7 @@ export type ContentPiece = {
   image_prompt?: string            // AI image/video generation prompt for the visual
   onscreen_text?: string           // text overlay (video) or slide lines (carousel) — can differ from script
   music?: MusicPick                // Phase 8 · A8: the song for a video (Cap's pick on review, or Mandi's)
+  film_hold?: { kind: 'declined' | 'rewrite'; at: string; note?: string; handoff_id?: string | null }   // B4: off the Content Day deck (declined, or out for a script rewrite)
   hashtags?: string                // hashtags/metadata string
   media_url?: string               // primary visual (first slide) — kept for scheduling/preview compat
   media_urls?: string[]            // full carousel: ordered list of image/video URLs
@@ -162,6 +163,8 @@ export type HandoffKind =
   | 'write'           // Cap → Ed (short-form) or Pod (long-form): write the captions
   | 'review'          // Ed / Pod → Cap: drafts are in, confirm + schedule or send back
   | 'rewrite'         // Cap sent a draft back → the writer fixes exactly what Cap named
+  | 'script_rewrite'  // B4: Mandi asked for a new script on Content Day → Cap briefs Ed → back in the deck
+  | 'fill_gap'        // B4: Mandi declined a card on Content Day → Cap refills the empty slot
   | 'ed_check'        // OLD (before Nov 22, when Ed checked Cap's drafts); runs as a Cap review now
   | 'film_now'        // Her let Mandi film an idea right now → Cap puts it on Content Day and adjusts the plan
   | 'her_note'        // Her took what Mandi said → Commander (or Cap / the build log)

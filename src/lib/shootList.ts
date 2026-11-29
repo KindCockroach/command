@@ -19,5 +19,5 @@ export function isFaceless(p: ContentPiece): boolean {
 
 /** On the shoot list (ignoring "filmed just now" UI state). */
 export function needsFilming(p: ContentPiece): boolean {
-  return !['published', 'archived'].includes(p.status) && !!(p.script ?? '').trim() && !isFaceless(p) && !hasVideo(p) && !p.filmed_at
+  return !['published', 'archived'].includes(p.status) && !!(p.script ?? '').trim() && !isFaceless(p) && !hasVideo(p) && !p.filmed_at && !p.film_hold
 }
