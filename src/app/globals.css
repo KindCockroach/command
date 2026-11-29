@@ -572,3 +572,25 @@ button:active:not(:disabled) { transform: translateY(1px) scale(0.99); }
 .rec-link { display: inline; border: 0; padding: 0 2px; margin: 0; background: none; font: inherit; font-weight: var(--fw-bold); color: var(--act); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; border-radius: 4px; }
 .rec-link:hover { background: var(--surface-raised); }
 .rec-link:focus-visible { outline: 2px solid var(--act); outline-offset: 1px; }
+
+/* ── Phase 8 · B6: Media Inbox (Library › Media) ── */
+.mi { display: flex; flex-direction: column; gap: 14px; }
+.mi-head h2 { margin: 0 0 4px; font-size: var(--fs-lg); font-weight: var(--fw-bold); color: var(--text); }
+.mi-jobs { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 12px; background: var(--surface-raised); }
+.mi-job { display: flex; justify-content: space-between; gap: 10px; font-size: var(--fs-xs); }
+.mi-name { font-weight: var(--fw-bold); color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.mi-step { color: var(--text-muted); display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; }
+.mi-step.qc-err { padding: 2px 8px; }
+.mi-list { display: flex; flex-direction: column; gap: 10px; }
+.mi-item { display: flex; gap: 12px; padding: 10px; border-radius: 14px; box-shadow: inset 0 0 0 1px var(--border); }
+.mi-thumb { width: 72px; height: 96px; flex-shrink: 0; border-radius: 10px; overflow: hidden; background: #000; }
+.mi-thumb img, .mi-thumb video { width: 100%; height: 100%; object-fit: cover; }
+.mi-body { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; font-size: var(--fs-sm); color: var(--text); }
+.mi-top { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.mi-top b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.mi-tag { font-size: 11px; font-weight: var(--fw-bold); padding: 1px 9px; border-radius: 99px; background: var(--surface-raised); color: var(--text-muted); }
+.mi-tag.placed { background: var(--done-bg); color: var(--done); }
+.mi-tag.needs_work, .mi-tag.failed { background: var(--needs-bg); color: var(--needs); }
+.mi-note { font-size: var(--fs-xs); font-weight: var(--fw-bold); color: var(--text); line-height: 1.45; }
+.mi-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+.mi-hidden { display: flex; width: 100%; height: 100%; align-items: center; justify-content: center; font-size: 22px; background: var(--surface-raised); }

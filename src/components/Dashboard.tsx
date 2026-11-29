@@ -11,6 +11,7 @@ import SkillsPanel from './SkillsPanel'
 import ApprovalsPanel from './ApprovalsPanel'
 import LongformDesk from './LongformDesk'
 import MediaLibrary from './MediaLibrary'
+import MediaInbox from './MediaInbox'   // B6
 import UniversalCapture from './UniversalCapture'
 import ResearchPanel from './ResearchPanel'
 import HomeScreen from './HomeScreen'
@@ -77,7 +78,7 @@ const TABS: Tab[] = [
   ] },
   { id: 'library', label: 'Library', sub: 'Everything you’ve saved: notes, media, research, vision.', links: [{ href: '/brain', label: 'Brain', icon: <Brain size={14} /> }, { href: '/archive', label: 'Archive', icon: <Archive size={14} /> }], subs: [
     { id: 'notes', label: 'Notes', render: () => <NotesPanel /> },
-    { id: 'media', label: 'Media', keep: true, render: () => stack(<UniversalCapture key="a" />, <MediaLibrary key="b" />) },
+    { id: 'media', label: 'Media', keep: true, render: () => stack(<MediaInbox key="i" />, <UniversalCapture key="a" />, <MediaLibrary key="b" />) },
     { id: 'research', label: 'Research', keep: true, render: () => <ResearchPanel /> },
     { id: 'vision', label: 'Vision', render: () => <VisionPanel /> },
   ] },

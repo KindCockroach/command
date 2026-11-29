@@ -1098,6 +1098,20 @@ export type GuestComm = {
 // MEDIA MEMORY — what's actually IN a dropped file, so it's findable by meaning and
 // matchable to a thought. Keyed by the R2 object key. has_children flags kids so posts
 // can exclude those clips (hard rule: never use media with her children).
+// Phase 8 · B6: one file in the Media Inbox. Cap reads it (frames + transcript) and places it in an empty
+// planned slot, parks it as inventory with a reason, or says exactly what it needs. used_on = the accounts it
+// went to: a finished video goes to an account ONCE; a new edit is a new asset with parent_id.
+export type InboxAsset = {
+  id: number; url: string; key?: string | null; name: string; type: 'video' | 'image'; size?: number
+  parent_id?: number | null
+  status: 'placed' | 'parked' | 'needs_work' | 'failed'
+  description?: string; transcript?: string; has_children?: boolean
+  pick?: { account_id: string | null; job?: string; format?: string; verdict: 'place' | 'park' | 'needs_work'; reason: string; change?: string }
+  card_id?: number | null; calendar_date?: string | null
+  used_on: { account_id: string; card_id: number; at: string }[]
+  note?: string; created_at: string; updated_at: string
+}
+
 export type MediaMeta = {
   key: string
   description: string
@@ -1158,6 +1172,7 @@ export type Db = {
   next_line_id?: number
   inbox?: InboxBrief
   media_meta?: Record<string, MediaMeta>
+  media_inbox?: InboxAsset[]        // Phase 8 · B6: bulk-dropped media, Cap's pick for each, and where each was used
   trend_audio?: { audio: string; format: string; sounds?: string[]; suggestions?: TrendSuggestion[]; when: string }
   trend_audio_history?: TrendSuggestion[]   // A8: every sound the scout found, with its source + date (newest last)
   focus_product_id?: string   // RISE's current "primary order" — what the Brief line orbits (default 'reset')
