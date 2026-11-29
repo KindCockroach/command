@@ -149,6 +149,7 @@ ${ITEM_SHAPE}`,
       if (!transcript) return NextResponse.json({ error: 'transcript required' }, { status: 400 })
       const { fableText } = await import('@/lib/fable')
       const topicRaw = await fableText({
+        job: 'extract',
         maxTokens: 300,
         effort: 'low',
         instructions: 'From this podcast transcript, name the SINGLE topic most worth researching to deepen the next episode — the claim that needs evidence, the thread left dangling, or the question the audience will ask next. Return only the research topic as one plain sentence (a searchable phrase, not a title).',

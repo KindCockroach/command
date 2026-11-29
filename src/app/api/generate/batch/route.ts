@@ -245,7 +245,7 @@ CAROUSEL FORMAT (required for this batch): make "onscreen_text" a set of 5–8 n
       // still Fable-quality and let a full 5-post batch complete reliably.
       const output = BODY_WRITER === 'fable'
         ? await fableHooks(bodyInstructions, prompt, 16000, 'content', 'medium')
-        : await fableText({ instructions: bodyInstructions, input: prompt, maxTokens: 16000, effort: 'medium' })
+        : await fableText({ job: 'write_short', instructions: bodyInstructions, input: prompt, maxTokens: 16000, effort: 'medium' })
 
       const raw = output.trim().replace(/^```json\n?/, '').replace(/\n?```$/, '')
       const items: Array<Record<string, string>> = JSON.parse(raw)

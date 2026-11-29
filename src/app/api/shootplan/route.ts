@@ -72,7 +72,7 @@ Return ONLY valid JSON:
 Use labels HOOK, REASON, STEPS (you may have 2–3 STEPS beats), INTERRUPT, PAYOFF, CTA.`
 
   try {
-    const raw = await fableText({ instructions, input: `HER SCRIPT:\n${script.slice(0, 8000)}`, maxTokens: 4000, json: true, useClaude: true })
+    const raw = await fableText({ job: 'plan_judge', instructions, input: `HER SCRIPT:\n${script.slice(0, 8000)}`, maxTokens: 4000, json: true, useClaude: true })
     const parsed = JSON.parse(raw.match(/\{[\s\S]*\}/)?.[0] ?? '{}') as ShootPlan
     if (!parsed.mode) parsed.mode = dialogue ? 'dialogue' : 'solo'
     // Guard shape

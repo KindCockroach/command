@@ -20,6 +20,7 @@ export async function POST(req: NextRequest) {
   const watch = getWatchContext()
 
   const raw = await fableText({
+    job: 'write_short',
     useClaude: true, json: true, maxTokens: 6000, effort: 'medium',
     instructions: `⚑ READ THE ENTIRE TRANSCRIPT FIRST — beginning to END — before you write anything. The opening is throat-clearing; the STRONGEST idea (the golden thread) almost always lands in the middle or back half, after she's warmed up. Do NOT build from the intro. Find the single most valuable, most surprising, most quotable thing she says across the WHOLE episode, and build all three posts from THAT thread. If your hook could have been written from the first 2 minutes alone, you grabbed the wrong thing — go deeper into the episode and rewrite it.
 

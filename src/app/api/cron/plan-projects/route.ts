@@ -48,7 +48,7 @@ Ground everything in the project's real description/notes — never invent scope
 { "next_action": "her single most important NEXT step, in her voice (usually the first 'mine' task)", "tasks": [ { "text": "the step in her voice", "owner": "mine" | "commander" } ] } — 3 to 6 tasks.`
     const input = `PROJECT: ${p.name}\nSTATUS: ${p.status} · priority ${p.priority} · ${p.progress ?? 0}% done\n${p.next_action ? `CURRENT NEXT ACTION (keep if still right): ${p.next_action}\n` : ''}DESCRIPTION: ${p.description || '(none)'}\nNOTES / SOURCE MATERIAL:\n${(p.notes || '(none)').slice(0, 3000)}`
     try {
-      const raw = await fableText({ instructions, input, maxTokens: 1100, effort: 'low' })
+      const raw = await fableText({ job: 'plan_judge', instructions, input, maxTokens: 1100, effort: 'low' })
       const parsed = JSON.parse(raw.match(/\{[\s\S]*\}/)?.[0] ?? '{}') as { next_action?: string; tasks?: Array<{ text?: string; owner?: string } | string> }
       const rawTasks = Array.isArray(parsed.tasks) ? parsed.tasks : []
       const tasks = rawTasks

@@ -119,7 +119,7 @@ Reply ONLY with JSON: {"captions": {${targets.map(p => `"${p}": "..."`).join(', 
 
   let parsed: { captions?: Record<string, string>; cover_note?: string } = {}
   try {
-    parsed = JSON.parse(await fableText({ instructions, input: facts, json: true, maxTokens: writer === 'pod' ? 2000 : 1600 }))
+    parsed = JSON.parse(await fableText({ job: 'write_short', instructions, input: facts, json: true, maxTokens: writer === 'pod' ? 2000 : 1600 }))
   } catch (e) {
     return { error: `${WRITER_NAME[writer]} couldn’t write: ${e instanceof Error ? e.message : 'the writer didn’t answer'}` }
   }

@@ -38,6 +38,7 @@ export async function POST(req: NextRequest) {
   let onscreen = '', caption = '', hashtags = '', title = 'Voice clip'
   try {
     const out = await fableText({
+      job: 'write_short',
       maxTokens: 1800,
       useClaude: true,
       json: true,

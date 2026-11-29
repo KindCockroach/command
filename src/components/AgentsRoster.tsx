@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { ChevronDown, MessageCircle } from 'lucide-react'
 import { AGENTS } from '@/lib/agentRoster'
 import { TalkToCapThread } from './TalkToCap'
+import JobTable from './JobTable'
 
 // Phase 7 · the Agents tab: the 11 real agents (RISE_Agent_SOPs.md, Draft 2, plus the Phase 4
 // chain: writers write, Ed checks, Cap reviews and schedules, Her presents, Mandi approves),
@@ -15,7 +16,7 @@ export default function AgentsRoster() {
   const [chat, setChat] = useState<string | null>(null)            // whose chat is open
   const [rolled, setRolled] = useState<Record<string, boolean>>({}) // skills lists she rolled up / opened
   useEffect(() => { fetch('/api/skills').then(r => r.json()).then(d => setSkills(d?.skills ?? [])).catch(() => setSkills([])) }, [])
-  return (
+  return (<>
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 16 }}>
       {AGENTS.map(a => {
         const mine = (skills ?? []).filter(s => s.owner === a.key)
@@ -54,5 +55,6 @@ export default function AgentsRoster() {
         )
       })}
     </div>
-  )
+    <JobTable />
+  </>)
 }

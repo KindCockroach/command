@@ -50,6 +50,7 @@ export async function POST(req: NextRequest) {
     ).join('\n')
 
     const out = await fableText({
+      job: 'sort',
       cheap: true, // shredding is classification — the cheap model is plenty
       maxTokens: 4000,
       instructions: `You are the COMMANDER — RISE's content sorting-hat. FIRST, read the whole drop and OUTLINE it: find every DISTINCT valuable point/story/hook it contains and name each one's GOLDEN THREAD (the single most valuable thing that point says — the spine and future headline of its post). This outlining IS the shred: a piece with several valuable points becomes several posts, ONE golden thread each — never crowd two threads into one post, never merge two ideas into one point, and don't let a strong point get buried as a footnote to another. Then, for EACH point, decide which accounts it should become a post for.
@@ -93,6 +94,7 @@ Return ONLY valid JSON:
       if (!acct) continue
       try {
         const out = await fableText({
+          job: 'write_short',
           maxTokens: 2000,
           useClaude: true,
           json: true,

@@ -46,7 +46,7 @@ MOST IMPORTANT — CAPTURE THE FORMAT SKELETON. The words/format ARE the show fo
   const input = `HER ACCOUNTS & NICHES:\n${niches}\n\nCAPTURED TREND CONTENT (from the accounts she watches):\n${trendContent || '(none captured yet — give her the best evergreen skeletons for her niches instead, clearly marked as general)'}\n\nReturn a compact digest with TWO sections:\n\n1) "🔥 TRENDING THIS WEEK" — 5-8 short bullets grouped by niche: "[TOPIC/HOOK/BUZZWORD] — what it is — why it fits [account] — the angle." Pull real hashtags/buzzwords from the captured content.\n\n2) "🧬 FORMATS TO MIRROR" — 3-5 reusable on-screen-text SKELETONS (fill-in-the-blank with [SLOTS]) drawn from the captured posts, each with: the skeleton, one line on the rhythm/beats, and which account(s) it fits. These are templates RISE will fill with her stories.\n\nEnd with one line: "THIS WEEK'S BEST BET: <the single strongest move>".`
 
   try {
-    const digest = await fableText({ instructions, input, maxTokens: 2500, useClaude: true })
+    const digest = await fableText({ job: 'plan_judge', instructions, input, maxTokens: 2500, useClaude: true })
     const clean = (digest || '').trim()
     if (!clean) throw new Error('empty digest')
 

@@ -24,6 +24,7 @@ export async function POST(req: NextRequest) {
     : 'VOICE: Mandi Beck — warm, direct, no fluff.'
 
   const output = await fableText({
+    job: 'write_short',
     maxTokens: 8000,
     effort: 'medium',
     instructions: `Generate ${n} DISTINCT variations of one post — for volume testing (post them all, let engagement pick the winner). Each variation keeps the core idea but changes the angle/hook meaningfully.

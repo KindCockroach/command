@@ -33,7 +33,7 @@ export async function proofread<T extends Fields>(fields: T): Promise<{ fields: 
   if (!Object.keys(todo).length || JSON.stringify(todo).length > 16000) return { fields, fixes: [] }
   let out: { fields?: Fields; fixes?: string[] }
   try {
-    out = JSON.parse(extractJsonObject(await fableText({ json: true, maxTokens: 4000,
+    out = JSON.parse(extractJsonObject(await fableText({ job: 'verify', json: true, maxTokens: 4000,
       instructions: `You are Cap doing a final proofread of Mandi's own writing before it saves. Fix ONLY: misspellings, typos, doubled words, missing or wrong punctuation, apostrophes (its/it's, your/you're), and a lowercase letter starting a sentence. Do NOT change her wording, word choice, voice, slang, swearing, sentence fragments she wrote on purpose, emphasis (ALL CAPS or lowercase style), emojis, line breaks, spacing between paragraphs, links, [words](https://…) links, {placeholders}, names, @handles or #hashtags. If a field needs nothing, return it exactly as given. List each fix as "before → after" (short). Reply ONLY with JSON: {"fields":{same keys},"fixes":["teh → the"]}`,
       input: JSON.stringify(todo) })))
   } catch { return { fields, fixes: [] } }

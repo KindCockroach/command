@@ -58,7 +58,7 @@ async function research(kind: 'owl' | 'ten', s: Story): Promise<{ text: string; 
     try { return { text: await researchWithWeb({ instructions: ask, input, maxTokens: 1500, maxSearches: 3 }), live: true } }
     catch { /* fall through to knowledge-only */ }
   }
-  return { text: await fableText({ instructions: `${ask}\nYou have NO live web access right now: say what you know, mark it as not checked live, and leave sources empty rather than invent them.`, input, json: true, maxTokens: 800 }), live: false }
+  return { text: await fableText({ job: 'scout', instructions: `${ask}\nYou have NO live web access right now: say what you know, mark it as not checked live, and leave sources empty rather than invent them.`, input, json: true, maxTokens: 800 }), live: false }
 }
 
 const parse = <T,>(t: string): T => JSON.parse(extractJsonObject(t)) as T
@@ -73,7 +73,7 @@ export async function runStory(h: Handoff) {
   if (!s.parent_id) {
     let parts: { title: string; text: string; branch?: string }[] = []
     try {
-      const out = parse<{ stories?: { title: string; text: string; branch?: string }[] }>(await fableText({ json: true, maxTokens: 2500,
+      const out = parse<{ stories?: { title: string; text: string; branch?: string }[] }>(await fableText({ job: 'extract', json: true, maxTokens: 2500,
         instructions: `You are Cora, the journalist on Mandi's Story desk. ${skillPrompt('cora-untangle')}\nIf this is ONE story, return it as one. If several stories are tangled together, separate them and give each a short plain name. Keep her exact words for each part; don't add any. For each, say which branch it belongs to: "wfh" if it is about AI, building RISE, the podcast or making money with AI; "joyful_media" if it is about mindfulness, her inner life, motherhood or the Reset. Joyful Media never touches AI. Reply ONLY with JSON: {"stories":[{"title":"","text":"","branch":"joyful_media|wfh"}]}`,
         input: cut(s.raw, 10000) }))
       parts = (out.stories ?? []).filter(p => p?.text?.trim().length > 40).slice(0, 5)
@@ -113,7 +113,7 @@ export async function runStory(h: Handoff) {
   const formRule = s.branch === 'wfh' ? 'This is the WFH branch, so the form is "teleprompter" (Medium belongs to Joyful Media).' : 'This is the Joyful Media branch: "medium" for a written story, or "teleprompter" if it is better said to camera.'
   let out: { holds?: boolean; why?: string; title?: string; take?: string; headline?: string; beats?: unknown; emphasis?: string; form?: string; ideas?: { text?: string; why?: string }[] }
   try {
-    out = parse(await fableText({ json: true, maxTokens: 1500,
+    out = parse(await fableText({ job: 'plan_judge', json: true, maxTokens: 1500,
       instructions: `You are Cora, the journalist on Mandi's Story desk. You form the story; you never write the piece.\n${skillPrompt('cora-form-story')}\nA story HOLDS when there is a turn, a stranger would care, it serves the goal, and it is Mandi's to tell (not a child's or a family member's private moment). If it doesn't hold, say why in one plain line. Never present a guess as a finding; use only Owl's solid facts as facts. ${formRule}\n${ideaAsk('cora')}\nReply ONLY with JSON: {"holds":true,"why":"","title":"","take":"","headline":"","beats":[],"emphasis":"","form":"medium|teleprompter","ideas":[{"text":"","why":""}]}`,
       input: `GOAL: ${s.goal}\nCAMPAIGN: ${s.campaign}\nBRANCH: ${s.branch}\n\nOWL (facts): solid: ${facts.solid.join(' | ') || 'none'} · uncertain: ${facts.uncertain.join(' | ') || 'none'}\nTEN (angle): taken: ${angle.taken.join(' | ') || 'none'} · open: ${angle.open || 'none'} · shareable: ${angle.shareable || '?'}\n\nTHE STORY (Mandi's words):\n${cut(s.raw, 8000)}` }))
   } catch (e) { patchStory(s.id, { status: 'failed' }); return failHandoff(h.id, `Cora couldn’t form it: ${e instanceof Error ? e.message : 'no answer'}`) }
@@ -185,7 +185,7 @@ export async function runFindStories(h: Handoff) {
   const seeds: string[] = cached && Date.now() - Date.parse(cached.at) < 7 * 86400000 && cached.count === well.length ? [...cached.seeds] : []
   for (const c of seeds.length ? [] : chunks) {
     try {
-      const out = JSON.parse(extractJsonObject(await fableText({ json: true, maxTokens: 1800,
+      const out = JSON.parse(extractJsonObject(await fableText({ job: 'extract', json: true, maxTokens: 1800,
         instructions: `You are Cora, the journalist on Mandi's Story desk, reading her own Instagram captions from ${c.label}. Find the story seeds: real moments, turns, confessions, recurring truths, contradictions, things she did that most people wouldn't. For each, quote HER exact words (short) with the date. Skip generic inspiration. Never use a child's name or a real person's name in your summary. Up to 8. Reply ONLY with JSON: {"seeds":[{"seed":"one plain line","quote":"her exact words","date":""}]}`,
         input: c.lines.map(l => `[${l.date}] ${cut(l.cap, 600)}`).join('\n\n') })) ) as { seeds?: { seed: string; quote: string; date: string }[] }
       for (const s of (out.seeds ?? []).slice(0, 8)) if (s?.seed) seeds.push(`(${s.date}) ${cut(s.seed, 200)} | “${cut(s.quote ?? '', 220)}”`)
@@ -202,7 +202,7 @@ export async function runFindStories(h: Handoff) {
 
   let out: { stories?: { title: string; take: string; why_now: string; branch: string; form: string; headlines: string[]; her_lines: { date: string; line: string }[]; holds_because: string }[] }
   try {
-    out = JSON.parse(extractJsonObject(await fableText({ json: true, useClaude: true, maxTokens: 6000,
+    out = JSON.parse(extractJsonObject(await fableText({ job: 'write_long', json: true, useClaude: true, maxTokens: 6000,
       instructions: `You are Cora, the journalist on Mandi's Story desk. You've read every caption she has posted since 2015 (the seeds below). Find the 6 to 8 most compelling stories in her life and work: the takes ONLY she has, given who she is now and what she's building. Some can braid seeds across years (a thread that runs from 2016 to now). A story holds when there's a turn, a stranger would care, and it's hers to tell (not a child's or a family member's private moment).
 For each: title (plain working name); take (one sentence: what the story IS); why_now (why it matters given what she's building now); branch ("joyful_media" for mindfulness/inner life/motherhood; "wfh" only if it's about AI or building with AI; Medium belongs to Joyful Media); form ("medium" or "teleprompter"); headlines (exactly 3); her_lines (2–4 of her exact quotes with dates, from the seeds); holds_because (one line).
 ${HEADLINE_RULES}
@@ -224,7 +224,7 @@ Reply ONLY with JSON: {"stories":[{"title":"","take":"","why_now":"","branch":""
     // One punch-up pass when the headlines lean generic.
     if (headlines.filter(x => BANNED_HEAD.test(x)).length >= 2) {
       try {
-        const fix = JSON.parse(extractJsonObject(await fableText({ json: true, useClaude: true, maxTokens: 600, instructions: `You are Cora. Rewrite these headlines so a stranger stops scrolling. Use a concrete detail from HER lines.\n${HEADLINE_RULES}\nReply ONLY with JSON: {"headlines":["","",""]}`, input: `THE STORY: ${s.take}\nHER LINES:\n${s.her_lines.map(l => `"${l.line}" (${l.date})`).join('\n')}\nTOO GENERIC:\n${headlines.join('\n')}` })))
+        const fix = JSON.parse(extractJsonObject(await fableText({ job: 'write_short', json: true, useClaude: true, maxTokens: 600, instructions: `You are Cora. Rewrite these headlines so a stranger stops scrolling. Use a concrete detail from HER lines.\n${HEADLINE_RULES}\nReply ONLY with JSON: {"headlines":["","",""]}`, input: `THE STORY: ${s.take}\nHER LINES:\n${s.her_lines.map(l => `"${l.line}" (${l.date})`).join('\n')}\nTOO GENERIC:\n${headlines.join('\n')}` })))
         const better = asLines(fix.headlines, 3, 160)
         if (better.length >= 2) headlines = better
       } catch { /* keep the first set, flagged */ }

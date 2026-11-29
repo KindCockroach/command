@@ -172,6 +172,7 @@ export async function POST(req: NextRequest) {
   const audiences = getAllAudiences().map(a => `- id:"${a.id}" ${a.name} — ${audienceLine(a.id)}`).join('\n')
 
   const raw = await fableText({
+    job: 'write_short',
     maxTokens: 12000,
     effort: 'medium',
     imageUrl: fileType?.startsWith('image') ? fileUrl : undefined,

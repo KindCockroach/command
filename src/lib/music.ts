@@ -43,7 +43,7 @@ What it is: ${cut([c.script, c.description].filter(Boolean).join(' / '), 700) ||
 TRENDING SOUNDS (from the scout, each with a source and date):
 ${verified.length ? verified.map((s, i) => `${i + 1}. ${s.sound} (trending for: ${s.trending_for || '?'}; checked ${s.checked_at.slice(0, 10)})`).join('\n') : '(none verified in the last two weeks)'}`
   let p: { trend_index?: number | null; pick?: string; artist?: string; why?: string } = {}
-  try { p = JSON.parse(extractJsonObject(await fableText({ cheap: true, json: true, maxTokens: 300, instructions, input }))) } catch { return null }
+  try { p = JSON.parse(extractJsonObject(await fableText({ job: 'extract', cheap: true, json: true, maxTokens: 300, instructions, input }))) } catch { return null }
   const t = typeof p.trend_index === 'number' ? verified[p.trend_index - 1] : undefined
   const pick = (p.pick ?? '').trim() || t?.sound.split('—')[0].replace(/["“”']/g, '').trim() || ''
   if (!pick) return null

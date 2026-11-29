@@ -56,8 +56,8 @@ ${catalog}
 Return ONLY JSON: {"headline": "...", "intro": "1–2 sentences reflecting back what she told you", "features": [{"name": "exact catalog name", "why": "...", "first_step": "..."}], "closing": "one sentence inviting her to book a call"}`
   const input = `NAME: ${c.name}\nBUSINESS: ${c.business || '—'}\nWEBSITE: ${c.website || '—'}\n\nANSWERS:\n${answerLines(answers).join('\n')}\n\nRULES-BASED READ: score ${result.score} (${result.level}); top opportunities: ${result.top.map(o => o.title).join(', ')}; ~${result.hours_per_month} hrs/month recoverable.`
   try {
-    const raw = await fableText({ instructions, input, maxTokens: 2500, json: true, useClaude: true })
-      .catch(() => fableText({ instructions, input, maxTokens: 2500, json: true }))
+    const raw = await fableText({ job: 'write_short', instructions, input, maxTokens: 2500, json: true, useClaude: true })
+      .catch(() => fableText({ job: 'write_short', instructions, input, maxTokens: 2500, json: true }))
     const kit = await parseKit(raw)
     const names = new Set(RISE_FEATURES.map(f => f.name))
     const features = (Array.isArray(kit?.features) ? kit!.features : [])

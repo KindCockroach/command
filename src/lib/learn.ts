@@ -26,6 +26,7 @@ export async function learnFromFeedback(opts: {
   if (!feedback) return []
   try {
     const out = await fableText({
+      job: 'extract',
       instructions: `Mandi gave feedback to redirect a caption's voice. Distill the DEEP, durable preference behind her feedback into AT MOST ONE specific craft rule (under 25 words, imperative voice) a content generator can obey FOREVER — capture the taste (her rhythm, what she rejects, the tone she wants), never a one-off fact. If the feedback is too vague to generalize, is generic advice ("use clear language", "be concise", "engage the reader"), or is already covered by her core rules below, return an empty array. Return ONLY a JSON array of strings.\n\nHER CORE RULES (don't repeat these):\n${coreList()}`,
       input: `POST: ${opts.title}\n\nHER FEEDBACK: ${feedback}\n\nCAPTION BEFORE:\n${opts.before}\n\nCAPTION AFTER (following her feedback):\n${opts.after}`,
       maxTokens: 400,
@@ -66,6 +67,7 @@ export async function learnFromEdits(opts: {
 
   try {
     const out = await fableText({
+      job: 'extract',
       instructions: `Mandi hand-edited a post. Study what she changed across the fields below and distill the DEEP pattern behind her edits into AT MOST ONE specific, durable craft rule (under 25 words, imperative voice) a content generator can obey forever. Look for TASTE — specificity over description, pain over pictures, her rhythm, the words she deletes, the tone she adds, what she made shorter — never surface wording or one-off facts. If the change is trivial (a typo, a single swapped word), the rule would be generic advice ("use clear language", "be concise", "engage the reader"), or her core rules below already say it, return an empty array. Return ONLY a JSON array of strings.\n\nHER CORE RULES (don't repeat these):\n${coreList()}`,
       input: `POST: ${opts.title}\n\n${diff}`,
       maxTokens: 500,

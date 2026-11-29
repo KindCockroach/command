@@ -17,6 +17,7 @@ async function tanClean(raw: string): Promise<{ text: string; cleaned: boolean }
   if (!raw.trim() || words > 4000 || !process.env.OPENAI_API_KEY) return { text: raw, cleaned: false }
   try {
     const out = await fableText({
+      job: 'extract',
       instructions: `${SYSTEM_PROMPTS.tan}\n\nClean the transcript below: fix obvious mis-hears and add light paragraph breaks. KEEP EVERY WORD and her exact meaning — never summarize, shorten, or omit. Return ONLY the cleaned transcript, nothing else.`,
       input: raw,
       maxTokens: Math.min(8000, Math.ceil(words * 2) + 500),

@@ -82,7 +82,7 @@ ${cut(note.body, 6000)}`
 
   let picks: Pick[] = []
   try {
-    const raw = await fableText({ useClaude: true, json: true, maxTokens: 3000, instructions, input })
+    const raw = await fableText({ job: 'plan_judge', useClaude: true, json: true, maxTokens: 3000, instructions, input })
     picks = (JSON.parse(extractJsonObject(raw)).picks ?? []) as Pick[]
   } catch (e) { failHandoff(h.id, `Cap couldn’t read the digest: ${e instanceof Error ? e.message : 'no answer'}`); return }
   if (!picks.length) { failHandoff(h.id, 'Cap came back with no verdicts. Retry.'); return }

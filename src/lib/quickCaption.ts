@@ -58,7 +58,7 @@ export async function quickCaption(inp: QuickInput): Promise<QuickResult | { err
   let acct = fixed, why = fixed ? 'You chose it.' : ''
   if (!acct) {
     try {
-      const raw = await fableText({ cheap: true, json: true, maxTokens: 200,
+      const raw = await fableText({ job: 'sort', cheap: true, json: true, maxTokens: 200,
         instructions: `You are Cap. ${ROLE_LINES.cap}\nPick the ONE account this post belongs on. Reply ONLY with JSON: {"account_id":"","why":"one plain line"}`,
         input: `ACCOUNTS:\n${live.map(a => `- ${a.id} (${a.handle}): ${cut(a.topic ?? '', 140)}`).join('\n')}\n\nHER CONTEXT: ${cut(context, 800)}\n${inp.transcript ? `WHAT SHE SAYS IN THE VIDEO: ${cut(inp.transcript, 1200)}` : ''}` })
       const p = JSON.parse(extractJsonObject(raw)) as { account_id?: string; why?: string }
@@ -78,7 +78,7 @@ export async function quickCaption(inp: QuickInput): Promise<QuickResult | { err
   let out: { onscreen_text?: string; caption?: string; cta?: string; hashtags?: string } = {}
   if (fields.length) {
     try {
-      const raw = await fableText({ useClaude: true, json: true, maxTokens: 1500, imageUrls: [...(isImage ? [inp.mediaUrl!] : []), ...frames],
+      const raw = await fableText({ job: 'write_short', useClaude: true, json: true, maxTokens: 1500, imageUrls: [...(isImage ? [inp.mediaUrl!] : []), ...frames],
         instructions: `You are Ed. ${ROLE_LINES.ed}
 Mandi made this herself (a one-off from her own brain). Write ONLY what she asked for. Keep her words where she gave them; don't invent a story she didn't tell.
 ${craftFor(acct.id)}

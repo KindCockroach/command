@@ -82,7 +82,7 @@ export async function runInterviewPrep(h: Handoff) {
   for (let k = 0; k < well.length; k += 120) {
     const chunk = well.slice(k, k + 120)
     try {
-      const out = JSON.parse(extractJsonObject(await fableText({ json: true, maxTokens: 1800,
+      const out = JSON.parse(extractJsonObject(await fableText({ job: 'extract', json: true, maxTokens: 1800,
         instructions: `${CORA}\nRead these captions of hers. Note every place she touches loss or grief, depression or a dark season, anxiety or fear, even in passing or under a joke. For each, write the question a good journalist would want to ask her (what she left out, what happened right before, the detail behind the line, what she'd say now). Quote HER exact words (short) with the date. Up to 6. Reply ONLY with JSON: {"notes":[{"theme":"loss|depression|anxiety|other","question":"","why":"what in the caption raised it","quote":"her exact words","date":""}]}`,
         input: chunk.map(l => `[${l.date}] ${cut(l.cap, 600)}`).join('\n\n') }))) as { notes?: { theme: string; question: string; why: string; quote: string; date: string }[] }
       for (const n of (out.notes ?? []).slice(0, 6)) if (n?.question && n.quote && inWell(n.quote)) raw.push(`[${theme(n.theme)}] (${cut(n.date ?? '', 30)}) “${cut(n.quote, 240)}” → Q: ${cut(n.question, 240)} (why: ${cut(n.why ?? '', 160)})`)
@@ -93,7 +93,7 @@ export async function runInterviewPrep(h: Handoff) {
   // Pass 2: the notebook. Merge duplicates, order gentle → deep, balance the three themes.
   let book: { theme: string; question: string; why: string; quotes: { date: string; line: string }[] }[] = []
   try {
-    const out = JSON.parse(extractJsonObject(await fableText({ json: true, useClaude: true, maxTokens: 5000,
+    const out = JSON.parse(extractJsonObject(await fableText({ job: 'plan_judge', json: true, useClaude: true, maxTokens: 5000,
       instructions: `${CORA}\nThese are your notes from reading all ${well.length} of her captions. Build your interview notebook: 12 to 15 questions. Merge notes about the same moment (keep up to 3 of her quotes). Balance loss, depression and anxiety. Order them gentle → deep: start with concrete, easy-to-answer moments; the hardest go later. Each question is ONE short open question (under 30 words), concrete, about a moment, and could only be asked of her. Quotes must be copied exactly from the notes.
 Only loss, depression or anxiety (use "other" only for something clearly tied to one of them, at most 2). Drop notes that are just upbeat updates.
 ${QUESTION_RULES}
@@ -111,7 +111,7 @@ Reply ONLY with JSON: {"notebook":[{"theme":"loss|depression|anxiety|other","que
   const weak = notebook.filter(n => BANNED_Q.test(n.question))
   if (weak.length) {
     try {
-      const fix = JSON.parse(extractJsonObject(await fableText({ json: true, useClaude: true, maxTokens: 2000,
+      const fix = JSON.parse(extractJsonObject(await fableText({ job: 'write_short', json: true, useClaude: true, maxTokens: 2000,
         instructions: `${CORA}\nRewrite each of these interview questions so it asks for the scene. Keep it about the same moment, built from her quote.\n${QUESTION_RULES}\nReply ONLY with JSON: {"questions":[{"id":"","question":""}]}`,
         input: weak.map(n => `id ${n.id} · her words: “${n.quotes[0]?.line ?? ''}” · question: ${n.question}`).join('\n') }))) as { questions?: { id: string; question: string }[] }
       for (const q of fix.questions ?? []) { const n = notebook.find(x => x.id === q.id); if (n && q.question && !BANNED_Q.test(q.question)) n.question = cut(String(q.question), 300) }
@@ -160,7 +160,7 @@ export async function answerInterview(id: string, text: string, opts: { skip?: b
   let out: { ack?: string; charged?: { point: string; her_words: string; why: string; theme: string }[]; next?: string; followup?: string; unsafe_now?: boolean } = {}
   if (!crisis) {
     try {
-      out = JSON.parse(extractJsonObject(await fableText({ json: true, useClaude: true, maxTokens: 900,
+      out = JSON.parse(extractJsonObject(await fableText({ job: 'read_route', json: true, useClaude: true, maxTokens: 900,
         instructions: `${CORA}
 She just answered. Do three things:
 1. "charged": the charged points in THIS answer, if any. Charge = a specific sensory detail, a turn (before/after), a contradiction, a belief she held then vs now, something she seems to be saying out loud for the first time, a line a struggling woman would screenshot. For each: point (one plain line), her_words (copied EXACTLY from her answer, 4–40 words), why (why it's charged), theme. Zero is fine; don't inflate.
@@ -225,7 +225,7 @@ export async function runInterviewShape(h: Handoff) {
   const charged = iv.charged.filter(c => !(c.note_id && offLimits.has(c.note_id)))
   let out: { stories?: { title: string; reader: string; take: string; why_now: string; headlines: string[]; opening: string; beats: string[]; interview_lines: string[]; her_lines: { date: string; line: string }[]; holds_because: string }[] }
   try {
-    out = JSON.parse(extractJsonObject(await fableText({ json: true, useClaude: true, maxTokens: 6000,
+    out = JSON.parse(extractJsonObject(await fableText({ job: 'write_long', json: true, useClaude: true, maxTokens: 6000,
       instructions: `${CORA}
 The interview is done. Shape 3 to 5 Medium pieces from the CHARGED POINTS (one charged point, or two that belong together, per piece). Each piece is written to ONE reader: a specific woman struggling with loss, depression or anxiety right now (be concrete: where she is, what she's doing at 2am, what she's stopped telling people). The piece is Mandi's lived experience, not advice, not treatment, no promise that it gets better on a timeline.
 For each: title (working name); reader (one sentence); take (one sentence: what the piece IS, the turn only Mandi has); why_now (one line); headlines (exactly 3); opening (the first line of the piece, built from her own interview words, can be a direct quote); beats (4–6 short beats: the moment → before → the turn → what she does now → what she'd hand the reader); interview_lines (2–4 things she SAID, copied exactly from the transcript); her_lines (0–3 caption quotes from the notebook, copied exactly, with dates); holds_because (one line).
@@ -245,7 +245,7 @@ Reply ONLY with JSON: {"stories":[{"title":"","reader":"","take":"","why_now":""
     if (headlines.length < 2) continue
     if (headlines.filter(x => BANNED_HEAD.test(x)).length >= 2) {
       try {
-        const fix = JSON.parse(extractJsonObject(await fableText({ json: true, useClaude: true, maxTokens: 600, instructions: `You are Cora. Rewrite these headlines so a stranger who is struggling stops scrolling. Use a concrete detail from what she SAID.\n${HEADLINE_RULES}\nReply ONLY with JSON: {"headlines":["","",""]}`, input: `THE PIECE: ${s.take}\nWHAT SHE SAID:\n${interview_lines.map(l => `"${l}"`).join('\n')}\nTOO GENERIC:\n${headlines.join('\n')}` })))
+        const fix = JSON.parse(extractJsonObject(await fableText({ job: 'write_short', json: true, useClaude: true, maxTokens: 600, instructions: `You are Cora. Rewrite these headlines so a stranger who is struggling stops scrolling. Use a concrete detail from what she SAID.\n${HEADLINE_RULES}\nReply ONLY with JSON: {"headlines":["","",""]}`, input: `THE PIECE: ${s.take}\nWHAT SHE SAID:\n${interview_lines.map(l => `"${l}"`).join('\n')}\nTOO GENERIC:\n${headlines.join('\n')}` })))
         const better = asLines(fix.headlines, 3, 160)
         if (better.length >= 2) headlines = better
       } catch { /* keep the first set, flagged */ }

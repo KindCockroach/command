@@ -57,7 +57,7 @@ export async function edCheck(text: string, ctx: { branch: BranchId; kind: LongK
   // The read a pattern can't do. Cheap; never decides alone (it only adds reasons).
   if (process.env.OPENAI_API_KEY) {
     try {
-      const out = JSON.parse(await fableText({ cheap: true, json: true, maxTokens: 400,
+      const out = JSON.parse(await fableText({ job: 'verify', cheap: true, json: true, maxTokens: 400,
         instructions: 'You are Ed, the editor, checking a draft for guardrails only. Flag ONLY real problems: (1) a real person named other than Mandi herself (public figures and companies are fine); (2) a child\'s name, face description, school, or other identifying detail; (3) a hurtful line about a real person (an ex, a family member) that should be transmuted; (4) wording that implies the reader will earn money; (5) a claim to treat or cure a condition. Quote the words. Reply ONLY with JSON: {"flags":[{"kind":"name|kid|hurtful|income|treatment","quote":"","fix":"one line"}]} (empty list if clean).',
         input: cut(t, 9000) })) as { flags?: { kind: string; quote: string; fix: string }[] }
       // Mandi is the author: her own name is never a guardrail problem.
@@ -137,7 +137,7 @@ Reply ONLY with JSON: {"title":"","subtitle":"","body":""}`
   const input = `${rec.brief}\n\n${well.length ? `HER WORDS FROM THE WELL (her own past captions):\n${well.map(w => `- ${w.cap}`).join('\n')}` : wellStatus().loaded ? '' : '(The Well isn’t loaded here.)'}${fixes}`
   let out: { title?: string; subtitle?: string; body?: string }
   // Pod writes with the Claude writer when its key is set (her voice holds better); gpt-4o otherwise.
-  try { out = JSON.parse(extractJsonObject(await fableText({ instructions, input, json: true, useClaude: true, maxTokens: 5000 }))) }
+  try { out = JSON.parse(extractJsonObject(await fableText({ job: 'write_long', instructions, input, json: true, useClaude: true, maxTokens: 5000 }))) }
   catch (e) { return failHandoff(h.id, `Pod couldn’t write it: ${e instanceof Error ? e.message : 'no answer'}`) }
   if (!out.body?.trim()) return failHandoff(h.id, 'Pod came back with an empty draft. Retry.')
   const draft: LongDraft = { title: cut(out.title || rec.title, 160), subtitle: out.subtitle ? cut(out.subtitle, 240) : undefined, body: cut(out.body, 12000), written_by: 'pod', written_at: nowIso() }

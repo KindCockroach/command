@@ -44,6 +44,7 @@ export async function POST(req: NextRequest) {
 
   try {
     const script = (await fableText({
+      job: 'write_short',
       instructions: `${craftFor(piece.account_id)}\n\nWrite a natural SPOKEN script for a creator/avatar to say straight to camera — first person, conversational, exactly how a real person actually talks. NOT a caption read aloud, NOT written prose.
 
 HARD RULE: the script must NOT restate or paraphrase the on-screen text or the caption. Those already exist on screen; the spoken words ADD a different layer — a deeper cut, a story, the thing between the lines. If your draft echoes the on-screen text or caption, rewrite it to say something new.

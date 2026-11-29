@@ -48,7 +48,7 @@ Return ONLY valid JSON: { "title": "...", "hooks": ["..."], "caption": "...", "h
   const once = async (): Promise<Draft> => {
     // maxTokens 8000 — the craft rules make the prompt long and adaptive thinking
     // eats budget; 3000 left no room for the JSON output (it came back empty).
-    const raw = await fableText({ useClaude: true, json: true, maxTokens: 8000, instructions, input })
+    const raw = await fableText({ job: 'write_short', useClaude: true, json: true, maxTokens: 8000, instructions, input })
     let p: Partial<Draft> = {}
     try { p = JSON.parse(raw.match(/\{[\s\S]*\}/)?.[0] ?? '{}') } catch { /* fall through */ }
     return {

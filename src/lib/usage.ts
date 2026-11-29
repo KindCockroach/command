@@ -9,6 +9,7 @@
 // the frequently-written content DB isn't bloated by usage rows. On Railway it
 // lands on the same volume as the DB (DB_PATH's dir), so it survives restarts.
 import fs from 'fs'
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { cleanJsonBody } from './jsonkit'
 import OpenAI from 'openai'
 import path from 'path'
@@ -106,6 +107,14 @@ export function unpricedModels(days = 30): string[] {
   return [...out]
 }
 
+// Routing R1: the job a call is doing. fable.ts wraps each model call in withJob(), and
+// logUsage reads it here, so a row written from deep inside the OpenAI client's fetch
+// still carries the job without every caller passing it down.
+export type JobStamp = { job: string; tier?: string; reason?: string }
+const jobStore = new AsyncLocalStorage<JobStamp>()
+export function withJob<T>(stamp: JobStamp, fn: () => Promise<T>): Promise<T> { return jobStore.run(stamp, fn) }
+export const currentJob = (): JobStamp | undefined => jobStore.getStore()
+
 // Which route is spending? Middleware puts the path on every request as
 // x-rise-route; outside a request (scripts, timers) it's 'background'.
 async function currentRoute(): Promise<string> {
@@ -158,6 +167,10 @@ export function logUsage(e: {
   reason?: string
 }) {
   const ts = new Date().toISOString()
+  const stamp = currentJob()
+  const job = e.job ?? stamp?.job
+  const tier = e.tier ?? stamp?.tier
+  const reason = e.reason ?? stamp?.reason
   ;(async () => {
     const route = e.route ?? (await currentRoute())
     append({
@@ -173,9 +186,9 @@ export function logUsage(e: {
       ...(e.cacheWriteTokens ? { cacheWriteTokens: e.cacheWriteTokens } : {}),
       ...(e.cacheReadTokens ? { cacheReadTokens: e.cacheReadTokens } : {}),
       ...(e.searches ? { searches: e.searches } : {}),
-      ...(e.job ? { job: e.job } : {}),
-      ...(e.tier ? { tier: e.tier } : {}),
-      ...(e.reason ? { reason: e.reason.slice(0, 200) } : {}),
+      ...(job ? { job } : {}),
+      ...(tier ? { tier } : {}),
+      ...(reason ? { reason: reason.slice(0, 200) } : {}),
     })
   })().catch(() => { /* never throw from logging */ })
 }

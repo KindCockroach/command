@@ -16,6 +16,7 @@ export async function POST(req: NextRequest) {
   if (!ask || !String(ask).trim()) return NextResponse.json({ error: 'ask required' }, { status: 400 })
 
   const out = await fableText({
+    job: 'plan_judge',
     maxTokens: 1400,
     instructions: `You document Mandi Beck building in public. She asked her content system (RISE) to do something; that ask — and how it got solved — is content, because her audience (overwhelmed creative moms/founders) wants the SAME result.
 

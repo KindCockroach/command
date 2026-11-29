@@ -23,6 +23,7 @@ export async function POST(req: NextRequest) {
   if (!material.trim()) return NextResponse.json({ error: 'This post has no words yet to match footage to.' }, { status: 400 })
 
   const out = await fableText({
+    job: 'extract',
     cheap: true,
     maxTokens: 1600,
     instructions: `You are Mandi's b-roll director. Faceless does NOT mean AI-generated — it means REAL life shot beautifully. Given a post, suggest actual footage/photos she could capture or likely ALREADY HAS, that pair with the story's feeling and transformation. Concrete, shootable, ordinary-life moments — not stock, not AI renders.

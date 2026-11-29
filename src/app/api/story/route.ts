@@ -54,6 +54,7 @@ Return a JSON object with ALL of these fields:
 
   try {
     const response = await fableText({
+      job: 'write_long',
       // This asks for a LOT (Medium article + 2 captions + 5 slides + stand-up bit +
       // more). 4000 tokens truncated the JSON mid-output, so JSON.parse threw and the
       // whole kit came back empty. 16000 gives it room to finish.

@@ -15,7 +15,7 @@ export async function POST(req: NextRequest) {
   const { dump } = await req.json()
   if (!dump?.trim()) return NextResponse.json({ error: 'dump required' }, { status: 400 })
 
-  const raw = await fableText({
+  const raw = await fableText({ job: 'write_short',
     useClaude: true, json: true, maxTokens: 6000,
     instructions: `You are Mandi's story editor — a warm, sharp developmental editor who makes her a better storyteller.
 

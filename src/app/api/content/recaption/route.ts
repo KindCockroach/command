@@ -46,6 +46,7 @@ Return ONLY valid JSON: { "caption": "the full ready-to-post caption, ending wit
 
   try {
     const output = await fableText({
+      job: 'write_short',
       instructions: 'You rewrite a single Instagram caption in the author\'s voice, obeying her feedback and the craft laws. Return only valid JSON.',
       input: prompt,
       maxTokens: 2000,

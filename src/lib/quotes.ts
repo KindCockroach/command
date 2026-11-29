@@ -72,7 +72,7 @@ export const pointsAtRealPerson = (s: string) => REAL_PERSON.test(s)
 /** Ed softens a line so no real person is named or blamed, keeping as much of her wording as he can. */
 export async function softenLine(text: string, accountId: string | null): Promise<string | null> {
   try {
-    const raw = await fableText({ json: true, useClaude: true, maxTokens: 800,
+    const raw = await fableText({ job: 'write_short', json: true, useClaude: true, maxTokens: 800,
       instructions: `You are Ed. ${PROTECT_PEOPLE}\nRewrite the line below so it passes that test. Keep her wording, rhythm and joke wherever you can; change only what names, blames or exposes a real person. Same length or shorter. Reply ONLY with JSON: {"line":""}`,
       input: `${accountId ? `Account: ${accountId}\n` : ''}THE LINE:\n${text}` })
     const out = JSON.parse(extractJsonObject(raw)) as { line?: string }
@@ -111,7 +111,7 @@ export async function fillQuoteCard(id: number, format: QuoteFormat): Promise<{ 
   const isCarousel = format === 'carousel'
   let out: { ref?: string; kind?: string; text?: string; slides?: string[]; title?: string; job?: string } = {}
   try {
-    out = JSON.parse(extractJsonObject(await fableText({ json: true, useClaude: true, maxTokens: 1800,
+    out = JSON.parse(extractJsonObject(await fableText({ job: 'write_short', json: true, useClaude: true, maxTokens: 1800,
       instructions: `You are Ed, writing a quote card for Mandi Beck. ${ROLE_LINES.ed} Cap planned it as: ${FORMAT_LABEL[format]}.
 ${craftFor(c.account_id)}
 ${QUOTE_RULES}

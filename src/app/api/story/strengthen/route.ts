@@ -14,6 +14,7 @@ export async function POST(req: NextRequest) {
   if (!story) return NextResponse.json({ error: 'story required' }, { status: 400 })
 
   const raw = await fableText({
+    job: 'write_short',
     useClaude: true, json: true, maxTokens: 4000,
     instructions: `You are Mandi's story editor. She answered your questions about one of her stories. Rebuild the story STRONGER — in HER voice, using HER new details. This is still a STORY (something she could tell out loud in 30-60 seconds), not a caption or post.
 

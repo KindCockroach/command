@@ -32,7 +32,7 @@ export async function POST(req: NextRequest) {
   const input = `HER THOUGHT:\n${String(thought).trim()}\n\nHER MEDIA (key — description [tags]):\n${list}\n\nReturn ONLY JSON: {"matches":[{"key":"<exact key>","reason":"one short line on why this clip fits the thought"}]} — up to 5, best first. If nothing truly fits, return {"matches":[]}.`
 
   try {
-    const raw = await fableText({ cheap: true, json: true, maxTokens: 700, instructions, input })
+    const raw = await fableText({ job: 'sort', cheap: true, json: true, maxTokens: 700, instructions, input })
     let p: { matches?: Array<{ key?: string; reason?: string }> } = {}
     try { p = JSON.parse(raw.match(/\{[\s\S]*\}/)?.[0] ?? '{}') } catch { /* empty */ }
     const valid = new Set(described.map(m => m.key))

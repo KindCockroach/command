@@ -38,6 +38,7 @@ export async function POST(req: NextRequest) {
 
   try {
     const raw = await fableText({
+      job: 'write_short',
       useClaude: true, json: true, maxTokens: 3000,
       instructions: `Re-voice this post for a different account. Keep the core idea; rewrite it in the new account's voice and rules.
 NEW ACCOUNT: ${account.handle} (${account.brand_name}) — ${account.topic}. Tone: ${account.tone}. ${account.offer ? `Offer: ${account.offer}.` : ''}

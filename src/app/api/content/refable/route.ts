@@ -78,6 +78,7 @@ Caption: ${piece.description ?? ''}`
 
     try {
       const output = await fableText({
+        job: 'write_short',
         instructions: 'You are a master storyteller re-writing content to make people FEEL something. Show, never tell. Obey the FORMAT shape exactly. Return only valid JSON.',
         input: prompt,
         maxTokens: 3000,

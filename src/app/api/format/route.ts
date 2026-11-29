@@ -78,7 +78,7 @@ Return ONLY valid JSON:
 
   // maxTokens must leave room for adaptive THINKING + the JSON on Sonnet 5 — 1600 got
   // eaten by thinking and streamed back empty. Retry once if the first pass is blank.
-  const write = () => fableText({ useClaude: true, json: true, maxTokens: 3500, instructions, input: `THE FORMAT SKELETON TO MIRROR (keep its exact shape):\n${skeleton}` })
+  const write = () => fableText({ job: 'write_short', useClaude: true, json: true, maxTokens: 3500, instructions, input: `THE FORMAT SKELETON TO MIRROR (keep its exact shape):\n${skeleton}` })
   const parse = (raw: string) => { try { return JSON.parse(raw.match(/\{[\s\S]*\}/)?.[0] ?? '{}') } catch { return {} } }
   let p: { title?: string; onscreen?: string; caption?: string; hashtags?: string[] } = parse(await write())
   if (!p.onscreen && !p.caption) p = parse(await write())

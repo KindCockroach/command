@@ -15,7 +15,8 @@ import {
   type ContentPiece,
 } from './db'
 import { logUsage } from './usage'
-import { budgetGate } from './spendCap'
+import { budgetGate, BudgetError } from './spendCap'
+import { route, withThinkingRoom } from './router'
 import { safeJson } from './jsonkit'
 
 const ANTHROPIC_URL = 'https://api.anthropic.com/v1/messages'
@@ -201,18 +202,35 @@ Hard rules:
   const messages: Array<Record<string, unknown>> = [{ role: 'user', content: rawInput }]
   let summary = ''
 
-  for (let step = 0; step < MAX_STEPS; step++) {
-    await budgetGate({ model: AGENT_MODEL, inputChars: system.length + JSON.stringify(messages).length + JSON.stringify(TOOLS).length, maxOutTokens: 4000, kind: 'sorting-hat' })
+  // Routing R1: this loop is an 'act_tools' job. Off (the default) = AGENT_MODEL, as before.
+  let r = route('act_tools')
+  const callModel = async (): Promise<AnthropicMsg> => {
+    const model = r.on ? r.model : AGENT_MODEL
+    const maxTokens = r.on ? withThinkingRoom(4000, r.effort) : 4000
+    await budgetGate({ model, inputChars: system.length + JSON.stringify(messages).length + JSON.stringify(TOOLS).length, maxOutTokens: maxTokens, kind: 'sorting-hat' })
     const res = await fetch(ANTHROPIC_URL, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': ANTHROPIC_VERSION },
-      body: safeJson({ model: AGENT_MODEL, max_tokens: 4000, system, tools: TOOLS, messages }),
+      body: safeJson({ model, max_tokens: maxTokens, ...(r.on ? { output_config: { effort: r.effort } } : {}), system, tools: TOOLS, messages }),
     })
     const data = (await res.json()) as AnthropicMsg
     if (!res.ok) throw new Error(`Sorting Hat API error (${res.status}): ${data?.error?.message ?? 'unknown error'}`)
+    return data
+  }
+
+  for (let step = 0; step < MAX_STEPS; step++) {
+    let data: AnthropicMsg
+    try { data = await callModel() }
+    catch (e) {
+      // A routed model that can't take the first step: run this drop the old way.
+      if (!(r.on && step === 0) || e instanceof BudgetError) throw e
+      r = { ...r, on: false, tier: 'legacy', reason: `fell back to the old model: ${e instanceof Error ? e.message : String(e)}` }
+      data = await callModel()
+    }
     logUsage({
       provider: 'anthropic',
-      model: AGENT_MODEL,
+      model: r.on ? r.model : AGENT_MODEL,
+      job: r.job, tier: r.on ? r.tier : 'legacy', ...(r.reason ? { reason: r.reason } : {}),
       kind: 'sorting-hat',
       inputTokens: data.usage?.input_tokens ?? 0,
       outputTokens: data.usage?.output_tokens ?? 0,
@@ -224,6 +242,7 @@ Hard rules:
     for (const b of blocks) if (b.type === 'text' && b.text?.trim()) trace.push({ type: 'thinking', text: b.text.trim() })
 
     const toolUses = blocks.filter(b => b.type === 'tool_use')
+    if (data.stop_reason === 'refusal') { summary = 'The model declined to sort this one (its safety filter stopped the reply). Nothing was made from it.'; break }
     if (data.stop_reason !== 'tool_use' || toolUses.length === 0) {
       summary = blocks.filter(b => b.type === 'text').map(b => b.text ?? '').join('\n').trim()
       break

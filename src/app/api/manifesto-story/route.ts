@@ -18,6 +18,7 @@ export async function POST(req: NextRequest) {
   const voice = acct ? `Write the STORY in ${acct.handle}'s voice (${acct.tone || 'warm, plain'}).` : 'Write the STORY in Mandi Beck\'s voice: warm, plain, no throw-pillow lines.'
 
   const out = await fableText({
+    job: 'write_short',
     maxTokens: 1600,
     useClaude: true,
     json: true,

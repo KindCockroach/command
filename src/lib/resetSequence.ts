@@ -321,7 +321,7 @@ subject under 60 characters; preheader under 90; cta_label 2-5 words; ps optiona
 
   let out: { subject?: string; preheader?: string; body?: string; cta_label?: string; button?: string; ps?: string; extras?: Record<string, string> } = {}
   try {
-    out = JSON.parse(await fableText({ instructions, input, json: true, maxTokens: 1400 }))
+    out = JSON.parse(await fableText({ job: 'write_short', instructions, input, json: true, maxTokens: 1400 }))
   } catch (err) {
     setEmail(key, x => { x.status = x.body ? 'sent_back' : 'brief' })
     return failHandoff(h.id, `Ed couldn’t write it: ${err instanceof Error ? err.message : 'no answer'}`)
@@ -354,7 +354,7 @@ export async function runEmailReview(h: Handoff) {
   // Mandi's own notes win: Cap checks the draft actually follows them, and sends it back if not.
   if (e.mandi_notes?.length && e.written_by !== 'mandi') {
     try {
-      const v = JSON.parse(await fableText({ cheap: true, json: true, maxTokens: 300,
+      const v = JSON.parse(await fableText({ job: 'verify', cheap: true, json: true, maxTokens: 300,
         instructions: 'You check whether an email draft follows the owner\'s notes exactly. Be strict about what a note actually says: if it says no selling or no mention of something, any mention fails. But only flag a clear break of a note, never a vibe or an implication; when in doubt, follows=true. The everyday word \"reset\" (as in rest, breathe, start fresh) is not a mention of The Reset (the paid event); only the event counts. Reply ONLY with JSON: {"follows":true,"why":"one line naming what breaks the note, if anything"}',
         input: `HER NOTES:\n${e.mandi_notes.map(n => '- ' + n).join('\n')}\n\nTHE DRAFT:\nSubject: ${e.subject}\nPreview: ${e.preheader}\n${e.body}\nButton: ${e.cta === 'none' ? '(none)' : e.cta_label}\n${e.ps ? `P.S. ${e.ps}` : "(no P.S.)"}` })) as { follows?: boolean; why?: string }
       if (v.follows === false) chk.reasons.unshift(`Doesn’t follow Mandi’s note: ${String(v.why ?? '').slice(0, 200)} Her note wins over the brief.`)

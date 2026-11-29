@@ -66,7 +66,7 @@ export async function fillCardBasics(id: number): Promise<{ filled: string[]; er
   const isCarousel = c.type === 'carousel'
   let out: { title?: string; hook?: string; job?: string; job_why?: string; caption?: string; film?: string } = {}
   try {
-    out = JSON.parse(extractJsonObject(await fableText({ json: true, useClaude: true, maxTokens: 3000,
+    out = JSON.parse(extractJsonObject(await fableText({ job: 'write_short', json: true, useClaude: true, maxTokens: 3000,
       instructions: `You are Ed, writing the missing pieces of ONE card for Mandi Beck. Cap picks the post's job. Write ONLY the fields listed as NEEDED; leave the rest empty. Never contradict what's already on the card; build from it.
 ${voice}
 ${craftFor(c.account_id)}
@@ -106,7 +106,7 @@ export async function pickJobs(ids: number[]): Promise<number> {
   for (let i = 0; i < cards.length; i += 25) {
     const batch = cards.slice(i, i + 25)
     try {
-      const raw = await fableText({ json: true, cheap: true, maxTokens: 1500,
+      const raw = await fableText({ job: 'sort', json: true, cheap: true, maxTokens: 1500,
         instructions: `You are Cap. For each post, pick its ONE job: "reach" (get in front of new women who don't follow yet), "authority" (stop being seen as a peer; the one to learn from), or "dms" (turn the ones already watching into DMs). Use each post's number (after #) as its id, one entry per post, in the same order. Reply ONLY with JSON: {"jobs":[{"id":${batch[0].id},"job":"reach"}]}`,
         input: batch.map(c => `#${c.id} [${c.type}] ${cut(c.title, 80)} | ${cut(c.onscreen_text || c.script || c.description || '', 200)}`).join('\n') })
       const out = JSON.parse(extractJsonObject(raw)) as { jobs?: { id: number | string; job: string }[] }

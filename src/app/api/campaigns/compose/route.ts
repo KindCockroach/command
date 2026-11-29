@@ -40,7 +40,7 @@ Rules: the subject stops the scroll; the first line opens a curiosity gap; ONE c
 
   const input = `GOAL: ${typeof b.goal === 'string' && b.goal.trim() ? b.goal.trim() : '(reconnect warmly and invite them to the next step)'}${feedback ? `\n\nMANDI'S FEEDBACK ON THE LAST DRAFT — revise accordingly: ${feedback}\n\nPREVIOUS DRAFT:\n${previous}` : ''}`
 
-  const raw = await fableText({ instructions, input, json: true, maxTokens: 2800 })
+  const raw = await fableText({ job: 'write_short', instructions, input, json: true, maxTokens: 2800 })
   let emails: unknown[] = []
   try { const j = JSON.parse(raw); emails = Array.isArray(j.emails) ? j.emails : [] } catch { emails = [] }
   if (!emails.length) return NextResponse.json({ error: 'Cap came back empty — try again or add a clearer goal.' }, { status: 502 })

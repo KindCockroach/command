@@ -77,8 +77,8 @@ export async function POST(req: NextRequest) {
     const recent = (guest.comms ?? []).slice(-5).map(c => `${c.at.slice(0, 10)} ${c.direction} ${c.channel}: ${(c.subject ? c.subject + ' — ' : '') + c.body.slice(0, 300)}`).join('\n')
     const input = `GUEST: ${guest.name}${guest.show ? ` (${guest.show})` : ''}\n${booking ? `BOOKING: ${booking.date} at ${booking.time} CT\n` : ''}WHY SHE'S ON: ${guest.why || ''}\nNOTES: ${guest.notes || ''}\n${recent ? `RECENT COMMUNICATIONS:\n${recent}\n` : ''}${body.steer ? `MANDI'S STEER: ${body.steer}\n` : ''}`
     try {
-      const raw = await fableText({ instructions, input, maxTokens: 1500, json: true, useClaude: true })
-        .catch(() => fableText({ instructions, input, maxTokens: 1500, json: true }))
+      const raw = await fableText({ job: 'write_short', instructions, input, maxTokens: 1500, json: true, useClaude: true })
+        .catch(() => fableText({ job: 'write_short', instructions, input, maxTokens: 1500, json: true }))
       const out = await parseKit(raw)
       if (!out) return NextResponse.json({ error: 'The draft came back garbled — try again.' }, { status: 502 })
       return NextResponse.json({ ok: true, subject: String(out.subject || ''), body: String(out.body || '') })

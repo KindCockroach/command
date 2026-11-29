@@ -47,6 +47,7 @@ Return ONLY valid JSON: { "title": "...", "onscreen_text": "...", "script": "...
 
   try {
     const output = await fableText({
+      job: 'write_short',
       instructions: 'You are a master storyteller integrating the author\'s own edits into her post. Her words are the direction — build around them, never over them. Return only valid JSON.',
       input: prompt,
       maxTokens: 3000,

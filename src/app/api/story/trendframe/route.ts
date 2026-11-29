@@ -29,6 +29,7 @@ export async function POST(req: NextRequest) {
   const watch = getWatchContext()
 
   const raw = await fableText({
+    job: 'write_short',
     useClaude: true, json: true, maxTokens: 4000,
     instructions: `You are a trend-savvy creative director. Cross-reference this story with what's CURRENTLY winning (the tracked-accounts intelligence below) and produce a production plan: how to frame it, and exactly what it looks like frame by frame.
 

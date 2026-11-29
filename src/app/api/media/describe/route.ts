@@ -22,7 +22,7 @@ const ASK = `Return ONLY JSON:
 Be literal and specific so it is searchable later.`
 
 async function describeImage(f: Incoming) {
-  const raw = await fableText({ cheap: true, json: true, imageUrl: f.url, maxTokens: 400, instructions: INSTRUCTIONS, input: ASK })
+  const raw = await fableText({ job: 'extract', cheap: true, json: true, imageUrl: f.url, maxTokens: 400, instructions: INSTRUCTIONS, input: ASK })
   let p: { description?: string; tags?: string[]; vibe?: string; has_children?: boolean } = {}
   try { p = JSON.parse(raw.match(/\{[\s\S]*\}/)?.[0] ?? '{}') } catch { /* leave empty */ }
   if (!p.description && !(p.tags && p.tags.length)) return null

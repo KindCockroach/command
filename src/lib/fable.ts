@@ -9,8 +9,9 @@
 // because it needs the server-side web_search tool 4o doesn't carry here.
 import OpenAI from 'openai'
 import { safeJson } from './jsonkit'
-import { logUsage, trackedOpenAI } from './usage'
-import { budgetGate } from './spendCap'
+import { logUsage, trackedOpenAI, withJob } from './usage'
+import { budgetGate, BudgetError } from './spendCap'
+import { route, withThinkingRoom, type Job, type Route } from './router'
 
 export const WRITER_MODEL = 'gpt-4o'
 export const CHEAP_MODEL = 'gpt-4o-mini'
@@ -32,6 +33,36 @@ const ANTHROPIC_URL = 'https://api.anthropic.com/v1/messages'
 const ANTHROPIC_VERSION = '2023-06-01'
 
 type Effort = 'low' | 'medium' | 'high'
+
+// ── Routing R1 ────────────────────────────────────────────────────────────────
+// Every model call names its job. When the router switch is on for that job the call runs
+// on the table's model (lib/router.ts); when it is off, or the routed call fails or is
+// declined, it runs exactly as it did before R1. The job, tier and any reason are stamped
+// on the usage row either way.
+async function routed<T>(job: Job, ctx: { images?: boolean }, onRoute: (r: Route) => Promise<T>, legacy: () => Promise<T>): Promise<T> {
+  const r = route(job, ctx)
+  if (r.on) {
+    try { return await withJob({ job, tier: r.tier }, () => onRoute(r)) }
+    catch (e) {
+      if (e instanceof BudgetError) throw e // the cap said wait; the old model would cost money too
+      const why = e instanceof Error ? e.message : String(e)
+      console.warn(`[router] ${job} on ${r.model} failed, running the old way: ${why}`)
+      return withJob({ job, tier: 'legacy', reason: `fell back to the old model: ${why}` }, legacy)
+    }
+  }
+  return withJob({ job, tier: 'legacy', ...(r.reason ? { reason: r.reason } : {}) }, legacy)
+}
+
+// Claude has no JSON mode switch like gpt-4o's, so a routed json call asks for it in the
+// prompt and the reply is tidied: fences off, then the outermost object or array.
+const JSON_ONLY = '\n\nReturn one valid JSON value only. No markdown fences and no text before or after it.'
+function tidyJson(text: string): string {
+  const t = text.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim()
+  try { JSON.parse(t); return t } catch { /* look for the object inside */ }
+  const a = t.search(/[{[]/)
+  const b = Math.max(t.lastIndexOf('}'), t.lastIndexOf(']'))
+  return a >= 0 && b > a ? t.slice(a, b + 1) : t
+}
 
 type TextBlock = { type: string; text?: string }
 type AnthropicResponse = {
@@ -64,14 +95,32 @@ export async function fableText(opts: {
   json?: boolean    // force valid JSON output (gpt-4o json mode) — for big structured deliverables
   imageUrl?: string
   imageUrls?: string[]
+  job?: Job         // Routing R1: what kind of work this is (lib/router.ts)
 }): Promise<string> {
+  if (!opts.job) return fableTextLegacy(opts)
+  const hasImages = [opts.imageUrl, ...(opts.imageUrls ?? [])].some(Boolean)
+  return routed(opts.job, { images: hasImages }, async r => {
+    const out = await claudeText({
+      model: r.model, effort: r.effort, kind: 'content',
+      system: opts.json ? opts.instructions + JSON_ONLY : opts.instructions,
+      input: opts.input,
+      maxTokens: withThinkingRoom(opts.maxTokens ?? 4000, r.effort),
+    })
+    if (out.stop === 'refusal') throw new Error('the model declined this one')
+    if (!out.text) throw new Error('the model sent back an empty reply')
+    return opts.json ? tidyJson(out.text) : out.text
+  }, () => fableTextLegacy(opts))
+}
+
+// fableText as it ran before R1: gpt-4o, gpt-4o-mini with cheap, Claude with useClaude.
+async function fableTextLegacy(opts: Parameters<typeof fableText>[0]): Promise<string> {
   // When images are attached (a photo, or sampled video frames), 4o looks at them.
   const images = [opts.imageUrl, ...(opts.imageUrls ?? [])].filter(Boolean) as string[]
 
   // Quality caption-writing (no image to see) → Claude (WRITER_CLAUDE). gpt-4o swings between
   // flat-paraphrase and purple prose; Claude holds "elevated AND plain".
   if (opts.useClaude && !opts.cheap && images.length === 0 && process.env.ANTHROPIC_API_KEY) {
-    return fableHooks(opts.instructions, opts.input, opts.maxTokens ?? 4000, 'content')
+    return (await claudeText({ model: WRITER_CLAUDE, system: opts.instructions, input: opts.input, maxTokens: opts.maxTokens ?? 4000, kind: 'content' })).text
   }
 
   if (!process.env.OPENAI_API_KEY) {
@@ -102,10 +151,19 @@ export async function fableText(opts: {
 // ── The Commander — Mandi's conversational partner, on Claude Fable 5 ─────────
 // A real back-and-forth thinker. Content generation stays on cheap 4o; THIS is the
 // high-value reasoning surface, so it gets the most capable model.
-export async function commanderChat(system: string, messages: { role: 'user' | 'assistant'; content: unknown }[], maxTokens = 16000): Promise<string> {
+export async function commanderChat(system: string, messages: { role: 'user' | 'assistant'; content: unknown }[], maxTokens = 16000, job: Job = 'plan_judge'): Promise<string> {
+  return routed(job, {}, async r => {
+    const out = await commanderChatOnce(system, messages, withThinkingRoom(maxTokens, r.effort), r.model, r.effort)
+    if (out.stop === 'refusal') throw new Error('the model declined this one')
+    if (!out.text) throw new Error('the model sent back an empty reply')
+    return out.text
+  }, async () => (await commanderChatOnce(system, messages, maxTokens, COMMANDER_MODEL)).text)
+}
+
+async function commanderChatOnce(system: string, messages: { role: 'user' | 'assistant'; content: unknown }[], maxTokens: number, model: string, effort?: Effort): Promise<{ text: string; stop: string | null }> {
   const apiKey = process.env.ANTHROPIC_API_KEY
   if (!apiKey) throw new Error('ANTHROPIC_API_KEY is not set — add it in Railway so the Commander can think.')
-  await budgetGate({ model: COMMANDER_MODEL, inputChars: system.length + JSON.stringify(messages).length, maxOutTokens: maxTokens, kind: 'commander' })
+  await budgetGate({ model, inputChars: system.length + JSON.stringify(messages).length, maxOutTokens: maxTokens, kind: 'commander' })
   // STREAM the reply. A long turn (a multi-slide carousel + its ```actions``` block)
   // plus adaptive thinking used to blow past the old 4000 cap and truncate — cutting
   // the buttons off ("tap to queue" with nothing to tap, replies ending mid-word).
@@ -113,7 +171,7 @@ export async function commanderChat(system: string, messages: { role: 'user' | '
   const res = await fetch(ANTHROPIC_URL, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': ANTHROPIC_VERSION },
-    body: safeJson({ model: COMMANDER_MODEL, max_tokens: maxTokens, thinking: { type: 'adaptive' }, system, messages, stream: true }),
+    body: safeJson({ model, max_tokens: maxTokens, thinking: { type: 'adaptive' }, ...(effort ? { output_config: { effort } } : {}), system, messages, stream: true }),
   })
   if (!res.ok || !res.body) {
     let msg = 'unknown error'
@@ -127,13 +185,14 @@ export async function commanderChat(system: string, messages: { role: 'user' | '
       const convo = messages
         .map(m => `${m.role === 'assistant' ? 'RISE' : 'Mandi'}: ${typeof m.content === 'string' ? m.content : '[image or attachment]'}`)
         .join('\n\n')
-      return await fableText({ instructions: system, input: convo, maxTokens: Math.min(maxTokens, 16000) })
+      return { text: await fableText({ instructions: system, input: convo, maxTokens: Math.min(maxTokens, 16000) }), stop: 'end_turn' }
     }
     throw new Error(`Commander API error (${res.status}): ${msg}`)
   }
   const reader = res.body.getReader()
   const decoder = new TextDecoder()
   let buf = '', text = '', inTok = 0, outTok = 0
+  let stop: string | null = null
   let cache = { w: 0, r: 0 }
   for (;;) {
     const { done, value } = await reader.read()
@@ -150,13 +209,13 @@ export async function commanderChat(system: string, messages: { role: 'user' | '
         const evt = JSON.parse(payload)
         if (evt.type === 'content_block_delta' && evt.delta?.type === 'text_delta') text += evt.delta.text
         else if (evt.type === 'message_start') { inTok = evt.message?.usage?.input_tokens ?? 0; cache = cacheOf(evt.message?.usage) }
-        else if (evt.type === 'message_delta' && evt.usage?.output_tokens != null) outTok = evt.usage.output_tokens
+        else if (evt.type === 'message_delta') { if (evt.delta?.stop_reason) stop = evt.delta.stop_reason; if (evt.usage?.output_tokens != null) outTok = evt.usage.output_tokens }
         else if (evt.type === 'error') throw new Error(evt.error?.message ?? 'stream error')
       } catch (e) { if (e instanceof Error && e.message !== 'Unexpected end of JSON input') { /* skip partial */ } }
     }
   }
-  logUsage({ provider: 'anthropic', model: COMMANDER_MODEL, kind: 'commander', inputTokens: inTok, outputTokens: outTok, cacheWriteTokens: cache.w, cacheReadTokens: cache.r })
-  return text.trim()
+  logUsage({ provider: 'anthropic', model, kind: 'commander', inputTokens: inTok, outputTokens: outTok, cacheWriteTokens: cache.w, cacheReadTokens: cache.r })
+  return { text: text.trim(), stop }
 }
 
 // ── The Commander AGENT — the same partner, with real hands ───────────────────
@@ -170,21 +229,23 @@ export type AgentMessage = { role: 'user' | 'assistant'; content: unknown }
 export type AgentToolResult = { ok: true; summary: string; data?: unknown; openShred?: string } | { ok: false; error: string }
 export type AgentReceipt = { tool: string; ok: boolean; summary: string; openShred?: string }
 export type AgentModelTurn = { content: AgentBlock[]; stop_reason: string | null; inputTokens?: number; outputTokens?: number }
-export type AgentModelCall = (req: { system: string; messages: AgentMessage[]; tools: unknown[]; maxTokens: number }) => Promise<AgentModelTurn>
+export type AgentModelCall = (req: { system: string; messages: AgentMessage[]; tools: unknown[]; maxTokens: number; route?: Route }) => Promise<AgentModelTurn>
 
 export const COMMANDER_MAX_STEPS = 8
 
 // One streamed model call, rebuilt into whole content blocks (text, thinking,
 // tool_use) exactly as the API sent them so they can be passed back unchanged.
 // Stream errors THROW — nothing is swallowed.
-const callCommanderModel: AgentModelCall = async ({ system, messages, tools, maxTokens }) => {
+const callCommanderModel: AgentModelCall = async ({ system, messages, tools, maxTokens, route: r }) => {
   const apiKey = process.env.ANTHROPIC_API_KEY
   if (!apiKey) throw new Error('ANTHROPIC_API_KEY is not set — add it in Railway so the Commander can think.')
-  await budgetGate({ model: COMMANDER_MODEL, inputChars: system.length + JSON.stringify(messages).length + JSON.stringify(tools).length, maxOutTokens: maxTokens, kind: 'commander' })
+  const model = r?.on ? r.model : COMMANDER_MODEL
+  const stamp = r ? { job: r.job, tier: r.on ? r.tier : 'legacy', ...(r.reason ? { reason: r.reason } : {}) } : {}
+  await budgetGate({ model, inputChars: system.length + JSON.stringify(messages).length + JSON.stringify(tools).length, maxOutTokens: maxTokens, kind: 'commander' })
   const res = await fetch(ANTHROPIC_URL, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': ANTHROPIC_VERSION },
-    body: safeJson({ model: COMMANDER_MODEL, max_tokens: maxTokens, thinking: { type: 'adaptive' }, system, tools, messages, stream: true }),
+    body: safeJson({ model, max_tokens: maxTokens, thinking: { type: 'adaptive' }, ...(r?.on ? { output_config: { effort: r.effort } } : {}), system, tools, messages, stream: true }),
   })
   if (!res.ok || !res.body) {
     let msg = 'unknown error'
@@ -228,7 +289,7 @@ const callCommanderModel: AgentModelCall = async ({ system, messages, tools, max
       if (payload && payload !== '[DONE]') handle(payload)
     }
   }
-  logUsage({ provider: 'anthropic', model: COMMANDER_MODEL, kind: 'commander', inputTokens: inTok, outputTokens: outTok, cacheWriteTokens: cache.w, cacheReadTokens: cache.r })
+  logUsage({ provider: 'anthropic', model, kind: 'commander', inputTokens: inTok, outputTokens: outTok, cacheWriteTokens: cache.w, cacheReadTokens: cache.r, ...stamp })
   if (!sawStop) throw new Error('Commander stream ended early — the connection dropped before the reply finished.')
   // Tool inputs arrive as JSON fragments; parse each whole. A broken one is kept
   // as an empty input and flagged so the loop reports it as a failed call.
@@ -250,8 +311,10 @@ export async function commanderAgent(opts: {
   maxTokens?: number
   maxSteps?: number
   callModel?: AgentModelCall   // swappable so the loop can be tested without a key
+  job?: Job                    // Routing R1; a tool loop is 'act_tools' unless the caller says otherwise
 }): Promise<{ reply: string; receipts: AgentReceipt[] }> {
   const call = opts.callModel ?? callCommanderModel
+  let r = route(opts.job ?? 'act_tools')
   const maxSteps = opts.maxSteps ?? COMMANDER_MAX_STEPS
   const messages: AgentMessage[] = [...opts.messages]
   const receipts: AgentReceipt[] = []
@@ -261,7 +324,16 @@ export async function commanderAgent(opts: {
   for (let step = 0; step < maxSteps; step++) {
     let turn: AgentModelTurn
     try {
-      turn = await call({ system: opts.system, messages, tools: opts.tools, maxTokens: opts.maxTokens ?? 16000 })
+      try {
+        turn = await call({ system: opts.system, messages, tools: opts.tools, maxTokens: opts.maxTokens ?? 16000, route: r })
+      } catch (e) {
+        // A routed model that can't even take the first step (wrong id, not on the account):
+        // run this whole turn the old way. After step one the thinking blocks belong to the
+        // model that wrote them, so there is no switching mid-loop.
+        if (!(r.on && step === 0) || e instanceof BudgetError) throw e
+        r = { ...r, on: false, tier: 'legacy', reason: `fell back to the old model: ${e instanceof Error ? e.message : String(e)}` }
+        turn = await call({ system: opts.system, messages, tools: opts.tools, maxTokens: opts.maxTokens ?? 16000, route: r })
+      }
     } catch (e) {
       // Nothing has run yet → a plain failure. Tools already ran → keep their
       // receipts and say exactly where it broke.
@@ -312,17 +384,29 @@ export async function commanderAgent(opts: {
 // on-screen hook + the caption's first sentence); cheap 4o writes the body,
 // anchored to them. Fable's judgment is exactly where 4o's "generic voice"
 // problem lives, so buying it only for these two lines is the cost/quality sweet spot.
-export async function fableHooks(system: string, input: string, maxTokens = 3000, kind = 'hooks', _effort: Effort = 'high'): Promise<string> {
+export async function fableHooks(system: string, input: string, maxTokens = 3000, kind = 'hooks', _effort: Effort = 'high', job: Job = 'write_short'): Promise<string> {
+  return routed(job, {}, async r => {
+    const out = await claudeText({ model: r.model, effort: r.effort, system, input, maxTokens: withThinkingRoom(maxTokens, r.effort), kind })
+    if (out.stop === 'refusal') throw new Error('the model declined this one')
+    if (!out.text) throw new Error('the model sent back an empty reply')
+    return out.text
+  }, async () => (await claudeText({ model: WRITER_CLAUDE, system, input, maxTokens, kind })).text)
+}
+
+// One streamed text call to Claude. `effort` is sent only on routed calls, so a call that
+// runs the old way sends exactly the request it sent before R1.
+async function claudeText(o: { model: string; system: string; input: string; maxTokens: number; kind: string; effort?: Effort }): Promise<{ text: string; stop: string | null }> {
+  const { model, system, input, maxTokens, kind } = o
   const apiKey = process.env.ANTHROPIC_API_KEY
   if (!apiKey) throw new Error('ANTHROPIC_API_KEY is not set — needed for the writer.')
-  await budgetGate({ model: WRITER_CLAUDE, inputChars: system.length + input.length, maxOutTokens: maxTokens, kind })
+  await budgetGate({ model, inputChars: system.length + input.length, maxOutTokens: maxTokens, kind })
   // STREAM the response. A big non-streamed reply (high max_tokens + thinking)
   // hits the request timeout — this is exactly the case the Claude API warns about.
   // Streaming keeps the connection alive with data and lets long kits finish.
   const res = await fetch(ANTHROPIC_URL, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': ANTHROPIC_VERSION },
-    body: safeJson({ model: WRITER_CLAUDE, max_tokens: maxTokens, thinking: { type: 'adaptive' }, system, messages: [{ role: 'user', content: input }], stream: true }),
+    body: safeJson({ model, max_tokens: maxTokens, thinking: { type: 'adaptive' }, ...(o.effort ? { output_config: { effort: o.effort } } : {}), system, messages: [{ role: 'user', content: input }], stream: true }),
   })
   if (!res.ok || !res.body) {
     let msg = 'unknown error'
@@ -335,6 +419,7 @@ export async function fableHooks(system: string, input: string, maxTokens = 3000
   let text = ''
   let inTok = 0
   let outTok = 0
+  let stop: string | null = null
   let cache = { w: 0, r: 0 }
   for (;;) {
     const { done, value } = await reader.read()
@@ -351,13 +436,13 @@ export async function fableHooks(system: string, input: string, maxTokens = 3000
         const evt = JSON.parse(payload)
         if (evt.type === 'content_block_delta' && evt.delta?.type === 'text_delta') text += evt.delta.text
         else if (evt.type === 'message_start') { inTok = evt.message?.usage?.input_tokens ?? 0; cache = cacheOf(evt.message?.usage) }
-        else if (evt.type === 'message_delta' && evt.usage?.output_tokens != null) outTok = evt.usage.output_tokens
+        else if (evt.type === 'message_delta') { if (evt.delta?.stop_reason) stop = evt.delta.stop_reason; if (evt.usage?.output_tokens != null) outTok = evt.usage.output_tokens }
         else if (evt.type === 'error') throw new Error(evt.error?.message ?? 'stream error')
       } catch (e) { if (e instanceof Error && e.message !== 'Unexpected end of JSON input') { /* skip partial */ } }
     }
   }
-  logUsage({ provider: 'anthropic', model: WRITER_CLAUDE, kind, inputTokens: inTok, outputTokens: outTok, cacheWriteTokens: cache.w, cacheReadTokens: cache.r })
-  return text.trim()
+  logUsage({ provider: 'anthropic', model, kind, inputTokens: inTok, outputTokens: outTok, cacheWriteTokens: cache.w, cacheReadTokens: cache.r })
+  return { text: text.trim(), stop }
 }
 
 // ── The Researcher — live web search with a heavyweight thinker ───────────────
@@ -369,11 +454,24 @@ export async function researchWithWeb(opts: {
   input: string
   maxTokens?: number
   maxSearches?: number
+  job?: Job   // Routing R1; live-web work is 'scout' unless the caller says otherwise
 }): Promise<string> {
   const apiKey = process.env.ANTHROPIC_API_KEY
   if (!apiKey) {
     throw new Error('ANTHROPIC_API_KEY is not set — add it in Railway → Variables so the researcher can work.')
   }
+  return routed(opts.job ?? 'scout', {}, async r => {
+    const out = await researchOnce(apiKey, opts, r.model, r.effort)
+    if (!out) throw new Error('the model declined or sent back an empty reply')
+    return out
+  }, () => researchOnce(apiKey, opts, RESEARCH_MODEL))
+}
+
+async function researchOnce(apiKey: string, opts: { instructions: string; input: string; maxTokens?: number; maxSearches?: number }, model: string, effort?: Effort): Promise<string> {
+  // The newer search tool filters results by running code; the basic one is the version
+  // the Haiku line is documented on, so a Haiku scout uses that.
+  const searchTool = /haiku/.test(model) ? 'web_search_20250305' : 'web_search_20260209'
+  const maxTokens = effort ? withThinkingRoom(opts.maxTokens ?? 8000, effort) : (opts.maxTokens ?? 8000)
 
   const headers = {
     'content-type': 'application/json',
@@ -381,7 +479,7 @@ export async function researchWithWeb(opts: {
     'anthropic-version': ANTHROPIC_VERSION,
   }
   // Web search adds its own result tokens; count a few searches' worth on top of the prompt.
-  await budgetGate({ model: RESEARCH_MODEL, inputChars: opts.instructions.length + opts.input.length + 40000, maxOutTokens: opts.maxTokens ?? 8000, kind: 'research' })
+  await budgetGate({ model, inputChars: opts.instructions.length + opts.input.length + 40000, maxOutTokens: maxTokens, kind: 'research' })
 
   let messages: Array<Record<string, unknown>> = [{ role: 'user', content: opts.input }]
   let final: AnthropicResponse | null = null
@@ -396,11 +494,12 @@ export async function researchWithWeb(opts: {
       method: 'POST',
       headers,
       body: safeJson({
-        model: RESEARCH_MODEL,
-        max_tokens: opts.maxTokens ?? 8000,
+        model,
+        max_tokens: maxTokens,
         system: opts.instructions,
         thinking: { type: 'adaptive' },
-        tools: [{ type: 'web_search_20260209', name: 'web_search', max_uses: opts.maxSearches ?? 8 }],
+        ...(effort ? { output_config: { effort } } : {}),
+        tools: [{ type: searchTool, name: 'web_search', max_uses: opts.maxSearches ?? 8 }],
         messages,
       }),
     })
@@ -418,8 +517,9 @@ export async function researchWithWeb(opts: {
     messages = [...messages, { role: 'assistant', content: data.content }]
   }
 
-  logUsage({ provider: 'anthropic', model: RESEARCH_MODEL, kind: 'research', inputTokens: inTok, outputTokens: outTok, searches, cacheWriteTokens: cache.w, cacheReadTokens: cache.r })
+  logUsage({ provider: 'anthropic', model, kind: 'research', inputTokens: inTok, outputTokens: outTok, searches, cacheWriteTokens: cache.w, cacheReadTokens: cache.r })
 
+  if (effort && final?.stop_reason === 'refusal') return '' // routed call declined: the caller falls back
   return ((final?.content ?? []) as TextBlock[])
     .filter(b => b.type === 'text' && typeof b.text === 'string')
     .map(b => b.text as string)

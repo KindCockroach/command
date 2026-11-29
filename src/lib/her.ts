@@ -122,7 +122,7 @@ export async function herSay(input: { text: string; thread_id?: string | null; s
 
   let read: HerRead
   try {
-    read = JSON.parse(await fableText({ instructions: HER_RULES, input: ctx, json: true, maxTokens: 500 })) as HerRead
+    read = JSON.parse(await fableText({ job: 'read_route', instructions: HER_RULES, input: ctx, json: true, maxTokens: 500 })) as HerRead
   } catch (e) {
     // Her's words are already saved on the thread; say plainly that routing didn't happen.
     db = readDb(); const tt = db.her_threads!.find(x => x.id === threadId)!
@@ -192,7 +192,7 @@ export async function runCommanderPickup(h: Handoff) {
   const products = (db.products ?? []).slice(0, 12).map(p => `- ${p.name} (${p.status})`).join('\n')
   let out: { pieces?: Piece[]; summary?: string; ideas?: { text?: string; why?: string }[] }
   try {
-    out = JSON.parse(await fableText({ instructions: `${COMMANDER_RULES}\n\n${skillPrompt('commander-read-three-ways')}\n\n${ideaAsk('commander')}`, input: `GOALS:\n${goals}\n\nACCOUNTS:\n${accounts}\n\nPRODUCTS:\n${products}\n\nWHAT MANDI SAID (via Her):\n${Array.from(words).slice(0, 5000).join('')}`, json: true, maxTokens: 1200 }))
+    out = JSON.parse(await fableText({ job: 'read_route', instructions: `${COMMANDER_RULES}\n\n${skillPrompt('commander-read-three-ways')}\n\n${ideaAsk('commander')}`, input: `GOALS:\n${goals}\n\nACCOUNTS:\n${accounts}\n\nPRODUCTS:\n${products}\n\nWHAT MANDI SAID (via Her):\n${Array.from(words).slice(0, 5000).join('')}`, json: true, maxTokens: 1200 }))
   } catch (e) {
     return failHandoff(h.id, `Commander couldn’t read it: ${e instanceof Error ? e.message : 'no answer'}`)
   }

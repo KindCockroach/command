@@ -33,6 +33,7 @@ export async function POST(req: NextRequest) {
   if (onscreenEdited) {
     try {
       const out = await fableText({
+        job: 'extract',
         instructions: `Mandi threw out the machine's on-screen hook and wrote her own. Study the two versions and distill WHY hers is better into ONE durable craft rule (under 25 words, imperative voice) that a content generator can obey forever. Look for the deep pattern — specificity over description, pain over pictures, tension over symbols — not surface details. Return just the rule.`,
         input: `MACHINE WROTE: ${previousOnscreen}\n\nMANDI REWROTE IT TO: ${piece.onscreen_text}\n\nPOST CONTEXT: ${piece.title} — ${imagePrompt || piece.description?.slice(0, 160)}`,
         maxTokens: 400,
@@ -79,6 +80,7 @@ CONTENT AUDIT RULES: lead with HER (reader's) problem/moment, 3-second cold-stra
 
   try {
     const output = await fableText({
+      job: 'write_short',
       instructions: 'You are a professional content strategist. Return only valid JSON.',
       input: textPart,
       imageUrl: isStillImage ? piece.media_url : undefined,

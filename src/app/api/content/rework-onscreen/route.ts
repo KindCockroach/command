@@ -63,6 +63,7 @@ Return ONLY valid JSON: { "onscreen_text": "the reworked on-screen text${isCarou
 
   try {
     const output = await fableText({
+      job: 'write_short',
       instructions: 'You rewrite the on-screen hook of a social post in the author\'s voice, obeying her feedback and the craft laws, then re-align the caption opener so the two hooks differ. Return only valid JSON.',
       input: prompt,
       maxTokens: 2500,

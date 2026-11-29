@@ -79,7 +79,7 @@ export async function POST(req: NextRequest) {
     ? `\n\n⚠ USER-DIRECTED ACCOUNT (LAW): the user explicitly routed this to "${namedAccount}". For kind:content you MUST set account_id to "${namedAccount}" and write in THAT account's voice. Do NOT choose any other account, no matter how well another fits.`
     : ''
 
-  const triage = await fableText({
+  const triage = await fableText({ job: 'write_short',
     // 8000 (was 4000): a full carousel (8-9 slides of on-screen text + a rich
     // caption) as JSON overran 4000, truncating the JSON → parse fail → the card
     // came back as "couldn't compose." 8000 lets a full carousel finish.

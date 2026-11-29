@@ -108,8 +108,8 @@ Return ONLY JSON: {"lines":[{"line","caption","audio_tone","broll_scene"}]} — 
     return []
   }
   // Lean prompt → modest thinking; 3000 holds thinking + the JSON comfortably.
-  let items = extract(await fableText({ useClaude: true, json: true, maxTokens: 3000, instructions, input }))
-  if (!items.length) items = extract(await fableText({ useClaude: true, json: true, maxTokens: 3000, instructions, input }))
+  let items = extract(await fableText({ job: 'write_short', useClaude: true, json: true, maxTokens: 3000, instructions, input }))
+  if (!items.length) items = extract(await fableText({ job: 'write_short', useClaude: true, json: true, maxTokens: 3000, instructions, input }))
 
   // Append the account's AGREED hashtag set to every caption, verbatim (never invented).
   const tags = accountHashtags(accountId)

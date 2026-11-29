@@ -28,6 +28,7 @@ export async function parseKit(raw: string): Promise<Record<string, unknown> | n
   // text and ask ONLY for a structural repair (content unchanged). Best-effort.
   try {
     const fixed = await fableText({
+      job: 'extract',
       instructions: 'You are a JSON repair tool. The input is a single invalid JSON object. Return ONLY a corrected, valid JSON object with the SAME content and keys — escape stray double-quotes and newlines inside string values, add any missing commas, drop trailing commas. No commentary, no code fences.',
       input: candidate, maxTokens: 16000, json: true, useClaude: false,
     })

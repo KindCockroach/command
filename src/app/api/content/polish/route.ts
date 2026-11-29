@@ -53,6 +53,7 @@ Return ONLY valid JSON: { "title": "short internal title", "onscreen_text": "per
 
   try {
     const output = await fableText({
+      job: 'write_short',
       instructions: 'You clean up an existing social post\'s copy to the craft laws, in the author\'s voice, inventing no new facts. Return only valid JSON.',
       input: prompt,
       // 8000 (was 2500): a full carousel clean-up overran 2500 and truncated the JSON.

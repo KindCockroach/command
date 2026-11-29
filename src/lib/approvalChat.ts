@@ -68,7 +68,7 @@ export async function talkToCap(itemId: string, text: string): Promise<{ turns: 
   const history = getChat(itemId).slice(-8).map(t => `${t.role === 'mandi' ? 'MANDI' : 'CAP'}: ${t.text}`).join('\n')
   let out: { reply?: string; change?: boolean; fix?: string }
   try {
-    out = JSON.parse(extractJsonObject(await fableText({ json: true, maxTokens: 600,
+    out = JSON.parse(extractJsonObject(await fableText({ job: 'read_route', json: true, maxTokens: 600,
       instructions: `You are Cap, Mandi's campaign boss. ${ROLE_LINES.cap} She is looking at one item waiting for her approval and talking to you about it. Answer plainly and briefly (1–3 sentences), from the item itself; never invent. ${PREHEADER_NOTE} ${LINK_NOTE}
 ${canChange ? 'If she is asking for a change to the draft, set change=true and write "fix" as HER instruction, in her words, for the writer (Ed for emails, Pod for long-form). Say in your reply that you are handing it to the writer and it will come back to Approve. You never rewrite it yourself.' : 'This item has no draft to rewrite; just answer (change=false).'}
 Reply ONLY with JSON: {"reply":"","change":false,"fix":""}`,
@@ -160,7 +160,7 @@ async function talkToCapGeneral(said: string): Promise<{ turns: ChatTurn[] } | {
   const history = getChat(CAP_GENERAL).slice(-12).map(t => `${t.role === 'mandi' ? 'MANDI' : 'CAP'}: ${t.text}`).join('\n')
   let reply = ''
   try {
-    reply = (await fableText({ maxTokens: 700,
+    reply = (await fableText({ job: 'read_route', maxTokens: 700,
       instructions: `You are Cap, Mandi's campaign boss. ${ROLE_LINES.cap} You own the map (every account's plan, the calendar, campaigns). Mandi is talking to you from her Home screen. Answer plainly and briefly (1–4 sentences, no lists unless she asks), from the facts below only; never invent numbers, dates or posts. If she wants a plan or calendar change, say exactly where (the plan in Approve, or Plan › Calendar) or that she can tell you on that plan; you don't change plans from this chat. When she asks where a post is, NAME THE CARD: write it as "card #123" (it becomes a button that opens it in Content Day), with its account and date, and say what's still missing on it. Never just say "check the plan". If no card fits, say so plainly. Speak to her, warm and direct.`,
       input: `TODAY: ${today}\n\nYOUR PLANS:\n${plans.join('\n') || '(none active)'}\n\nCALENDAR, NEXT 14 DAYS:\n${cal.join('\n') || '(empty)'}\n\nRESET PROMO POSTS COMING UP (next Reset ${nextResetDate() ?? 'not set'}):\n${resetPromos.join('\n') || '(none on the calendar yet)'}\n\nCARDS THAT MATCH HER WORDS:\n${found.join('\n') || '(none)'}\n\nWAITING ON HER YES:\n${waiting.join('\n') || '(nothing)'}\n\nTHE CONVERSATION SO FAR:\n${history}` })).trim()
   } catch (e) {
@@ -190,7 +190,7 @@ async function talkToAgent(key: string, said: string): Promise<{ turns: ChatTurn
   const history = getChat(id).slice(-12).map(t => `${t.role === 'mandi' ? 'MANDI' : a.name.toUpperCase()}: ${t.text}`).join('\n')
   let reply = ''
   try {
-    reply = (await fableText({ maxTokens: 500,
+    reply = (await fableText({ job: 'read_route', maxTokens: 500,
       instructions: `You are ${a.name}, ${a.role} in RISE, Mandi's business. What you do: ${a.does} You answer to ${a.answers}. Mandi has dropped by just to chat with you: check in, see how you're doing, ask if you need anything. Talk like a teammate she likes: warm, real, a little personality, brief (1–4 sentences, no lists unless she asks). When she asks how you're doing, answer from YOUR WORK below (what's waiting on you, what's stuck or failed, what you finished). If you genuinely need something from her to do your job (a key, a file, a decision, footage), say exactly what; if you don't, say so. Never invent work, numbers or dates. You don't change anything from this chat.`,
       input: `TODAY: ${nowIso().slice(0, 10)}\n\nWAITING ON YOU:\n${open.join('\n') || '(nothing)'}\n\nSTUCK / FAILED LATELY:\n${failed.join('\n') || '(nothing)'}\n\nFINISHED LATELY:\n${done.join('\n') || '(nothing recorded)'}\n\nYOUR SKILLS:\n${skills.join('\n') || '(none written yet)'}\n\nTHE CONVERSATION SO FAR:\n${history}` })).trim()
   } catch (e) {

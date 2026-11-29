@@ -61,6 +61,7 @@ Only include keys in "updates" that you actually changed. If you changed nothing
 
   try {
     const output = await fableText({
+      job: 'write_short',
       instructions: 'You are a warm creative partner finishing one social post with the author. Reply briefly AND edit the post. Return only valid JSON.',
       input: prompt,
       // 8000 (was 2500): a full multi-slide carousel edit + the reply overran 2500,

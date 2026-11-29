@@ -97,7 +97,7 @@ async function mineBatch(notes: Note[]): Promise<NoteIdea[]> {
   const db = readDb()
   const { text: acctText, ids } = accountsBlock()
   const roster = ensureRoster(db).map(c => c.name).join(', ')
-  const raw = await fableText({ json: true, useClaude: true, maxTokens: OUT_TOKENS,
+  const raw = await fableText({ job: 'extract', json: true, useClaude: true, maxTokens: OUT_TOKENS,
     instructions: `You are Cap, the campaign boss, reading Mandi Beck's own notes for ideas she dropped and never used. Pull out ONLY what she could post, in HER EXACT WORDS copied from the note (you may cut to the part that lands; never reword, never add, never write new lines).
 Three kinds:
 - "quote": a line that stands on its own on an image or a carousel slide (a truth, a gratitude, a funny-true observation).
@@ -219,7 +219,7 @@ export async function proposePicks(): Promise<NoteIdea[]> {
   if (!banked.length) return []
   const { text: acctText, ids } = accountsBlock()
   const lastNo = s.review?.status === 'declined' && s.review.reason ? `Last time Mandi said no to the picks. Her reason (follow it): ${s.review.reason}\n` : ''
-  const raw = await fableText({ json: true, useClaude: true, maxTokens: 2000,
+  const raw = await fableText({ job: 'plan_judge', json: true, useClaude: true, maxTokens: 2000,
     instructions: `You are Cap. These are Mandi's own ideas, found in her notes. Pick the best ${PICKS} to turn into posts first. The bar: the reader says "BITCH, ME TOO!" (funny-true, specific, original). Mix the kinds when the bank allows (quotes, lines, skits). Prefer ideas without a "careful" flag; a careful one gets softened by Ed first.
 For each pick: the account (by id, keep the two companies apart) and the format: "still" (her photo + her words), "carousel", "broll_overlay" (b-roll with the words over it) or "film" (skits are always "film"). "why": one short line for Mandi.
 Accounts:\n${acctText}\n${lastNo}Reply ONLY with JSON: {"picks":[{"id":"","account":"","format":"","why":""}]}`,

@@ -18,6 +18,7 @@ export async function POST(req: NextRequest) {
   const qa = (piece.open_questions ?? []).map((q, i) => `Q: ${q}\nA: ${answers[i] ?? ''}`).join('\n\n')
 
   const output = await fableText({
+    job: 'write_short',
     maxTokens: 3000,
     effort: 'medium',
     instructions: `You are the RIVER — finishing a post that was waiting on details only Mandi could provide.

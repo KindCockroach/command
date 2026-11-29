@@ -101,7 +101,7 @@ ${CRAFT_RULES}`
   "sources": ["Publication — headline — https://url", "..."]
 }`
     try {
-      const raw = await fableText({ instructions: mInstr, input: `EPISODE TITLE: ${title || '(untitled)'}\nTRANSCRIPT:\n${clip}\n\n${mSchema}`, maxTokens: 8000, json: true, useClaude: true })
+      const raw = await fableText({ job: 'write_long', instructions: mInstr, input: `EPISODE TITLE: ${title || '(untitled)'}\nTRANSCRIPT:\n${clip}\n\n${mSchema}`, maxTokens: 8000, json: true, useClaude: true })
       const medium_article = await parseKit(raw)
       if (!medium_article) throw new Error('Could not parse the article')
       return NextResponse.json({ medium_article })
@@ -129,7 +129,7 @@ Obey the craft laws.
 ${CRAFT_RULES}`
     const nSchema = `Return ONLY valid JSON: { "newsletter_subject": "a subject line that gets opened", "newsletter_body": "the full 350-550 word issue, markdown ok" }`
     try {
-      const raw = await fableText({ instructions: nInstr, input: `THIS EPISODE ("${title || 'latest'}"):\n${clip}\n\n${nSchema}`, maxTokens: 3000, json: true, useClaude: true })
+      const raw = await fableText({ job: 'write_long', instructions: nInstr, input: `THIS EPISODE ("${title || 'latest'}"):\n${clip}\n\n${nSchema}`, maxTokens: 3000, json: true, useClaude: true })
       const out = await parseKit(raw)
       if (!out) throw new Error('Could not parse the newsletter')
       return NextResponse.json({ newsletter_subject: out.newsletter_subject, newsletter_body: out.newsletter_body })
@@ -175,7 +175,7 @@ ${CRAFT_RULES}`
 } ] }`
     const ctx = `${goalBlock}EPISODE: ${episodeNumber ? `#${episodeNumber}` : 'TBD'}${title ? ` — ${title}` : ''}\n${timestamps && String(timestamps).trim() ? `TIMESTAMPS (real, from Riverside):\n${String(timestamps).trim()}\n` : ''}TRANSCRIPT:\n${clip}`
     try {
-      const raw = await fableText({ instructions: cInstr, input: `${ctx}\n\n${cSchema}`, maxTokens: 20000, json: true, useClaude: true })
+      const raw = await fableText({ job: 'write_long', instructions: cInstr, input: `${ctx}\n\n${cSchema}`, maxTokens: 20000, json: true, useClaude: true })
       const out = await parseKit(raw)
       const rawClips = Array.isArray(out) ? out : out ? (out.clips ?? Object.values(out).find(Array.isArray)) : undefined
       const clips = Array.isArray(rawClips) ? rawClips : []
@@ -295,7 +295,7 @@ ${CRAFT_RULES}`
     // it ("Embracing Uncertainty", "Why X Matters"). json:true is kept as a fallback:
     // it's ignored on the Opus path (JSON is enforced by the prompt) but kicks in if
     // ANTHROPIC_API_KEY is missing and we drop back to gpt-4o.
-    const raw = await fableText({ instructions, input: `${context}\n\n${schema}`, maxTokens: 16000, effort: 'high', json: true, useClaude: true })
+    const raw = await fableText({ job: 'write_long', instructions, input: `${context}\n\n${schema}`, maxTokens: 16000, effort: 'high', json: true, useClaude: true })
     const deliverables = await parseKit(raw)
     if (!deliverables) throw new Error('The kit came back malformed and could not be repaired — hit Generate Everything again.')
     deliverables.show_links = SHOW_LINKS

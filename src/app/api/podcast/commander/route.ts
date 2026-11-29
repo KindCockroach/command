@@ -71,7 +71,7 @@ MANDI JUST SAID:
 ${message}`
 
   try {
-    const raw = await fableText({ instructions, input, maxTokens: 16000, effort: 'high', json: true, useClaude: true })
+    const raw = await fableText({ job: 'write_long', instructions, input, maxTokens: 16000, effort: 'high', json: true, useClaude: true })
     const out = await parseKit(raw)
     if (!out) return NextResponse.json({ error: 'That came back garbled — say it again and I\'ll get it.' }, { status: 502 })
     const updates = out.updates && typeof out.updates === 'object' && Object.keys(out.updates).length ? out.updates : null

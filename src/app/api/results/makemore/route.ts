@@ -34,6 +34,7 @@ export async function POST(req: NextRequest) {
   let drafts: Array<{ onscreen_text?: string; description?: string; visual?: string }> = []
   try {
     const out = await fableText({
+      job: 'write_short',
       maxTokens: 6000,
       effort: 'medium',
       json: true,

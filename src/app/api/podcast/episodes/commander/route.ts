@@ -88,8 +88,8 @@ Return ONLY valid JSON: {"reply": "...", "actions": [ ... ]}`
   try {
     // Pod thinks on Claude (COMMANDER_MODEL, Sonnet 5 since 2026-11-26) for best voice + judgment; if the
     // Anthropic account can't answer (e.g. out of credit), fall back to the 4o writer.
-    const raw = await commanderChat(instructions, [{ role: 'user', content: input }], 4000)
-      .catch(() => fableText({ instructions, input, maxTokens: 4000, json: true }))
+    const raw = await commanderChat(instructions, [{ role: 'user', content: input }], 4000, 'write_long')
+      .catch(() => fableText({ job: 'write_long', instructions, input, maxTokens: 4000, json: true }))
     const out = await parseKit(raw)
     if (!out) return NextResponse.json({ error: 'That came back garbled — say it again and I\'ll get it.' }, { status: 502 })
     const actions = (Array.isArray(out.actions) ? out.actions : []) as Action[]
@@ -122,8 +122,8 @@ Return ONLY valid JSON: {"reply": "...", "actions": [ ... ]}`
     // "I didn't catch a change there" that fired on real messages.
     if (!reply && !applied.length) {
       const prod = `${PODCAST_CONSTITUTION}\n\nYou are Pod, Mandi's podcast co-writer, talking with her at the episode table. Answer her message directly and usefully — prep the episode she named, react to what she pasted, give her the next concrete move. Warm, sharp, concise, in her world. Plain text only, no JSON.`
-      reply = (await commanderChat(prod, [{ role: 'user', content: input }], 1400)
-        .catch(() => fableText({ instructions: prod, input, maxTokens: 1400 })).catch(() => '')).trim()
+      reply = (await commanderChat(prod, [{ role: 'user', content: input }], 1400, 'write_short')
+        .catch(() => fableText({ job: 'write_short', instructions: prod, input, maxTokens: 1400 })).catch(() => '')).trim()
     }
     if (!reply) reply = applied.length ? `Done — ${applied.join(' · ')}.` : 'Say that one more time and I\'ll get it.'
     return NextResponse.json({ reply, applied, episodes: getPodcastEpisodes() })

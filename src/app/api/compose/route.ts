@@ -45,6 +45,7 @@ export async function POST(req: NextRequest) {
   const craft = craftFor(forceAccountId ?? null)
 
   const output = await fableText({
+    job: 'write_short',
     maxTokens: 6000,
     effort: 'medium',
     useClaude: true, // Opus writes it (unless media frames are attached → 4o vision)

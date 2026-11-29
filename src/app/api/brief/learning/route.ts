@@ -24,6 +24,7 @@ export async function GET() {
   let text = ''
   try {
     text = (await fableText({
+      job: 'extract',
       cheap: true,
       maxTokens: 160,
       instructions: `You suggest ONE learning thing a busy mom can do with her kids today, in 1–2 short sentences. Concrete (what to do, with what's in the house), playful, 20 minutes or less, no screens, no buying anything. Fit these kids: ${kids}. If today isn't a homeschool day for them, make it a tiny at-home moment instead. Don't repeat or closely echo any of these recent ones: ${recent.join(' | ') || 'none yet'}. Return only the suggestion.`,

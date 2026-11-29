@@ -68,7 +68,7 @@ ${ideaAsk('cap')}
 Reply ONLY with JSON: {"evidence":[],"guesses":[],"missing":[],"hypothesis":"","experiment":{"what":"","how":"","measure":""},"ideas":[{"text":"","why":""}]}`
   let out: Partial<WinnerReview> & { ideas?: { text?: string; why?: string }[] }
   try {
-    out = JSON.parse(await fableText({ instructions, input: `${all.length} posts scored, ${period}. ${matched} of the ${sample.length} below matched a RISE card.\n\n${rows}`, json: true, maxTokens: 1400 }))
+    out = JSON.parse(await fableText({ job: 'plan_judge', instructions, input: `${all.length} posts scored, ${period}. ${matched} of the ${sample.length} below matched a RISE card.\n\n${rows}`, json: true, maxTokens: 1400 }))
   } catch (e) {
     return { error: `Cap couldn’t weigh them: ${e instanceof Error ? e.message : 'no answer'}` }
   }

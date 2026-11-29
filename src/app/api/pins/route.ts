@@ -34,7 +34,7 @@ Make 3 distinct pins from this. Return ONLY JSON:
 {"pins":[{"title":"≤100 chars, keyword-rich, benefit-driven","description":"≤500 chars, keyword-rich and natural, ends with a soft CTA","board":"a short Pinterest board name to file it under","link":"the single best destination URL, chosen from: ${linkHint}"}]}
 No preamble.`
 
-  const raw = await fableText({ instructions, input, json: true, maxTokens: 1600 })
+  const raw = await fableText({ job: 'write_short', instructions, input, json: true, maxTokens: 1600 })
   let pins: { title: string; description: string; board?: string; link?: string }[] = []
   try {
     const j = JSON.parse(raw.match(/\{[\s\S]*\}/)?.[0] ?? '{}')

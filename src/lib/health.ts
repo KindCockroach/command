@@ -201,7 +201,7 @@ const direction: Check = async ({ db, today, full }, f, ok) => {
     // One cheap pass a week for rules that contradict each other.
     try {
       const list = rules.slice(-60).map(m => `#${m.id} [${m.category}; ${(m.agent_tags ?? []).join(',')}] ${cut(m.title, 80)}: ${cut(m.body, 220)}`).join('\n')
-      const out = JSON.parse(await fableText({ cheap: true, json: true, maxTokens: 500, instructions: 'You check a list of rules that AI agents follow. Find only real contradictions: two rules that cannot both be obeyed for the same agent. Ignore rules that are merely similar. Reply ONLY with JSON: {"conflicts":[{"ids":[1,2],"why":"one line"}]} (empty list if none).', input: list })) as { conflicts?: { ids: number[]; why: string }[] }
+      const out = JSON.parse(await fableText({ job: 'verify', cheap: true, json: true, maxTokens: 500, instructions: 'You check a list of rules that AI agents follow. Find only real contradictions: two rules that cannot both be obeyed for the same agent. Ignore rules that are merely similar. Reply ONLY with JSON: {"conflicts":[{"ids":[1,2],"why":"one line"}]} (empty list if none).', input: list })) as { conflicts?: { ids: number[]; why: string }[] }
       const cs = (out.conflicts ?? []).filter(c => Array.isArray(c.ids) && c.ids.length >= 2).slice(0, 6)
       if (cs.length) f.push({ key: 'dir:brain-conflicts', area: 'direction', level: 'needs_you', count: cs.length, title: `${cs.length} pair${cs.length > 1 ? 's' : ''} of Brain rules may contradict each other`, detail: cs.map(c => `#${c.ids.join(' vs #')}: ${cut(c.why, 100)}`).join(' · '), fix: 'Weekly review: decide which one wins and archive or edit the other.' })
       else ok.push('No conflicting Brain rules found')
