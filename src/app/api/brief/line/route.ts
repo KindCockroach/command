@@ -17,7 +17,7 @@ export async function GET() {
     const db = readDb()
     const today = todayCT()
     const dates = new Map<number, string>()
-    for (const i of getCalendar(today, addDays(today, 30))) {
+    for (const i of getCalendar(addDays(today, -30), addDays(today, 30))) {   // overdue first: it was invisible when the window started today
       const id = (i as { content_id?: number }).content_id
       const date = (i as { date?: string }).date
       if (id && date && (!dates.has(id) || date < dates.get(id)!)) dates.set(id, date)

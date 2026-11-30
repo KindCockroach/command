@@ -557,12 +557,7 @@ export function PostCard({ post, accentColor, onApprove, approving, approveNote,
   // Inline editing of the card's fields
   const [editing, setEditing] = useState(false)
   const [savingEdit, setSavingEdit] = useState(false)
-  const [regenerating, setRegenerating] = useState(false)
   // Recaption: rewrite just the caption in place — 🔁 fresh version, or 💬 with feedback (which trains it)
-  const [recaptioning, setRecaptioning] = useState(false)
-  const [recapErr, setRecapErr] = useState('')
-  const [showFeedback, setShowFeedback] = useState(false)
-  const [feedbackText, setFeedbackText] = useState('')
   const [form, setForm] = useState({
     title: post.title, script: post.script ?? '', onscreen_text: post.onscreen_text ?? '', description: post.description ?? '',
     hashtags: post.hashtags ?? '', image_prompt: post.image_prompt ?? '', notes: post.notes ?? '',
@@ -589,114 +584,37 @@ export function PostCard({ post, accentColor, onApprove, approving, approveNote,
   }
 
   // Revise — Fable integrates Mandi's edits (her words win) and re-aligns the rest to the Craft Laws
-  const [revising, setRevising] = useState(false)
-  const [reviseErr, setReviseErr] = useState('')
-  const revise = async () => {
-    setRevising(true)
-    setReviseErr('')
+  // FIX THIS — the one door for changing a post's words (card buttons plan, step 1).
+  // It replaced six buttons: Save & Adjust, Try Again, Another hook, Rework on-screen,
+  // Another caption / Send feedback, Reshape. /api/content/fix picks the right rewrite
+  // from what she chose and typed. Always snapshots first, so Undo brings the old one back.
+  type FixScope = 'hook' | 'caption' | 'post'
+  const [fixScope, setFixScope] = useState<FixScope>('caption')
+  const [fixNote, setFixNote] = useState('')
+  const [fixing, setFixing] = useState<'' | FixScope | 'tidy' | 'edits'>('')
+  const [fixErr, setFixErr] = useState('')
+  const [fixSaid, setFixSaid] = useState('')
+  const fixThis = async (scope: FixScope, o: { note?: string; tidy?: boolean; withEdits?: boolean } = {}) => {
+    setFixing(o.tidy ? 'tidy' : o.withEdits ? 'edits' : scope); setFixErr(''); setFixSaid('')
     try {
-      // Snapshot for one-click undo, same as regenerate
       localStorage.setItem(`undo-${post.id}`, JSON.stringify({ title: post.title, onscreen_text: post.onscreen_text ?? '', description: post.description ?? '', hashtags: post.hashtags ?? '', image_prompt: post.image_prompt ?? '' }))
-      const res = await fetch('/api/content/revise', {
+      const res = await fetch('/api/content/fix', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ contentId: post.id, edits: form }),
+        body: JSON.stringify({ contentId: post.id, scope, note: o.note ?? '', tidy: !!o.tidy, previousOnscreen: post.onscreen_text ?? '', ...(o.withEdits ? { edits: form } : {}) }),
       })
+      const d = await res.json().catch(() => ({}))
       if (res.ok) {
-        const d = await res.json().catch(() => ({}))
         if (Array.isArray(d.learned) && d.learned.length) setLearnedRule(d.learned.join(' · '))
-        setEditing(false); setUndoAvail(true); onChanged?.()
-      } else {
-        const d = await res.json().catch(() => ({}))
-        setReviseErr(d.error || `revise failed (${res.status})`)
-      }
-    } finally { setRevising(false) }
+        if (d.reply) setFixSaid(d.reply)
+        setFixNote(''); setEditing(false); setUndoAvail(true); onChanged?.()
+      } else setFixErr(d.error || `That didn't work (${res.status}). Nothing was changed.`)
+    } catch { setFixErr('Connection error. Nothing was changed.') }
+    finally { setFixing('') }
   }
   const [undoAvail, setUndoAvail] = useState(false)
   const [learnedRule, setLearnedRule] = useState('')
   const [capFixes, setCapFixes] = useState('')   // what Cap's spelling + punctuation sweep fixed on save
   useEffect(() => { setUndoAvail(typeof window !== 'undefined' && !!localStorage.getItem(`undo-${post.id}`)) }, [post.id, post.description])
-
-  // Regenerate — snapshots the current version first so it's always recoverable
-  const regenerate = async () => {
-    setRegenerating(true)
-    try {
-      // Save the current good version for one-click undo
-      localStorage.setItem(`undo-${post.id}`, JSON.stringify({ title: post.title, onscreen_text: post.onscreen_text ?? '', description: post.description ?? '', hashtags: post.hashtags ?? '', image_prompt: post.image_prompt ?? '' }))
-      if (editing) await fetch('/api/content', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: post.id, ...form }) })
-      const res = await fetch('/api/content/regenerate', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        // previousOnscreen = the machine's version; if Mandi's edit differs, the API locks her hook and learns from the diff
-        body: JSON.stringify({ contentId: post.id, prompt: editing ? form.image_prompt : post.image_prompt, previousOnscreen: post.onscreen_text ?? '' }),
-      })
-      if (res.ok) {
-        const d = await res.json().catch(() => ({}))
-        if (d.learned_rule) setLearnedRule(d.learned_rule)
-        setEditing(false); setUndoAvail(true); onChanged?.()
-      }
-    } finally { setRegenerating(false) }
-  }
-
-  // Clean up copy — one click rewrites the WHOLE post's copy (caption + on-screen
-  // text) to the craft bar in the account's voice. Snapshots for undo.
-  const [polishing, setPolishing] = useState(false)
-  const polish = async () => {
-    setPolishing(true); setRecapErr('')
-    try {
-      localStorage.setItem(`undo-${post.id}`, JSON.stringify({ title: post.title, onscreen_text: post.onscreen_text ?? '', description: post.description ?? '', hashtags: post.hashtags ?? '', image_prompt: post.image_prompt ?? '' }))
-      const res = await fetch('/api/content/polish', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ contentId: post.id }),
-      })
-      if (res.ok) { setUndoAvail(true); onChanged?.() }
-      else { const d = await res.json().catch(() => ({})); setRecapErr(d.error || `clean-up failed (${res.status})`) }
-    } finally { setPolishing(false) }
-  }
-
-  // Recaption — rewrite ONLY the caption in place. feedback undefined = 🔁 fresh
-  // variation; feedback string = follow it AND learn from it. Snapshots for undo.
-  const recaption = async (feedback?: string) => {
-    setRecaptioning(true); setRecapErr('')
-    try {
-      localStorage.setItem(`undo-${post.id}`, JSON.stringify({ title: post.title, onscreen_text: post.onscreen_text ?? '', description: post.description ?? '', hashtags: post.hashtags ?? '', image_prompt: post.image_prompt ?? '' }))
-      const res = await fetch('/api/content/recaption', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ contentId: post.id, feedback: feedback ?? '' }),
-      })
-      if (res.ok) {
-        const d = await res.json().catch(() => ({}))
-        if (Array.isArray(d.learned) && d.learned.length) setLearnedRule(d.learned.join(' · '))
-        setShowFeedback(false); setFeedbackText(''); setUndoAvail(true); onChanged?.()
-      } else {
-        const d = await res.json().catch(() => ({}))
-        setRecapErr(d.error || `rewrite failed (${res.status})`)
-      }
-    } finally { setRecaptioning(false) }
-  }
-
-  // Rework on-screen text — rewrite ONLY the on-screen hook/slides in place, and
-  // re-align the caption opener so the two hooks still differ. feedback undefined =
-  // fresh variation; feedback string = follow it AND learn from it. Snapshots for undo.
-  const [reworkingOnscreen, setReworkingOnscreen] = useState(false)
-  const [showOnscreenFeedback, setShowOnscreenFeedback] = useState(false)
-  const [onscreenFeedbackText, setOnscreenFeedbackText] = useState('')
-  const reworkOnscreen = async (feedback?: string) => {
-    setReworkingOnscreen(true); setRecapErr('')
-    try {
-      localStorage.setItem(`undo-${post.id}`, JSON.stringify({ title: post.title, onscreen_text: post.onscreen_text ?? '', description: post.description ?? '', hashtags: post.hashtags ?? '', image_prompt: post.image_prompt ?? '' }))
-      const res = await fetch('/api/content/rework-onscreen', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ contentId: post.id, feedback: feedback ?? '' }),
-      })
-      if (res.ok) {
-        const d = await res.json().catch(() => ({}))
-        if (Array.isArray(d.learned) && d.learned.length) setLearnedRule(d.learned.join(' · '))
-        setShowOnscreenFeedback(false); setOnscreenFeedbackText(''); setUndoAvail(true); onChanged?.()
-      } else {
-        const d = await res.json().catch(() => ({}))
-        setRecapErr(d.error || `rework failed (${res.status})`)
-      }
-    } finally { setReworkingOnscreen(false) }
-  }
 
   const undoRegen = async () => {
     const raw = localStorage.getItem(`undo-${post.id}`)
@@ -1053,8 +971,8 @@ export function PostCard({ post, accentColor, onApprove, approving, approveNote,
               ? <p style={{ fontSize: '16px', fontWeight: 900, lineHeight: 1.3, color: 'var(--text)', whiteSpace: 'pre-wrap' }}>{post.type === 'carousel' ? (post.onscreen_text ?? '').split('\n')[0] : post.onscreen_text}</p>
               : <p style={{ fontSize: '13px', fontWeight: 800, color: '#E05252' }}>⚠ No on-screen hook yet. Every post needs one.</p>}
             <div style={{ display: 'flex', gap: '6px', marginTop: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
-              {!(post.onscreen_text ?? '').trim() && <button onClick={() => reworkOnscreen()} disabled={reworkingOnscreen} style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '6px 12px', borderRadius: '999px', border: 'none', background: (post.onscreen_text ?? '').trim() ? 'var(--surface)' : '#E05252', color: (post.onscreen_text ?? '').trim() ? 'var(--text-muted)' : '#fff', fontWeight: 800, fontSize: '11px', cursor: 'pointer', boxShadow: (post.onscreen_text ?? '').trim() ? 'inset 0 0 0 1px var(--border)' : 'none' }}>
-                {reworkingOnscreen ? <RefreshCw size={11} style={{ animation: 'spin 1s linear infinite' }} /> : null}{(post.onscreen_text ?? '').trim() ? 'Another hook' : 'Write the hook'}
+              {!(post.onscreen_text ?? '').trim() && <button onClick={() => fixThis('hook')} disabled={!!fixing} style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '6px 12px', borderRadius: '999px', border: 'none', background: (post.onscreen_text ?? '').trim() ? 'var(--surface)' : '#E05252', color: (post.onscreen_text ?? '').trim() ? 'var(--text-muted)' : '#fff', fontWeight: 800, fontSize: '11px', cursor: 'pointer', boxShadow: (post.onscreen_text ?? '').trim() ? 'inset 0 0 0 1px var(--border)' : 'none' }}>
+                {fixing === 'hook' ? <RefreshCw size={11} style={{ animation: 'spin 1s linear infinite' }} /> : null}Write the hook
               </button>}
               {curJob && <span title="Cap picks each post's job" style={{ fontSize: '10px', fontWeight: 800, color: curJob.color }}>Cap’s pick: {curJob.label.toLowerCase()}</span>}
             </div>
@@ -1105,19 +1023,14 @@ export function PostCard({ post, accentColor, onApprove, approving, approveNote,
                   style={{ display: 'flex', alignItems: 'center', gap: '5px', padding: '9px 16px', borderRadius: '9px', border: 'none', background: accentColor, color: '#fff', fontWeight: 800, fontSize: '12px', cursor: 'pointer' }}>
                   {savingEdit ? <><RefreshCw size={12} style={{ animation: 'spin 1s linear infinite' }} /> Cap is checking…</> : <><Save size={12} /> Save Changes</>}
                 </button>
-                <button onClick={revise} disabled={revising}
-                  title="Saves your edits, then Fable re-aligns the rest of the post to the Craft Laws around your words — and learns your taste from what you changed"
-                  style={{ display: 'flex', alignItems: 'center', gap: '5px', padding: '9px 16px', borderRadius: '9px', border: '1px solid rgba(124,58,237,0.4)', background: 'rgba(124,58,237,0.06)', color: '#7C3AED', fontWeight: 800, fontSize: '12px', cursor: 'pointer', opacity: revising ? 0.7 : 1 }}>
-                  {revising ? <><RefreshCw size={12} style={{ animation: 'spin 1s linear infinite' }} /> Fable is weaving your edits in…</> : <>✨ Save Changes &amp; Adjust</>}
-                </button>
-                <button onClick={regenerate} disabled={regenerating}
-                  title={post.media_url ? 'Throws out this version and writes a fresh one from your attached image' : 'Throws out this version and writes a fresh one from the image prompt'}
-                  style={{ display: 'flex', alignItems: 'center', gap: '5px', padding: '9px 16px', borderRadius: '9px', border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--text-muted)', fontWeight: 700, fontSize: '12px', cursor: 'pointer' }}>
-                  {regenerating ? <><RefreshCw size={12} style={{ animation: 'spin 1s linear infinite' }} /> Trying again…</> : <>🔄 Try Again</>}
+                <button onClick={() => fixThis('post', { withEdits: true })} disabled={!!fixing}
+                  title="Keeps every word you changed and adjusts the rest of the post around it"
+                  style={{ display: 'flex', alignItems: 'center', gap: '5px', padding: '9px 16px', borderRadius: '9px', border: '1px solid rgba(124,58,237,0.4)', background: 'rgba(124,58,237,0.06)', color: '#7C3AED', fontWeight: 800, fontSize: '12px', cursor: 'pointer', opacity: fixing ? 0.7 : 1 }}>
+                  {fixing === 'edits' ? <><RefreshCw size={12} style={{ animation: 'spin 1s linear infinite' }} /> Fixing the rest around your edits…</> : <>✨ Save and fix the rest</>}
                 </button>
                 <button onClick={() => setEditing(false)} style={{ padding: '9px 14px', borderRadius: '9px', border: 'none', background: 'transparent', color: 'var(--text-subtle)', fontWeight: 700, fontSize: '12px', cursor: 'pointer' }}>Cancel</button>
               </div>
-              {reviseErr && <p style={{ fontSize: '10px', color: '#E05252' }}>⚠ {reviseErr}</p>}
+              {fixErr && <p style={{ fontSize: '10px', color: '#E05252' }}>⚠ {fixErr}</p>}
             </div>
           ) : (
             <>
@@ -1185,58 +1098,37 @@ export function PostCard({ post, accentColor, onApprove, approving, approveNote,
                   )}
                 </div>
               )}
-              {post.onscreen_text && (
-                <div style={{ marginTop: '-2px' }}>
-                  <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                    <button onClick={() => reworkOnscreen()} disabled={reworkingOnscreen}
-                      title="Give me another on-screen hook — a fresh angle, no feedback needed. Re-aligns the caption so the two hooks still differ."
-                      style={{ display: 'flex', alignItems: 'center', gap: '5px', padding: '7px 12px', borderRadius: '9px', border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--text-muted)', fontWeight: 700, fontSize: '12px', cursor: 'pointer' }}>
-                      {reworkingOnscreen && !showOnscreenFeedback ? <RefreshCw size={12} style={{ animation: 'spin 1s linear infinite' }} /> : <span style={{ fontSize: '13px' }}>🔁</span>} Another on-screen hook
-                    </button>
-                    <button onClick={() => setShowOnscreenFeedback(v => !v)} disabled={reworkingOnscreen}
-                      title="Tell it how to rework the on-screen text — it rewrites the hook, re-aligns the caption, and learns your taste"
-                      style={{ display: 'flex', alignItems: 'center', gap: '5px', padding: '7px 12px', borderRadius: '9px', border: '1px solid rgba(124,58,237,0.4)', background: showOnscreenFeedback ? 'rgba(124,58,237,0.1)' : 'rgba(124,58,237,0.06)', color: '#7C3AED', fontWeight: 700, fontSize: '12px', cursor: 'pointer' }}>
-                      💬 Rework on-screen text
-                    </button>
-                  </div>
-                  {showOnscreenFeedback && (
-                    <div style={{ marginTop: '8px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                      <textarea value={onscreenFeedbackText} onChange={e => setOnscreenFeedbackText(e.target.value)} rows={2}
-                        placeholder="How should the on-screen text change? e.g. 'lead with the year', 'shorter, punchier', 'make slide 1 the part about her mandrel'"
-                        style={{ width: '100%', padding: '9px 11px', borderRadius: '8px', border: '1px solid var(--border)', fontSize: '12px', fontFamily: 'inherit', background: 'var(--surface)', color: 'var(--text)', resize: 'vertical', outline: 'none', boxSizing: 'border-box', lineHeight: 1.5 }} />
-                      <button onClick={() => reworkOnscreen(onscreenFeedbackText)} disabled={reworkingOnscreen || !onscreenFeedbackText.trim()}
-                        style={{ alignSelf: 'flex-start', display: 'flex', alignItems: 'center', gap: '6px', padding: '8px 16px', borderRadius: '9px', border: 'none', background: '#7C3AED', color: '#fff', fontWeight: 800, fontSize: '12px', cursor: onscreenFeedbackText.trim() ? 'pointer' : 'not-allowed', opacity: onscreenFeedbackText.trim() ? 1 : 0.6 }}>
-                        {reworkingOnscreen ? <><RefreshCw size={12} style={{ animation: 'spin 1s linear infinite' }} /> Reworking & learning…</> : <>✨ Rework on-screen text &amp; learn my taste</>}
-                      </button>
-                    </div>
-                  )}
-                </div>
-              )}
               <Section label="✅ Caption — this is what posts" text={post.description} />
               {(post.description || post.onscreen_text) && (
                 <div style={{ marginTop: '6px', border: '1px solid var(--border)', borderRadius: '10px', padding: '10px 11px', background: 'var(--surface)', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                  <p style={{ fontSize: '9px', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.07em', color: 'var(--text-subtle)' }}>Rework the copy</p>
-                  <textarea value={feedbackText} onChange={e => setFeedbackText(e.target.value)} rows={2}
-                    placeholder="Tell it what to change (optional) — e.g. 'less analytical, open on the fig-tree scene, give it a real arc'"
-                    style={{ width: '100%', padding: '9px 11px', borderRadius: '8px', border: '1px solid var(--border)', fontSize: '12px', fontFamily: 'inherit', background: 'var(--bg)', color: 'var(--text)', resize: 'vertical', outline: 'none', boxSizing: 'border-box', lineHeight: 1.5 }} />
-                  <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                    <button onClick={() => recaption(feedbackText)} disabled={recaptioning || !feedbackText.trim()}
-                      title="Rewrite the caption to your feedback — and learn your taste for next time"
-                      style={{ display: 'flex', alignItems: 'center', gap: '5px', padding: '8px 13px', borderRadius: '9px', border: 'none', background: '#7C3AED', color: '#fff', fontWeight: 800, fontSize: '12px', cursor: feedbackText.trim() ? 'pointer' : 'not-allowed', opacity: feedbackText.trim() ? 1 : 0.55 }}>
-                      {recaptioning && feedbackText.trim() ? <RefreshCw size={12} style={{ animation: 'spin 1s linear infinite' }} /> : '💬'} Send feedback
-                    </button>
-                    <button onClick={() => recaption()} disabled={recaptioning}
-                      title="A fresh take on the caption — new angle, no feedback needed"
-                      style={{ display: 'flex', alignItems: 'center', gap: '5px', padding: '8px 13px', borderRadius: '9px', border: '1px solid var(--border)', background: 'var(--surface-raised)', color: 'var(--text-muted)', fontWeight: 700, fontSize: '12px', cursor: 'pointer' }}>
-                      🔁 Another caption
-                    </button>
-                    <button onClick={polish} disabled={polishing}
-                      title="Reshape the FORMAT — proper spacing, a real hook, and a true arc (open → turn → land). Keeps your meaning; makes it flow."
-                      style={{ display: 'flex', alignItems: 'center', gap: '5px', padding: '8px 13px', borderRadius: '9px', border: `1px solid ${accentColor}`, background: 'transparent', color: ink(accentColor), fontWeight: 800, fontSize: '12px', cursor: polishing ? 'default' : 'pointer' }}>
-                      {polishing ? <RefreshCw size={12} style={{ animation: 'spin 1s linear infinite' }} /> : '🪄'} Reshape &amp; give it arc
-                    </button>
+                  <p style={{ fontSize: '9px', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.07em', color: 'var(--text-subtle)' }}>Fix this</p>
+                  <div role="group" aria-label="What to fix" style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                    {([['hook', 'The hook'], ['caption', 'The caption'], ['post', 'The whole post']] as [FixScope, string][]).map(([k, label]) => (
+                      <button key={k} type="button" aria-pressed={fixScope === k} onClick={() => setFixScope(k)} disabled={!!fixing}
+                        style={{ padding: '6px 12px', borderRadius: '999px', border: `1px solid ${fixScope === k ? '#7C3AED' : 'var(--border)'}`, background: fixScope === k ? 'rgba(124,58,237,0.1)' : 'transparent', color: fixScope === k ? '#7C3AED' : 'var(--text-muted)', fontWeight: 700, fontSize: '12px', cursor: 'pointer' }}>
+                        {label}
+                      </button>
+                    ))}
                   </div>
-                  {recapErr && <p style={{ fontSize: '10px', color: '#E05252' }}>⚠ {recapErr}</p>}
+                  <textarea value={fixNote} onChange={e => setFixNote(e.target.value)} rows={2} aria-label="What's wrong with it?"
+                    placeholder="What's wrong with it? Leave this empty for a fresh take."
+                    style={{ width: '100%', padding: '9px 11px', borderRadius: '8px', border: '1px solid var(--border)', fontSize: '12px', fontFamily: 'inherit', background: 'var(--bg)', color: 'var(--text)', resize: 'vertical', outline: 'none', boxSizing: 'border-box', lineHeight: 1.5 }} />
+                  <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center' }}>
+                    <button onClick={() => fixThis(fixScope, { note: fixNote })} disabled={!!fixing}
+                      style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '8px 16px', borderRadius: '9px', border: 'none', background: '#7C3AED', color: '#fff', fontWeight: 800, fontSize: '12px', cursor: fixing ? 'default' : 'pointer', opacity: fixing ? 0.7 : 1 }}>
+                      {fixing && fixing !== 'tidy' ? <><RefreshCw size={12} style={{ animation: 'spin 1s linear infinite' }} /> Fixing…</>
+                        : fixNote.trim() ? 'Fix this' : fixScope === 'post' ? 'Write a fresh one' : fixScope === 'hook' ? 'Give me another hook' : 'Give me another caption'}
+                    </button>
+                    {fixScope === 'post' && !fixNote.trim() && (
+                      <button onClick={() => fixThis('post', { tidy: true })} disabled={!!fixing}
+                        title="Same meaning and words where possible. Fixes the spacing, the first line and the flow."
+                        style={{ border: 'none', background: 'transparent', padding: 0, color: 'var(--text-muted)', fontWeight: 700, fontSize: '12px', textDecoration: 'underline', cursor: fixing ? 'default' : 'pointer' }}>
+                        {fixing === 'tidy' ? 'Tidying…' : 'Just tidy the layout'}
+                      </button>
+                    )}
+                  </div>
+                  {fixSaid && <p style={{ fontSize: '11px', color: 'var(--text-muted)', lineHeight: 1.5 }}>{fixSaid}</p>}
+                  {fixErr && <p style={{ fontSize: '10px', color: '#E05252' }}>⚠ {fixErr}</p>}
                 </div>
               )}
               {post.notes && (

@@ -16,13 +16,32 @@ import { OPEN_CARD_KEY, OPEN_CARD_EVENT } from '@/lib/openCard'
 //
 // • Only posts that still need filming: a card with a video on it, or one she marked Filmed ✓,
 //   leaves the deck.
-// • CHARACTER RAIL: batch the shoot by outfit. Tap a character → only that character's cards.
+// • DUE ORDER (default): every card in the order it goes out on Cap's calendar, overdue first.
+//   The order she films in is the order it posts in. Up next shows what's coming and where the
+//   outfit changes.
+// • CHARACTER RAIL: an optional filter to batch by outfit, still in due order.
+// • A card with several characters is one card with a take per character: film each take, the
+//   card leaves once every take is done.
 // • FILM view (default): the script big, her character's lines front and center, the director
-//   strip beside it. ← → (or swipe) moves to the next card in the SAME character.
+//   strip beside it. ← → (or swipe) moves to the next card.
 // • POST view: the card as it will publish (caption, hashtags, status, account). Toggle back.
 
 const MONO = 'ui-monospace, "IBM Plex Mono", Menlo, monospace'
 const UNTAGGED = '__untagged'
+const ALL = '__all'   // the rail's first chip: every card, in due order
+
+const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
+const shiftDay = (d: string, n: number) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}` }
+// "Overdue · Nov 27" · "Due today" · "Due tomorrow" · "Due Tue, Dec 1" · "Not on the calendar"
+function dueLabel(d: string | undefined): { text: string; late: boolean } {
+  if (!d) return { text: 'Not on the calendar', late: false }
+  const t = todayStr()
+  const nice = new Date(d + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })
+  if (d < t) return { text: `Overdue · ${nice}`, late: true }
+  if (d === t) return { text: 'Due today', late: false }
+  if (d === shiftDay(t, 1)) return { text: 'Due tomorrow', late: false }
+  return { text: `Due ${nice}`, late: false }
+}
 
 type PlanLine = { text: string; emotion: string; camera: string }
 type ShootPlan = {
@@ -56,7 +75,9 @@ export default function ContentDay() {
   const [dates, setDates] = useState<Record<number, string>>({})
   const [loading, setLoading] = useState(true)
   const [view, setView] = useState<'film' | 'post'>('film')          // always opens in Film
-  const [character, setCharacter] = useState<string>('')
+  const [character, setCharacter] = useState<string>(ALL)   // rail filter: ALL = every card in due order
+  const [take, setTake] = useState<Record<number, string>>({})  // multi-character card → the take she's on
+  const [outfit, setOutfit] = useState('')                       // the character she filmed last (stay in it when she can)
   const [idx, setIdx] = useState(0)
   const [filmedNow, setFilmedNow] = useState<number[]>([])           // filmed this session: greyed at the bottom
   const [planning, setPlanning] = useState<Record<number, boolean>>({})
@@ -78,7 +99,7 @@ export default function ContentDay() {
       fetch('/api/characters').then(r => r.json()).catch(() => ({})),   // tags untagged cards first
       fetch('/api/content').then(r => r.json()),
       fetch('/api/accounts').then(r => r.json()),
-      fetch('/api/plan').then(r => r.json()).catch(() => ({})),
+      fetch(`/api/plan?from=${shiftDay(todayStr(), -30)}&to=${shiftDay(todayStr(), 60)}`).then(r => r.json()).catch(() => ({})),
     ]).then(([ch, c, a, pl]) => {
       setRoster(Array.isArray(ch?.characters) ? ch.characters : [])
       setPosts(Array.isArray(c) ? c : [])
@@ -89,7 +110,10 @@ export default function ContentDay() {
         if (!d[i.content_id] || i.date < d[i.content_id]) d[i.content_id] = i.date
         if (i.slot === 'reset') rs.add(i.content_id)
       }
-      for (const p of (Array.isArray(c) ? c : []) as ContentPiece[]) if ((p.tags ?? []).includes('reset-promo')) rs.add(p.id)
+      for (const p of (Array.isArray(c) ? c : []) as ContentPiece[]) {
+        if ((p.tags ?? []).includes('reset-promo')) rs.add(p.id)
+        if (!d[p.id] && p.scheduled_at) d[p.id] = p.scheduled_at.slice(0, 10)   // scheduled but not on Cap's calendar
+      }
       setDates(d); setResetIds(rs)
     }).finally(() => setLoading(false))
   }, [])
@@ -133,22 +157,33 @@ export default function ContentDay() {
     return [...counts.entries()].sort((a, b) => b[1] - a[1] || order.indexOf(a[0]) - order.indexOf(b[0]))
   }, [shoot, roster])
 
-  // Pick the character: the last one she used if it still has cards, else the biggest batch.
-  useEffect(() => {
-    if (!rail.length) return
-    if (character && rail.some(([c]) => c === character)) return
-    let saved = ''
-    try { saved = localStorage.getItem('rise-contentday-character') || '' } catch { /* ok */ }
-    setCharacter(rail.some(([c]) => c === saved) ? saved : rail[0][0]); setIdx(0)
-  }, [rail, character])
-  const pick = (c: string) => { setCharacter(c); setIdx(0); try { localStorage.setItem('rise-contentday-character', c) } catch { /* ok */ } }
+  // A character filter that has run out of cards falls back to every card in due order.
+  useEffect(() => { if (character !== ALL && !rail.some(([c]) => c === character)) setCharacter(ALL) }, [rail, character])
+  const pick = (c: string) => { setCharacter(c); setIdx(0) }
 
-  // The deck for this character: soonest date first; filmed ones drop to the bottom.
+  // Which character this card is being filmed as right now. With a character filter on, that one.
+  // In due order: the take she picked, else the outfit she's already in, else the first take left.
+  const activeChar = (p: ContentPiece): string => {
+    if (character !== ALL) return character
+    const cs = p.characters ?? []
+    if (!cs.length) return UNTAGGED
+    const open = cs.filter(c => !doneFor(p, c))
+    if (take[p.id] && cs.includes(take[p.id])) return take[p.id]
+    if (outfit && open.includes(outfit)) return outfit
+    return open[0] ?? cs[0]
+  }
+  // Done for this deck: in due order, every take is filmed; with a filter, this character's take is.
+  const doneHere = (p: ContentPiece) => character === ALL ? !!p.filmed_at : doneFor(p, character)
+  const isAll = character === ALL
+
+  // The deck: the order it goes out on the calendar (overdue first, undated last); filmed ones drop
+  // to the bottom. The order she films in is the order it posts in.
   const deck = useMemo(() => shoot
-    .filter(p => character === UNTAGGED ? !p.characters?.length : (p.characters ?? []).includes(character))
-    .sort((a, b) => (doneFor(a, character) ? 1 : 0) - (doneFor(b, character) ? 1 : 0) || (dates[a.id] ?? '9999').localeCompare(dates[b.id] ?? '9999') || a.id - b.id)
-  , [shoot, character, dates])
-  const left = deck.filter(p => !doneFor(p, character)).length
+    .filter(p => character === ALL ? true : character === UNTAGGED ? !p.characters?.length : (p.characters ?? []).includes(character))
+    .sort((a, b) => (doneHere(a) ? 1 : 0) - (doneHere(b) ? 1 : 0) || (dates[a.id] ?? '9999').localeCompare(dates[b.id] ?? '9999') || a.id - b.id)
+  , [shoot, character, dates]) // eslint-disable-line react-hooks/exhaustive-deps
+  const left = deck.filter(p => !doneHere(p)).length
+  const allLeft = shoot.filter(p => !p.filmed_at).length
 
   // Open the asked-for card: switch to its character, then land on it. If it isn't on the shoot
   // list, say why instead of showing some other card.
@@ -165,7 +200,7 @@ export default function ContentDay() {
     if (!filmable) { setMode('make'); setMakeOpen(p.id); return }
     setMode('shoot')
     const cs = p.characters?.length ? p.characters : [UNTAGGED]
-    setCharacter(c => cs.includes(c) ? c : cs[0])
+    setCharacter(c => c === ALL || cs.includes(c) ? c : ALL)
     setJumpTo(p.id)
   }, [want, loading, posts, filmedNow])
   useEffect(() => {
@@ -201,22 +236,26 @@ export default function ContentDay() {
   // Filmed ✓ → greys out and drops to the bottom of the batch; it's gone next time she opens.
   // A multi-character card: Filmed ✓ marks THIS character only; the card is filmed once every character is.
   const markFilmed = async (p: ContentPiece) => {
+    const character = activeChar(p)   // the take being filmed (shadows the rail filter on purpose)
     const multi = isMulti(p) && character !== UNTAGGED
     const on = !doneFor(p, character)
+    if (on && character !== UNTAGGED) setOutfit(character)
     const chars = multi ? (on ? Array.from(new Set([...(p.filmed_chars ?? []), character])) : (p.filmed_chars ?? []).filter(c => c !== character)) : (p.filmed_chars ?? [])
     const all = multi ? (p.characters ?? []).every(c => chars.includes(c)) : on
     const at = all ? (p.filmed_at ?? new Date().toISOString()) : null
     const body: Partial<ContentPiece> = multi ? { filmed_chars: chars, filmed_at: at } : { filmed_at: at }
     setPosts(ps => ps.map(x => x.id === p.id ? { ...x, ...body } : x))
     if (all) setFilmedNow(f => [...f, p.id])
+    const rest = multi ? (p.characters ?? []).filter(c => !chars.includes(c)) : []
     if (multi && on) {
-      const rest = (p.characters ?? []).filter(c => !chars.includes(c))
-      setNote(rest.length ? `#${p.id}: ${charName(character)} done. Still to film on this card: ${rest.map(charName).join(', ')}.` : `#${p.id}: every character is filmed.`)
+      // In due order the card stays up and moves to its next take; with a filter it goes to the bottom.
+      if (rest.length && isAll) setTake(t => ({ ...t, [p.id]: rest[0] }))
+      setNote(rest.length ? `#${p.id}: ${charName(character)} done. Next take on this card: ${rest.map(charName).join(', ')}.` : `#${p.id}: every take is filmed.`)
     }
     const r = await patch(p.id, body)
     if (!r || r.error) { setErr('Couldn’t save that. Try again.'); setPosts(ps => ps.map(x => x.id === p.id ? { ...x, filmed_at: p.filmed_at ?? null, filmed_chars: p.filmed_chars } : x)) }
-    // Stay on the next unfilmed card in this character (the filmed one moved to the bottom).
-    if (on) setIdx(i => Math.min(i, Math.max(0, left - 2)))
+    // The card left the top of the deck: the next card slides into this spot.
+    if (on && (all || !isAll)) setIdx(i => Math.min(i, Math.max(0, left - 2)))
   }
 
   // B4: Skip (next card, stays in the deck), Rewrite (her note → Cap → Ed; leaves until it's back),
@@ -266,6 +305,7 @@ export default function ContentDay() {
 
   // ── FILM view pieces ──
   const ScriptBlock = ({ p }: { p: ContentPiece }) => {
+    const character = activeChar(p)
     const plan = readPlan(p)
     const { lines } = parseScript(rosterDb, p.script ?? '')
     const spoken = lines.filter(l => !l.direction)
@@ -308,6 +348,7 @@ export default function ContentDay() {
   }
 
   const DirectorStrip = ({ p }: { p: ContentPiece }) => {
+    const character = activeChar(p)
     const plan = readPlan(p)
     const { lines } = parseScript(rosterDb, p.script ?? '')
     const dirs = lines.filter(l => l.direction)
@@ -382,9 +423,9 @@ export default function ContentDay() {
   return (
     <div className="rise-float" style={{ borderRadius: '16px', border: '1px solid var(--border)', background: 'var(--surface)', overflow: 'hidden' }}>
       {/* Header + view toggle */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '11px', padding: '14px 16px', borderBottom: '1px solid var(--border)', background: 'linear-gradient(120deg, var(--purple-light), transparent)' }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '11px', padding: '14px 16px', borderBottom: '1px solid var(--border)', background: 'linear-gradient(120deg, var(--purple-light), transparent)' }}>
         <Camera size={18} color="var(--purple)" />
-        <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ flex: '1 1 150px', minWidth: 0 }}>
           <p style={{ fontFamily: MONO, fontSize: '10px', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.12em', color: 'var(--purple)' }}>Director’s chair</p>
           <p style={{ fontSize: '17px', fontWeight: 900, color: 'var(--text)', letterSpacing: '-0.015em', lineHeight: 1.1 }}>Content Day</p>
         </div>
@@ -411,7 +452,12 @@ export default function ContentDay() {
 
       {/* Character rail: batch size per outfit */}
       {mode === 'shoot' && rail.length > 0 && (
-        <div style={{ display: 'flex', gap: '7px', overflowX: 'auto', padding: '11px 14px', borderBottom: '1px solid var(--border)' }}>
+        <div style={{ display: 'flex', gap: '7px', overflowX: 'auto', padding: '11px 14px', borderBottom: '1px solid var(--border)', alignItems: 'center' }}>
+          <button onClick={() => pick(ALL)} aria-pressed={isAll}
+            style={{ flexShrink: 0, padding: '7px 13px', borderRadius: '99px', border: `2px solid ${isAll ? 'var(--purple)' : 'var(--border)'}`, background: isAll ? 'var(--purple)' : 'transparent', color: isAll ? '#fff' : 'var(--text-muted)', fontSize: '13px', fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit', whiteSpace: 'nowrap' }}>
+            In due order ({allLeft})
+          </button>
+          <span style={{ flexShrink: 0, fontSize: '11px', fontWeight: 700, color: 'var(--text-subtle)', padding: '0 2px' }}>or batch one outfit:</span>
           {rail.map(([c, n]) => {
             const on = c === character
             const child = isChildCharacter(c)
@@ -457,17 +503,37 @@ export default function ContentDay() {
               <button onClick={() => go(-1)} disabled={deck.length < 2} aria-label="Previous card" style={{ ...btn, padding: '7px' }}><ChevronLeft size={16} /></button>
               <div style={{ flex: 1, minWidth: 0, textAlign: 'center' }}>
                 <p style={{ fontFamily: MONO, fontSize: '11.5px', color: 'var(--text-subtle)', fontVariantNumeric: 'tabular-nums' }}>
-                  {Math.min(idx, deck.length - 1) + 1} of {deck.length} · {charName(character)} · {left} left to film
+                  {Math.min(idx, deck.length - 1) + 1} of {deck.length} · {isAll ? 'in due order' : charName(character)} · {left} left to film
                 </p>
                 <p style={{ fontSize: '15px', fontWeight: 800, color: 'var(--text)', lineHeight: 1.3, margin: '2px 0' }}><span style={{ color: 'var(--purple)', marginRight: 6 }}>#{cur.id}</span>{cur.title || 'Untitled'}</p>
                 <p style={{ fontSize: '12px', fontWeight: 700, color: acct(cur.account_id)?.color || 'var(--text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  {acct(cur.account_id) ? `${acct(cur.account_id)!.emoji ?? ''} ${acct(cur.account_id)!.handle}`.trim() : ''}{dates[cur.id] ? ` · ${dates[cur.id]}` : ''}{cur.characters && cur.characters.length > 1 ? ` · with ${cur.characters.filter(c => c !== character).join(', ')}` : ''}
+                  {acct(cur.account_id) ? `${acct(cur.account_id)!.emoji ?? ''} ${acct(cur.account_id)!.handle}`.trim() : ''}
+                  {acct(cur.account_id) ? ' · ' : ''}<span style={{ color: dueLabel(dates[cur.id]).late ? '#C0392B' : 'inherit' }}>{dueLabel(dates[cur.id]).text}</span>
                 </p>
               </div>
               <button onClick={() => go(1)} disabled={deck.length < 2} aria-label="Next card" style={{ ...btn, padding: '7px' }}><ChevronRight size={16} /></button>
             </div>
 
-            <div style={{ opacity: doneFor(cur, character) ? 0.5 : 1, transition: 'opacity .2s' }}>
+            {isMulti(cur) && (
+              <div role="group" aria-label="Takes on this card" style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center', marginBottom: '12px', padding: '9px 11px', borderRadius: '12px', background: 'var(--surface-raised, rgba(124,77,219,0.04))', border: '1px solid var(--border)' }}>
+                <span style={{ ...label, marginRight: '4px' }}>Takes</span>
+                {(cur.characters ?? []).map((c, i) => {
+                  const done = doneFor(cur, c), on = activeChar(cur) === c
+                  return (
+                    <button key={c} onClick={() => isAll ? setTake(t => ({ ...t, [cur.id]: c })) : pick(c)} aria-pressed={on}
+                      title={isAll ? `Film this card as ${c}` : `Batch every ${c} card`}
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '6px 11px', borderRadius: '99px', border: `2px solid ${on ? 'var(--purple)' : 'var(--border)'}`, background: on ? 'var(--purple-light)' : 'transparent', color: done ? '#2E8B60' : on ? 'var(--purple)' : 'var(--text-muted)', fontSize: '12.5px', fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit' }}>
+                      {done ? <Check size={13} /> : <span style={{ fontFamily: MONO, fontSize: '11px' }}>{i + 1}</span>}{c}
+                    </button>
+                  )
+                })}
+                <span style={{ fontSize: '11.5px', color: 'var(--text-subtle)' }}>
+                  {(cur.characters ?? []).filter(c => doneFor(cur, c)).length} of {cur.characters!.length} filmed{!isAll ? ` · this filter shows ${charName(character)}` : ''}
+                </span>
+              </div>
+            )}
+
+            <div style={{ opacity: doneFor(cur, activeChar(cur)) ? 0.5 : 1, transition: 'opacity .2s' }}>
               {view === 'film' ? (
                 <div className="cd-film">
                   <div>{ScriptBlock({ p: cur })}</div>
@@ -478,17 +544,17 @@ export default function ContentDay() {
 
             <div style={{ display: 'flex', gap: '8px', marginTop: '16px', alignItems: 'center', flexWrap: 'wrap' }}>
               <button onClick={() => markFilmed(cur)}
-                style={{ ...btn, padding: '11px 18px', fontSize: '14px', border: 0, background: doneFor(cur, character) ? '#2E8B60' : 'var(--purple)', color: '#fff' }}>
-                <Check size={15} /> {isMulti(cur) && character !== UNTAGGED ? (doneFor(cur, character) ? `Filmed as ${charName(character)} ✓ (tap to undo)` : `Filmed as ${charName(character)} ✓`) : (cur.filmed_at ? 'Filmed ✓ (tap to undo)' : 'Filmed ✓')}
+                style={{ ...btn, padding: '11px 18px', fontSize: '14px', border: 0, background: doneFor(cur, activeChar(cur)) ? '#2E8B60' : 'var(--purple)', color: '#fff' }}>
+                <Check size={15} /> {isMulti(cur) ? (doneFor(cur, activeChar(cur)) ? `Filmed as ${charName(activeChar(cur))} ✓ (tap to undo)` : `Filmed as ${charName(activeChar(cur))} ✓`) : (cur.filmed_at ? 'Filmed ✓ (tap to undo)' : 'Filmed ✓')}
               </button>
-              {!doneFor(cur, character) && <>
+              {!doneHere(cur) && <>
                 <button onClick={() => { setAsk(null); go(1) }} disabled={deck.length < 2} title="Next card. This one stays in the deck." style={{ ...btn, padding: '10px 14px' }}>Skip</button>
                 <button onClick={() => setAsk(a => a?.kind === 'rewrite' ? null : { kind: 'rewrite', text: '' })} aria-expanded={ask?.kind === 'rewrite'} title="Cap has Ed write a new script; it comes back here" style={{ ...btn, padding: '10px 14px' }}>Rewrite…</button>
                 <button onClick={() => setAsk(a => a?.kind === 'decline' ? null : { kind: 'decline', text: '' })} aria-expanded={ask?.kind === 'decline'} title="Take it off the deck; Cap fills the gap" style={{ ...btn, padding: '10px 14px', color: 'var(--needs, #B3125A)' }}>Decline…</button>
               </>}
-              {doneFor(cur, character) && <span style={{ fontSize: '12px', color: 'var(--text-subtle)' }}>{cur.filmed_at ? 'Moved to the bottom. It leaves Content Day next time you open it.' : `Moved to the bottom of ${charName(character)}. It stays in the other characters’ rails until you film them.`}</span>}
+              {doneHere(cur) && <span style={{ fontSize: '12px', color: 'var(--text-subtle)' }}>{cur.filmed_at ? 'Moved to the bottom. It leaves Content Day next time you open it.' : `Moved to the bottom of ${charName(character)}. Its other takes are still waiting in due order.`}</span>}
             </div>
-            {ask && !doneFor(cur, character) && (
+            {ask && !doneHere(cur) && (
               <form onSubmit={e => { e.preventDefault(); holdCard(cur, ask.kind, ask.text.trim()) }} style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '10px', padding: '12px', borderRadius: '12px', border: '1px solid var(--border)', background: 'var(--surface-raised, var(--surface))' }}>
                 <label style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-muted)' }}>
                   {ask.kind === 'rewrite' ? 'What should change? (optional: Cap passes it to Ed)' : 'Why not this one? (optional: kept on the card)'}
@@ -504,6 +570,43 @@ export default function ContentDay() {
                 </div>
               </form>
             )}
+
+            {(() => {
+              const i0 = Math.min(idx, deck.length - 1)
+              const next = deck.slice(i0 + 1).filter(p => !doneHere(p)).slice(0, 5)
+              if (!next.length) return null
+              let prev = activeChar(cur)
+              return (
+                <div style={{ marginTop: '18px', borderTop: '1px solid var(--border)', paddingTop: '12px' }}>
+                  <p style={{ ...label, marginBottom: '6px' }}>Up next</p>
+                  <ol style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                    {next.map(p => {
+                      const cs = p.characters ?? []
+                      const open = cs.filter(c => !doneFor(p, c))
+                      const stays = !cs.length || (isAll ? open.includes(prev) : true)
+                      const as = isAll ? (open.includes(prev) ? prev : open[0] ?? UNTAGGED) : character
+                      const change = isAll && cs.length > 0 && !stays
+                      // A card with several takes ends in its last take: that is the outfit she is in afterwards.
+                      if (cs.length) prev = cs.length > 1 ? [as, ...open.filter(c => c !== as)].slice(-1)[0] ?? as : as
+                      const due = dueLabel(dates[p.id])
+                      return (
+                        <li key={p.id}>
+                          <button onClick={() => setIdx(deck.findIndex(x => x.id === p.id))}
+                            style={{ width: '100%', display: 'flex', alignItems: 'baseline', gap: '10px', padding: '7px 8px', borderRadius: '8px', border: 0, background: 'transparent', cursor: 'pointer', textAlign: 'left', fontFamily: 'inherit', color: 'var(--text)' }}>
+                            <span style={{ fontFamily: MONO, fontSize: '11px', minWidth: '96px', flexShrink: 0, color: due.late ? '#C0392B' : 'var(--text-subtle)' }}>{dates[p.id] ? due.text.replace(/^Due /, '').replace(/^./, ch => ch.toUpperCase()) : 'No date'}</span>
+                            <span style={{ flex: 1, minWidth: 0, fontSize: '13px', fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}><span style={{ color: 'var(--purple)', marginRight: 5 }}>#{p.id}</span>{p.title || 'Untitled'}</span>
+                            <span style={{ fontSize: '12px', fontWeight: 700, whiteSpace: 'nowrap', color: change ? '#B96A1E' : 'var(--text-muted)' }}>
+                              {change ? '↻ ' : ''}{cs.length > 1 ? `${cs.length} takes` : cs.length ? charName(as) : ''}
+                            </span>
+                          </button>
+                        </li>
+                      )
+                    })}
+                  </ol>
+                  {isAll && <p style={{ fontSize: '11.5px', color: 'var(--text-subtle)', marginTop: '6px' }}>↻ = outfit change.</p>}
+                </div>
+              )
+            })()}
           </>
         )}
       </div>
