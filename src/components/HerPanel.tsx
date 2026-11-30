@@ -69,7 +69,7 @@ export default function HerPanel() {
 
   return (
     <div className="her">
-      <style>{css}</style>
+      <style>{HER_CSS}</style>
       <div className="her-head">
         <div>
           <p className="her-t">Her</p>
@@ -130,7 +130,8 @@ export default function HerPanel() {
   )
 }
 
-const css = `
+// Exported so Cap's Home chat (CapChat) looks and behaves exactly like Her's.
+export const HER_CSS = `
 .her{display:flex;flex-direction:column;gap:10px;border:1px solid var(--border,#E7E1D6);border-radius:16px;background:var(--surface,#fff);padding:14px 15px;min-width:0}
 .her button{font-family:inherit}
 .her-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
