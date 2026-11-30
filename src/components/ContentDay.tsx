@@ -8,7 +8,7 @@ import { RefreshCw, Camera, Clapperboard, Loader2, ChevronLeft, ChevronRight, Ch
 import CardMedia from './CardMedia'
 import { ink } from '@/lib/ink'
 import { isFaceless, hasVideo } from '@/lib/shootList' // shared with Her's Brief
-import { OPEN_CARD_KEY, OPEN_CARD_EVENT } from '@/lib/openCard'
+import { OPEN_CARD_KEY, OPEN_CARD_EVENT, openInAccount } from '@/lib/openCard'
 
 // CONTENT DAY is EXCLUSIVELY for filming: the director's chair. The script, the emotion to hit,
 // the context that sells the acting. Not a place to plan or coordinate content (that's Cap's
@@ -159,7 +159,14 @@ export default function ContentDay() {
 
   // A character filter that has run out of cards falls back to every card in due order.
   useEffect(() => { if (character !== ALL && !rail.some(([c]) => c === character)) setCharacter(ALL) }, [rail, character])
-  const pick = (c: string) => { setCharacter(c); setIdx(0) }
+  // Picking a character keeps the card she's on when that card has the character; otherwise the
+  // filter starts at its soonest card.
+  const pick = (c: string) => {
+    const here = deck[Math.min(idx, Math.max(0, deck.length - 1))]
+    setCharacter(c)
+    if (here && (c === ALL || (here.characters ?? []).includes(c) || (c === UNTAGGED && !here.characters?.length))) setJumpTo(here.id)
+    else setIdx(0)
+  }
 
   // Which character this card is being filmed as right now. With a character filter on, that one.
   // In due order: the take she picked, else the outfit she's already in, else the first take left.
@@ -329,7 +336,7 @@ export default function ContentDay() {
             }}>
               {dialogue && l.speaker && <p style={{ ...label, color: child ? '#D0397A' : 'var(--purple)', marginBottom: '3px' }}>{l.speaker}{mine ? '' : ' · cue'}</p>}
               <p style={{
-                fontSize: mine ? (dialogue ? '22px' : '24px') : '15px',
+                fontSize: mine ? (dialogue ? '17px' : '19px') : '13.5px',   // snaps to the type scale: 16 / 20 / 14
                 lineHeight: 1.35, fontWeight: mine ? 800 : 600, letterSpacing: '-0.01em',
                 color: child && mine ? '#B42D6A' : 'var(--text)',
                 fontStyle: child && mine ? 'italic' : 'normal',
@@ -505,7 +512,10 @@ export default function ContentDay() {
                 <p style={{ fontFamily: MONO, fontSize: '11.5px', color: 'var(--text-subtle)', fontVariantNumeric: 'tabular-nums' }}>
                   {Math.min(idx, deck.length - 1) + 1} of {deck.length} · {isAll ? 'in due order' : charName(character)} · {left} left to film
                 </p>
-                <p style={{ fontSize: '15px', fontWeight: 800, color: 'var(--text)', lineHeight: 1.3, margin: '2px 0' }}><span style={{ color: 'var(--purple)', marginRight: 6 }}>#{cur.id}</span>{cur.title || 'Untitled'}</p>
+                <p style={{ fontSize: '15px', fontWeight: 800, color: 'var(--text)', lineHeight: 1.3, margin: '2px 0' }}>{cur.account_id
+                    ? <button onClick={() => openInAccount(cur.id, cur.account_id!)} title="Open this card in its account (move it, edit it)"
+                        style={{ border: 0, background: 'transparent', padding: 0, font: 'inherit', color: 'var(--purple)', marginRight: 6, cursor: 'pointer', textDecoration: 'underline', textUnderlineOffset: '3px' }}>#{cur.id}</button>
+                    : <span style={{ color: 'var(--purple)', marginRight: 6 }}>#{cur.id}</span>}{cur.title || 'Untitled'}</p>
                 <p style={{ fontSize: '12px', fontWeight: 700, color: acct(cur.account_id)?.color || 'var(--text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                   {acct(cur.account_id) ? `${acct(cur.account_id)!.emoji ?? ''} ${acct(cur.account_id)!.handle}`.trim() : ''}
                   {acct(cur.account_id) ? ' · ' : ''}<span style={{ color: dueLabel(dates[cur.id]).late ? '#C0392B' : 'inherit' }}>{dueLabel(dates[cur.id]).text}</span>
@@ -520,8 +530,8 @@ export default function ContentDay() {
                 {(cur.characters ?? []).map((c, i) => {
                   const done = doneFor(cur, c), on = activeChar(cur) === c
                   return (
-                    <button key={c} onClick={() => isAll ? setTake(t => ({ ...t, [cur.id]: c })) : pick(c)} aria-pressed={on}
-                      title={isAll ? `Film this card as ${c}` : `Batch every ${c} card`}
+                    <button key={c} onClick={() => { setTake(t => ({ ...t, [cur.id]: c })); if (!isAll && c !== character) pick(c) }} aria-pressed={on}
+                      title={`Film this card as ${c}`}
                       style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '6px 11px', borderRadius: '99px', border: `2px solid ${on ? 'var(--purple)' : 'var(--border)'}`, background: on ? 'var(--purple-light)' : 'transparent', color: done ? '#2E8B60' : on ? 'var(--purple)' : 'var(--text-muted)', fontSize: '12.5px', fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit' }}>
                       {done ? <Check size={13} /> : <span style={{ fontFamily: MONO, fontSize: '11px' }}>{i + 1}</span>}{c}
                     </button>

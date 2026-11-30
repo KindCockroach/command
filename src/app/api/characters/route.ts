@@ -7,7 +7,7 @@ import { ensureRoster, tagCharacters, mintCharacter, hasStaleTags } from '@/lib/
 export async function GET() {
   let db = readDb()
   ensureRoster(db)
-  const needs = (c: (typeof db.content)[number]) => (c.script ?? '').trim() && (!(c.characters ?? []).length || hasStaleTags(db, c)) && !['published', 'archived'].includes(c.status)
+  const needs = (c: (typeof db.content)[number]) => (c.script ?? '').trim() && ((!(c.characters ?? []).length && !c.characters_by) || hasStaleTags(db, c)) && !['published', 'archived'].includes(c.status)
   const untagged = db.content.filter(needs)
   let backup: string | null = null
   if (untagged.length) {

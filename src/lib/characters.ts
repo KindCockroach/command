@@ -3,7 +3,9 @@
 // The roster is OPEN, not a frozen list. A card is tagged when it is created (and again when its
 // script changes, unless Mandi set the tags by hand). Tags come from the script's speaker labels
 // ("Inner Child: …", "Adult me: …") and the shoot plan's roles. A label nobody has used before
-// is a new character: Cap mints it on the spot. A solo script with no labels is "Her adult".
+// is a new character: Cap mints it on the spot. A solo script (just Mandi as herself) has NO
+// character. "Her adult" is only the grown-up talking to the inner child, so it is kept only on
+// a card that also has a child character.
 
 import type { Character, ContentPiece, Db } from './db'
 
@@ -110,13 +112,15 @@ export function inferCharacters(db: Db, c: Pick<ContentPiece, 'script' | 'shoot_
       for (const s of (JSON.parse(c.shoot_plan)?.sections ?? []) as { role?: string }[]) {
         const role = String(s.role ?? '').trim()
         if (!role) continue
-        const known = matchCharacter(db, role) ?? (/single voice|narrator|mandi/i.test(role) ? matchCharacter(db, DEFAULT_SOLO) : undefined)
+        if (/single voice|narrator|^mandi$|^me$|solo/i.test(role)) continue   // just her: no character
+        const known = matchCharacter(db, role)
         if (known) names.add(known.name)
         else { const minted = mintCharacter(db, role, 'cap'); if (minted) names.add(minted.name) }
       }
     } catch { /* not a plan */ }
   }
-  if (!names.size && (c.script ?? '').trim()) names.add(DEFAULT_SOLO)
+  // "Me:", "Mandi:", "Narrator:" lines map to Her adult. Without a child to talk to, that's just her.
+  if (names.has(DEFAULT_SOLO) && ![...names].some(isChildCharacter)) names.delete(DEFAULT_SOLO)
   return [...names]
 }
 
@@ -124,7 +128,8 @@ export function inferCharacters(db: Db, c: Pick<ContentPiece, 'script' | 'shoot_
 export function tagCharacters(db: Db, c: ContentPiece): boolean {
   if (c.characters_by === 'mandi') return false
   const next = inferCharacters(db, c)
-  if (!next.length && !(c.characters ?? []).length) return false
+  // A solo card: mark it looked at, so it isn't re-tagged on every open.
+  if (!next.length && !(c.characters ?? []).length) { if (c.characters_by) return false; c.characters = []; c.characters_by = 'auto'; return true }
   const same = (c.characters ?? []).length === next.length && next.every(n => c.characters!.includes(n))
   if (same) return false
   c.characters = next
@@ -147,7 +152,11 @@ export function setCardCharacters(db: Db, c: ContentPiece, names: string[]): str
 
 // Cards tagged with a name that is no longer on the roster (junk that was pruned) need a retag.
 export function hasStaleTags(db: Db, c: ContentPiece): boolean {
-  return c.characters_by !== 'mandi' && (c.characters ?? []).some(n => !matchCharacter(db, n))
+  if (c.characters_by === 'mandi') return false
+  const cs = c.characters ?? []
+  // Solo cards auto-tagged "Her adult" before Nov 29 (she's just herself in those): retag to none.
+  if (cs.includes(DEFAULT_SOLO) && !cs.some(isChildCharacter)) return true
+  return cs.some(n => !matchCharacter(db, n))
 }
 
 // For writers: how to label lines so the card lands in the right batch on Content Day.

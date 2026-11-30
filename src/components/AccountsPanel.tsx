@@ -1,5 +1,6 @@
 'use client'
 import { openRecord } from '@/lib/openRecord'
+import { OPEN_IN_ACCOUNT_EVENT } from '@/lib/openCard'
 import MusicLine from './MusicLine'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { uploadBig } from '@/lib/uploadBig'
@@ -1655,12 +1656,26 @@ export default function AccountsPanel() {
   }, [])
 
   useEffect(() => {
+    const onOpen = (e: Event) => {
+      const d = (e as CustomEvent<{ id: number; account: string }>).detail
+      if (!d?.account) return
+      try { localStorage.removeItem('station-flip-account'); localStorage.removeItem('station-flip-search') } catch { /* ok */ }
+      setFlipped(d.account); setShowArchive(false); setQueueFilter('all'); setPurposeFilter('all'); setPostSearch(`#${d.id}`)
+    }
+    window.addEventListener(OPEN_IN_ACCOUNT_EVENT, onOpen)
+    return () => window.removeEventListener(OPEN_IN_ACCOUNT_EVENT, onOpen)
+  }, [])
+
+  useEffect(() => {
     // Arrived via a "Publish now" link? Open flipped to that account's queue
     const handoff = localStorage.getItem('station-flip-account')
     if (handoff !== null) {
       localStorage.removeItem('station-flip-account')
       if (handoff) { setFlipped(handoff); setQueueFilter('all') }
     }
+    // Arrived from a card's number in Content Day? Show just that card.
+    const want = localStorage.getItem('station-flip-search')
+    if (want !== null) { localStorage.removeItem('station-flip-search'); setPostSearch(want) }
     fetch('/api/accounts').then(r => r.json()).then(setAccounts).catch(() => {})
     fetch('/api/audiences').then(r => r.json()).then((list: { id: string; name: string; emoji: string }[]) => {
       const map: Record<string, string> = {}
@@ -1885,7 +1900,7 @@ export default function AccountsPanel() {
                   <div id="acct-swipe-scroll" style={{ flex: 1, display: 'flex', overflowX: 'auto', overflowY: 'hidden', scrollSnapType: 'x mandatory', WebkitOverflowScrolling: 'touch' }}>
                     {shown.map(p => (
                       <div key={p.id} id={`swipecard-${p.id}`} style={{ flex: '0 0 100%', width: '100%', minWidth: 0, maxWidth: '100%', boxSizing: 'border-box', overflowWrap: 'anywhere', scrollSnapAlign: 'center', overflowY: 'auto', padding: '14px 16px' }}>
-                        <PostCard post={p} accentColor={theme.color} onApprove={approve} approving={approvingId === p.id} approveNote={approveNotes[p.id]} onChanged={loadContent} onPreview={setPreviewPost} accounts={accounts} />
+                        <PostCard post={p} accentColor={theme.color} onApprove={approve} approving={approvingId === p.id} approveNote={approveNotes[p.id]} onChanged={loadContent} onPreview={setPreviewPost} accounts={accounts} defaultOpen={idOnly === p.id} />
                       </div>
                     ))}
                   </div>
@@ -1897,7 +1912,7 @@ export default function AccountsPanel() {
                 <div style={{ padding: '14px 16px', overflowY: 'auto', flex: 1 }}>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                     {shown.map(p => (
-                      <PostCard key={p.id} post={p} accentColor={theme.color} onApprove={approve} approving={approvingId === p.id} approveNote={approveNotes[p.id]} onChanged={loadContent} onPreview={setPreviewPost} accounts={accounts} />
+                      <PostCard key={p.id} post={p} accentColor={theme.color} onApprove={approve} approving={approvingId === p.id} approveNote={approveNotes[p.id]} onChanged={loadContent} onPreview={setPreviewPost} accounts={accounts} defaultOpen={idOnly === p.id} />
                     ))}
                   </div>
                 </div>

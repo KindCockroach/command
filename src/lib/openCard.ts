@@ -7,3 +7,12 @@ export function openInContentDay(contentId: number) {
   window.dispatchEvent(new CustomEvent(OPEN_CARD_EVENT, { detail: { id: contentId } }))
   window.dispatchEvent(new CustomEvent('station:navigate', { detail: { view: 'contentday' } }))
 }
+
+// Open one card inside its account (Accounts tab): the account opens with the search set to the
+// card's number, so that card is the only one showing and she can move it, edit it or approve it.
+export const OPEN_IN_ACCOUNT_EVENT = 'rise:account-open'
+export function openInAccount(contentId: number, accountId: string) {
+  try { localStorage.setItem('station-flip-account', accountId); localStorage.setItem('station-flip-search', `#${contentId}`) } catch { /* ok */ }
+  window.dispatchEvent(new CustomEvent(OPEN_IN_ACCOUNT_EVENT, { detail: { id: contentId, account: accountId } }))
+  window.dispatchEvent(new CustomEvent('station:navigate', { detail: { view: 'accounts' } }))
+}
