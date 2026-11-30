@@ -1,5 +1,6 @@
 'use client'
 import { useCallback, useEffect, useState } from 'react'
+import { useDataChanged } from "@/lib/useDataChanged"
 import { Loader2 } from 'lucide-react'
 import CoraInterview from './CoraInterview'
 
@@ -59,6 +60,7 @@ export default function LongformDesk() {
     fetch('/api/notes-ideas').then(r => r.json()).then(setNi).catch(() => null)
   }, [])
   useEffect(() => { load() }, [load])
+  useDataChanged(load)
   const working = ni?.backfill?.status === 'running' || stories.some(s => ['forming', 'writing', 'checking'].includes(s.status)) || (sub?.issues ?? []).some(i => ['outlining', 'writing', 'checking'].includes(i.status))
   useEffect(() => { if (!working) return; const t = setInterval(load, 5000); return () => clearInterval(t) }, [working, load])
 

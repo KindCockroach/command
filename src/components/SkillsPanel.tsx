@@ -1,5 +1,6 @@
 'use client'
 import { useEffect, useMemo, useState } from 'react'
+import { useDataChanged } from "@/lib/useDataChanged"
 import { Loader2, Pencil, Save, X } from 'lucide-react'
 
 // Assistants → Skills (Loop 10). Notes = material, Brain = rules, Skills = procedures an agent
@@ -20,6 +21,7 @@ export default function SkillsPanel() {
 
   const load = async () => { const d = await fetch('/api/skills').then(r => r.json()).catch(() => null); if (d?.skills) setSkills(d.skills) }
   useEffect(() => { load() }, [])
+  useDataChanged(load)
 
   const groups = useMemo(() => ORDER.map(o => ({ o, items: skills.filter(s => s.owner === o && (filter === 'all' || (filter === 'wired') === s.wired)) })).filter(g => g.items.length), [skills, filter])
   const wiredN = skills.filter(s => s.wired).length

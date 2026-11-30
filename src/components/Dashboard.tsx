@@ -40,6 +40,7 @@ import AgentsRoster from './AgentsRoster'
 import Banner from './glow/Banner'
 import { showRecord, parseRecord } from '@/lib/openRecord'
 import SubTabs from './glow/SubTabs'
+import { installAutoRefresh } from '@/lib/autoRefresh'
 import Link from 'next/link'
 
 interface Stats { ideas: number; inProgress: number; ready: number; totalActive: number }
@@ -127,6 +128,7 @@ function KeepAlive({ active, children }: { active: boolean; children: React.Reac
 }
 
 export default function Dashboard(_props: Props) {
+  useEffect(() => { installAutoRefresh() }, [])   // Phase 8 fix #1: every save refreshes open panels
   const [tab, setTab] = useState<TabId>('home')
   const [subs, setSubs] = useState<Record<string, string>>({})
   const [dark, setDark] = useState(false)

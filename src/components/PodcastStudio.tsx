@@ -1,5 +1,6 @@
 'use client'
 import { useState, useEffect, useCallback, type CSSProperties } from 'react'
+import { useDataChanged } from "@/lib/useDataChanged"
 import { Loader2, Mic, Calendar, FileText, Link2, Copy, Check, Sparkles, X, ExternalLink, Newspaper, Send, BookOpen, Pencil, Wand2, MessagesSquare, Star, Clapperboard } from 'lucide-react'
 
 // PODCAST STUDIO — the robust podcast tab. Top: a scrollable weekly schedule (each
@@ -179,6 +180,7 @@ export default function PodcastStudio() {
     fetch('/api/podcast/episodes').then(r => r.json()).then(d => setEps(Array.isArray(d.episodes) ? d.episodes : [])).catch(() => {}).finally(() => setLoading(false))
   }, [])
   useEffect(() => { load() }, [load])
+  useDataChanged(load)
 
   // Group into weeks (Sunday-start), chronological.
   const weeks: { start: string; items: Episode[] }[] = []

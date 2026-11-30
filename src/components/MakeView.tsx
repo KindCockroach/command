@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Search, Copy, Check, Loader2, Clapperboard, PenLine } from 'lucide-react'
 import type { ContentPiece, BrandAccount } from '@/lib/db'
 import MusicLine from './MusicLine'
+import { hasVideo } from '@/lib/shootList'
 import { ink } from '@/lib/ink'
 import { makeFormat, MAKE_FORMATS, whatToFilm, planFormat, captionOf, objectiveOf, type MakeFormat } from '@/lib/cardFormat'
 
@@ -39,6 +40,7 @@ export default function MakeView({ posts, accounts, dates, resetIds, openId, onO
   const [acctF, setAcctF] = useState('')
   const [onlyReset, setOnlyReset] = useState(false)
   const [onlyMissing, setOnlyMissing] = useState(false)
+  const [onlyFilmed, setOnlyFilmed] = useState(false)   // filmed on Content Day, footage not on the card yet = still to put together
   const [open, setOpen] = useState<number | null>(null)
   const [shown, setShown] = useState(PAGE)
   const [writing, setWriting] = useState<Record<string, boolean>>({})
@@ -55,6 +57,7 @@ export default function MakeView({ posts, accounts, dates, resetIds, openId, onO
     for (const p of pool) { const f = makeFormat(p); m[f] = (m[f] ?? 0) + 1 }
     return m
   }, [pool])
+  const filmedCount = useMemo(() => pool.filter(p => p.filmed_at && !hasVideo(p)).length, [pool])
   const halfFormed = useMemo(() => pool.filter(p => (p.onscreen_text ?? '').trim() && !hasCopy(p)), [pool])
 
   const list = useMemo(() => {
@@ -66,19 +69,20 @@ export default function MakeView({ posts, accounts, dates, resetIds, openId, onO
       if (acctF && p.account_id !== acctF) return false
       if (onlyReset && !resetIds.has(p.id) && !/\breset\b/i.test(`${p.title} ${p.post_job ?? ''} ${(p.tags ?? []).join(' ')}`)) return false
       if (onlyMissing && !missingOf(p).length) return false
+      if (onlyFilmed && !(p.filmed_at && !hasVideo(p))) return false
       if (!words.length) return true
       const hay = `${p.title} ${p.onscreen_text ?? ''} ${p.script ?? ''} ${captionOf(p)} ${p.post_job ?? ''} ${(p.tags ?? []).join(' ')} ${p.notes ?? ''} ${acct(p.account_id)?.handle ?? ''} #${p.id}`.toLowerCase()
       return words.every(w => hay.includes(w))
     }).sort((a, b) => (dates[a.id] ?? '9999').localeCompare(dates[b.id] ?? '9999') || b.id - a.id)
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pool, q, fmt, acctF, onlyReset, onlyMissing, dates, resetIds])
+  }, [pool, q, fmt, acctF, onlyReset, onlyMissing, onlyFilmed, dates, resetIds])
 
   // A card handed over (calendar, Cap's "card #123"): clear the filters so it shows, and open it.
   useEffect(() => {
     if (openId == null) return
     const p = posts.find(x => x.id === openId)
     if (p) {
-      setQ(''); setAcctF(''); setOnlyReset(false); setOnlyMissing(false); setFmt('all'); setOpen(p.id)
+      setQ(''); setAcctF(''); setOnlyReset(false); setOnlyMissing(false); setOnlyFilmed(false); setFmt('all'); setOpen(p.id)
       const i = [...pool].sort((a, b) => (dates[a.id] ?? '9999').localeCompare(dates[b.id] ?? '9999') || b.id - a.id).findIndex(x => x.id === p.id)
       if (i >= PAGE) setShown(i + 5)
       setTimeout(() => document.getElementById(`make-${p.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60)
@@ -170,6 +174,7 @@ export default function MakeView({ posts, accounts, dates, resetIds, openId, onO
           <option value="">Every account</option>
           {accounts.filter(a => pool.some(p => p.account_id === a.id)).map(a => <option key={a.id} value={a.id}>{a.handle}</option>)}
         </select>
+        <label style={{ display: 'inline-flex', gap: 5, alignItems: 'center', cursor: 'pointer', color: 'var(--text)' }}><input type="checkbox" checked={onlyFilmed} onChange={e => setOnlyFilmed(e.target.checked)} /> Filmed, not put together ({filmedCount})</label>
         <label style={{ display: 'inline-flex', gap: 5, alignItems: 'center', cursor: 'pointer', color: 'var(--text)' }}><input type="checkbox" checked={onlyReset} onChange={e => setOnlyReset(e.target.checked)} /> Reset promo</label>
         <label style={{ display: 'inline-flex', gap: 5, alignItems: 'center', cursor: 'pointer', color: 'var(--text)' }}><input type="checkbox" checked={onlyMissing} onChange={e => setOnlyMissing(e.target.checked)} /> Missing copy</label>
         <span style={{ marginLeft: 'auto', fontFamily: MONO, fontSize: 11.5, color: 'var(--text-subtle)' }}>{list.length} card{list.length === 1 ? '' : 's'}</span>

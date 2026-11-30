@@ -1,6 +1,7 @@
 'use client'
 import SpendCard from './SpendCard'
 import { useCallback, useEffect, useState } from 'react'
+import { useDataChanged } from "@/lib/useDataChanged"
 import { Loader2, HeartPulse } from 'lucide-react'
 import { healthActions, type HealthAction } from '@/lib/healthActions'
 import GrowBox from './GrowBox'
@@ -25,6 +26,7 @@ export default function HealthPanel() {
   const [showOk, setShowOk] = useState(false)
   const load = useCallback(async () => { const d = await fetch('/api/health').then(r => r.json()).catch(() => ({})); setLast(d ?? {}) }, [])
   useEffect(() => { load() }, [load])
+  useDataChanged(load)
   const [doing, setDoing] = useState('')
   const [asking, setAsking] = useState<{ key: string; a: HealthAction; text: string } | null>(null)
   const [note, setNote] = useState('')
