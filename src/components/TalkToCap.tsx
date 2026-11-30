@@ -19,8 +19,8 @@ function withCardLinks(text: string) {
 // tell him what to change: a change goes to the writer and comes back for your approval.
 type Turn = { role: 'mandi' | 'cap'; text: string; at: string; handoff_id?: string | null }
 
-export function TalkToCapButton({ id, count, open, onToggle }: { id: string; count?: number; open: boolean; onToggle: (id: string) => void }) {
-  return <button type="button" className="ttc-b" onClick={() => onToggle(id)} aria-expanded={open}>💬 Talk to Cap{count ? ` · ${count}` : ''}<style>{btnCss}</style></button>
+export function TalkToCapButton({ id, count, open, onToggle, who = 'Cap' }: { id: string; count?: number; open: boolean; onToggle: (id: string) => void; who?: string }) {
+  return <button type="button" className="ttc-b" onClick={() => onToggle(id)} aria-expanded={open}>💬 Talk to {who}{count ? ` · ${count}` : ''}<style>{btnCss}</style></button>
 }
 
 export function TalkToCapThread({ id, onChanged, placeholder, intro, who = 'Cap' }: { id: string; onChanged?: (rewriting: boolean) => void; placeholder?: string; intro?: string; who?: string }) {

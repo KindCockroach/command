@@ -18,6 +18,7 @@ import { AGENTS } from './agentRoster'
 import { getSkills } from './skills'
 import { ROLE_LINES } from './roles'
 import { nextResetDate } from './resetSequence'
+import { markFindingOk } from './health'
 
 export type ChatTurn = { role: 'mandi' | 'cap'; text: string; at: string; handoff_id?: string | null }
 const nowIso = () => new Date().toISOString()
@@ -62,6 +63,25 @@ export async function talkToCap(itemId: string, text: string): Promise<{ turns: 
     const answer = 'error' in r ? r.error : (r.feedback ?? []).filter(f => f.kind === 'question').slice(-1)[0]?.answer ?? 'Answered on the plan.'
     push(itemId, { role: 'cap', text: answer, at: nowIso() })
     return { turns: getChat(itemId) }
+  }
+
+  // Health check items are Man's: he explains it, and takes "it's fine" as her answer.
+  if (item.source === 'health') {
+    const key = itemId.slice('health:'.length)
+    const history = getChat(itemId).slice(-8).map(t => `${t.role === 'mandi' ? 'MANDI' : 'MAN'}: ${t.text}`).join('\n')
+    let out: { reply?: string; fine?: boolean } = {}
+    try {
+      out = JSON.parse(extractJsonObject(await fableText({ job: 'read_route', json: true, maxTokens: 400,
+        instructions: `You are Man, who runs RISE's health check for Mandi. She is talking to you about one finding. Answer plainly and briefly (1-3 sentences), from the finding itself; never invent. If she is telling you it's fine, she knows, or to leave it (in any words), set fine=true and say you'll keep it quiet until it changes. Reply ONLY with JSON: {"reply":"","fine":false}`,
+        input: `THE FINDING: ${item.title}\n${item.detail ?? ''}\n\nTHE CONVERSATION SO FAR:\n${history}` })))
+    } catch (e) {
+      push(itemId, { role: 'cap', text: `I couldn’t answer just now (${e instanceof Error ? e.message : 'no answer'}). Your note is saved here. The “It’s fine” button works without me.`, at: nowIso() })
+      return { turns: getChat(itemId) }
+    }
+    const turns = [...getChat(itemId), { role: 'cap' as const, text: cut(out.reply || (out.fine ? 'Got it. I’ll keep it quiet until it changes.' : 'Got it.'), 1500), at: nowIso() }]
+    push(itemId, turns[turns.length - 1])
+    if (out.fine) markFindingOk(key, said)
+    return { turns }
   }
 
   const canChange = ['email', 'story', 'substack'].includes(item.source) && !itemId.startsWith('substack:series')

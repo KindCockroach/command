@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { runHealthCheck, lastHealth, healthForHer, resolveFinding } from '@/lib/health'
+import { runHealthCheck, lastHealth, healthForHer, resolveFinding, markFindingOk } from '@/lib/health'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 120
@@ -20,6 +20,8 @@ export async function GET(req: NextRequest) {
 // POST {action:'resolve', key} → she acted on that finding; drop it from the saved reports
 export async function POST(req: NextRequest) {
   const b = await req.json().catch(() => ({}))
+  // POST {action:'ok', key, note?} → it's fine as it is; quiet until it changes
+  if (b.action === 'ok' && b.key) return NextResponse.json({ ok: markFindingOk(String(b.key), typeof b.note === 'string' ? b.note : undefined) })
   if (b.action !== 'resolve' || !b.key) return NextResponse.json({ error: 'Send { action:"resolve", key }' }, { status: 400 })
   return NextResponse.json({ resolved: resolveFinding(String(b.key)) })
 }

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Loader2, HeartPulse } from 'lucide-react'
 import { healthActions, type HealthAction } from '@/lib/healthActions'
 import GrowBox from './GrowBox'
+import { TalkToCapButton, TalkToCapThread } from './TalkToCap'
 
 // Activity → System health (Loop 9). The last saved quick and full checks, with buttons to run
 // either now. Every problem has one next fix and says who acts: you, an agent, or a build session.
@@ -27,6 +28,13 @@ export default function HealthPanel() {
   const [doing, setDoing] = useState('')
   const [asking, setAsking] = useState<{ key: string; a: HealthAction; text: string } | null>(null)
   const [note, setNote] = useState('')
+  const [chat, setChat] = useState<string | null>(null)   // Talk to Man about one finding
+  const fine = async (key: string) => {
+    setDoing(key + 'fine'); setNote('')
+    const r = await fetch('/api/health', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'ok', key }) }).then(x => x.json()).catch(() => null)
+    setDoing(''); setNote(r?.ok ? 'Marked fine. Man keeps it quiet until it changes.' : 'Couldn’t mark that one. Run a quick check and try again.')
+    load()
+  }
   const act = async (key: string, a: HealthAction, answer?: string) => {
     setDoing(key + a.label); setNote('')
     const r = await fetch(a.url, { method: a.method ?? 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(answer !== undefined && a.askField ? { ...a.body, [a.askField]: answer } : a.body) }).then(x => x.json()).catch(() => ({ error: 'Connection hiccup.' }))
@@ -68,8 +76,15 @@ export default function HealthPanel() {
                   <span style={{ fontSize: '12.5px', fontWeight: 700, color: 'var(--text)' }}>{f.title}</span>
                   {f.detail && <span style={{ fontSize: '11.5px', color: 'var(--text-subtle)' }}>{f.detail}</span>}
                   <span style={{ fontSize: '12px', color: 'var(--link)' }}>Next: {f.fix}</span>
-                  {healthActions(f.key).length > 0 && (
+                  {(healthActions(f.key).length > 0 || f.level === 'needs_you') && (
                     <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: '4px', alignItems: 'center' }}>
+                      {f.level === 'needs_you' && f.key !== 'reset:approve' && <>
+                        <TalkToCapButton id={`health:${f.key}`} who="Man" open={chat === f.key} onToggle={() => setChat(c => c === f.key ? null : f.key)} />
+                        <button type="button" disabled={doing === f.key + 'fine'} onClick={() => fine(f.key)} title="It’s fine as it is. Man keeps it quiet until it changes."
+                          style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '5px 12px', borderRadius: '999px', border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--text)', fontWeight: 800, fontSize: '12px', cursor: 'pointer', fontFamily: 'inherit' }}>
+                          {doing === f.key + 'fine' ? <Loader2 size={12} style={{ animation: 'spin 1s linear infinite' }} /> : null}It’s fine
+                        </button>
+                      </>}
                       {healthActions(f.key).map(a => (
                         <button key={a.label} type="button" disabled={doing === f.key + a.label} onClick={() => a.ask ? setAsking({ key: f.key, a, text: '' }) : act(f.key, a)}
                           style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '5px 12px', borderRadius: '999px', border: a.primary ? 'none' : '1px solid var(--border)', background: a.primary ? '#5A4FCF' : 'var(--surface)', color: a.primary ? '#fff' : 'var(--text)', fontWeight: 800, fontSize: '12px', cursor: 'pointer', fontFamily: 'inherit' }}>
@@ -82,6 +97,7 @@ export default function HealthPanel() {
                       </>}
                     </div>
                   )}
+                  {chat === f.key && <TalkToCapThread id={`health:${f.key}`} who="Man" onChanged={() => load()} intro="Man runs the health check. Ask him what this means, or tell him it’s fine and why (he keeps it quiet until it changes)." placeholder="e.g. That’s fine, I archive those myself. / What does this one mean?" />}
                 </div>
               ))}
             </div>

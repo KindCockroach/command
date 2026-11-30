@@ -97,7 +97,7 @@ export default function ApprovalsPanel() {
           {open[it.id] && <div className="ap-body">{it.body}</div>}
         </>}
         <div className="ap-row">
-          <TalkToCapButton id={it.id} count={it.chat} open={chatOpen === it.id} onToggle={id => setChatOpen(c => c === id ? null : id)} />
+          <TalkToCapButton id={it.id} count={it.chat} open={chatOpen === it.id} onToggle={id => setChatOpen(c => c === id ? null : id)} who={it.source === 'health' ? 'Man' : 'Cap'} />
           {it.actions.map((a, k) => (
             <button key={k} type="button" className={a.kind === 'post' && a.primary ? 'ap-p' : 'ap-ghost'} disabled={busy === it.id + a.label}
               onClick={() => a.kind === 'post' && a.reason ? setAsk({ item: it.id, action: k, text: '' }) : run(it, a)}>
@@ -105,7 +105,9 @@ export default function ApprovalsPanel() {
             </button>
           ))}
         </div>
-        {chatOpen === it.id && <TalkToCapThread id={it.id} onChanged={() => load()} />}
+        {chatOpen === it.id && (it.source === 'health'
+          ? <TalkToCapThread id={it.id} who="Man" onChanged={() => load()} intro="Man runs the health check. Ask him what this means, or tell him it’s fine and why (he keeps it quiet until it changes)." placeholder="e.g. That’s fine, I archive those myself. / What does this one mean?" />
+          : <TalkToCapThread id={it.id} onChanged={() => load()} />)}
         {ask?.item === it.id && (() => { const a = it.actions[ask.action] as Extract<Action, { kind: 'post' }>; return (
           <div className="ap-row">
             <GrowBox autoFocus placeholder={a.reason} value={ask.text} onChange={e => setAsk({ ...ask, text: e.target.value })} />

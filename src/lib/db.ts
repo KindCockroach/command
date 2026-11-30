@@ -1222,7 +1222,7 @@ export type Db = {
   guest_kit_config?: GuestKitConfig
   wellspring?: WellspringStore
   build_log?: BuildLogEntry[]
-  health?: { last_quick?: HealthReportRecord | null; last_full?: HealthReportRecord | null }   // Phase 6: Loop 9
+  health?: { last_quick?: HealthReportRecord | null; last_full?: HealthReportRecord | null; ok?: Record<string, { title: string; at: string; note?: string }> }   // Phase 6: Loop 9
   skills?: Skill[]                                                                       // Phase 6: Loop 10
   agent_ideas?: AgentIdea[]                                                              // Phase 6: Loop 14
   reuse?: ReuseProposal[]                                                                // Phase 6b: Loop 15

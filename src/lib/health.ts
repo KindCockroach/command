@@ -10,7 +10,7 @@
 
 import fs from 'fs'
 import path from 'path'
-import { readDb, writeDb, addBuildLogEntry, getBuildLog, type HealthFinding, type HealthReportRecord, type Db, type SkillOwner } from './db'
+import { readDb, writeDb, addBuildLogEntry, getBuildLog, type HealthFinding, type HealthReportRecord, type Db, type SkillOwner, logActivity } from './db'
 import { STUCK_MS, AUTO_KINDS, AGENT_LABEL } from './handoffs'
 import { wellStatus } from './well'
 import { isR2Configured, listOpenMultipart } from './r2'
@@ -301,6 +301,9 @@ export async function runHealthCheck(opts: { full?: boolean; save?: boolean; tod
     try { await c(ctx, findings, ok) }
     catch (e) { findings.push({ key: `check:${c.name}`, area: 'store', level: 'build', title: `The ${c.name} check itself broke`, detail: e instanceof Error ? e.message : String(e), fix: 'Needs a build session (lib/health.ts).' }) }
   }
+  // Ones she said are fine stay quiet until they change (a new count or wording shows again).
+  const fine = db.health?.ok ?? {}
+  for (let i = findings.length - 1; i >= 0; i--) if (findings[i].level === 'needs_you' && fine[findings[i].key]?.title === findings[i].title) findings.splice(i, 1)
   findings.sort((a, b) => ORDER[a.level] - ORDER[b.level])
   const report: HealthReportRecord = { mode: opts.full ? 'full' : 'quick', ran_at: new Date().toISOString(), ok, findings, ms: Date.now() - t0 }
 
@@ -342,6 +345,19 @@ export async function healthForHer(): Promise<{ needs_you: HealthFinding[]; agen
 
 // Mandi acted on a finding (retired the goal, retried the handoff): take it off the saved reports
 // so it stops showing until a later check finds it again.
+// She looked at it and it's fine as it is. It stays quiet until it changes, and Man hears why.
+export function markFindingOk(key: string, note?: string): boolean {
+  const d = readDb()
+  const f = [d.health?.last_quick, d.health?.last_full].flatMap(r => r?.findings ?? []).find(x => x.key === key)
+  if (!f) return false
+  d.health ??= {}
+  d.health.ok = { ...(d.health.ok ?? {}), [key]: { title: f.title, at: new Date().toISOString(), ...(note ? { note: cut(note, 400) } : {}) } }
+  writeDb(d)
+  resolveFinding(key)
+  logActivity({ type: 'health', icon: '👌', source: 'health', title: `Fine as it is: ${cut(f.title, 120)}`, detail: note ? `She said: ${cut(note, 400)}` : 'She marked it fine. It shows again only if it changes.' })
+  return true
+}
+
 export function resolveFinding(key: string): boolean {
   const d = readDb()
   if (!d.health) return false
