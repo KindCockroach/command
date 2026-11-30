@@ -16,6 +16,60 @@ type Person = {
   guest_id?: string; contact_id?: string; signup_note?: string; events?: PEvent[]; created_at: string
   lists?: ('joyful_media' | 'wfh')[]; consent_luma?: 'yes' | 'no' | 'unknown'; attendance_count?: number; unsubscribed?: boolean; bounced?: boolean
   product_history?: { product_id: string; name: string; how: 'signed_up' | 'downloaded' | 'registered' | 'attended' | 'bought'; at: string }[]
+  tags?: string[]   // C2: her own tags
+  resets?: { event_id: string; status: string; attended: boolean; paid?: string; edited_at?: string }[]
+}
+
+// One person on each Reset, fixable by hand: Luma's "joined" misses people who came without its link,
+// and a payment can sit on the wrong Reset. Saves right away; a later Luma import never overwrites it.
+function ResetRows({ person, onChanged }: { person: Person; onChanged: () => void }) {
+  const rows = [...(person.resets ?? [])].sort((a, b) => a.event_id.localeCompare(b.event_id))
+  const [edit, setEdit] = useState<Record<string, { status: string; attended: boolean; paid: string }>>(() => Object.fromEntries(rows.map(r => [r.event_id, { status: r.status === 'registered' ? 'registered' : 'invited', attended: r.attended, paid: r.paid && r.paid !== '$0.00' ? r.paid : '' }])))
+  const [busy, setBusy] = useState<string | null>(null)
+  const [msg, setMsg] = useState('')
+  if (!person.contact_id || !rows.length) return null
+  const nice = (id: string) => { const d = id.replace(/^reset_/, ''); try { return new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }) } catch { return d } }
+  const save = async (id: string) => {
+    const e = edit[id]; setBusy(id); setMsg('')
+    const r = await fetch('/api/people/luma', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ contact_id: person.contact_id, event_id: id, status: e.status, attended: e.attended, paid: e.paid }) }).then(x => x.json()).catch(() => ({ error: 'Connection hiccup.' }))
+    setBusy(null)
+    if (r?.error) { setMsg(r.error); return }
+    setMsg(`Saved ${nice(id)}. A backup was saved first.`); onChanged(); window.dispatchEvent(new Event('rise-data-changed'))
+  }
+  const set = (id: string, patch: Partial<{ status: string; attended: boolean; paid: string }>) => setEdit(m => ({ ...m, [id]: { ...m[id], ...patch } }))
+  return (
+    <>
+      <p style={{ ...label, margin: '18px 0 6px' }}>Resets</p>
+      <p style={{ fontSize: '11.5px', color: 'var(--text-subtle)', margin: '0 0 8px' }}>Luma only counts someone as there if she joined through its link. Fix it here from what you know.</p>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+        {rows.map(r => { const e = edit[r.event_id]; if (!e) return null; return (
+          <div key={r.event_id} style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', fontSize: '12.5px', color: 'var(--text)' }}>
+            <b style={{ minWidth: '52px' }}>{nice(r.event_id)}</b>
+            <select value={e.status} onChange={x => set(r.event_id, { status: x.target.value })} aria-label={`Status on ${nice(r.event_id)}`} style={{ ...input, width: 'auto', padding: '5px 8px' }}>
+              <option value="registered">Registered</option>
+              <option value="invited">Only invited</option>
+            </select>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}><input type="checkbox" checked={e.attended} onChange={x => set(r.event_id, { attended: x.target.checked, ...(x.target.checked ? { status: 'registered' } : {}) })} /> Came</label>
+            <input value={e.paid} onChange={x => set(r.event_id, { paid: x.target.value })} placeholder="Paid (blank = no)" aria-label={`Paid for ${nice(r.event_id)}`} style={{ ...input, width: '120px', padding: '5px 8px' }} />
+            <button type="button" onClick={() => save(r.event_id)} disabled={busy === r.event_id} style={{ border: '1px solid var(--border)', borderRadius: '8px', padding: '5px 11px', fontSize: '12px', fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit', background: 'transparent', color: 'var(--text)' }}>{busy === r.event_id ? '…' : 'Save'}</button>
+            {r.edited_at && <span style={{ fontSize: '11px', color: 'var(--text-subtle)' }}>fixed by you</span>}
+          </div>
+        ) })}
+      </div>
+      {msg && <p role="status" style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text)', margin: '6px 0 0' }}>{msg}</p>}
+    </>
+  )
+}
+
+// C2: her own tags. Saved right away (no Save button needed); they become groups in Campaigns.
+const postTag = (keys: string[], tag: string, on: boolean) => fetch('/api/people/tags', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ keys, tag, on }) }).then(r => r.json()).catch(() => ({ error: 'Connection hiccup.' }))
+function TagChip({ t, active, onClick, onRemove }: { t: string; active?: boolean; onClick?: () => void; onRemove?: () => void }) {
+  return (
+    <span onClick={onClick} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', border: '1px dashed var(--border)', borderRadius: '999px', padding: '2px 9px', fontSize: '11px', fontWeight: 700, cursor: onClick ? 'pointer' : 'default', background: active ? 'var(--text)' : 'transparent', color: active ? 'var(--bg)' : 'var(--text)' }}>
+      # {t}
+      {onRemove && <button type="button" aria-label={`Remove tag ${t}`} onClick={e => { e.stopPropagation(); onRemove() }} style={{ border: 0, background: 'transparent', color: 'inherit', cursor: 'pointer', padding: 0, lineHeight: 1, fontSize: '13px' }}>×</button>}
+    </span>
+  )
 }
 
 const EVENT_ICON: Record<PEvent['kind'], string> = { signup: '✍️', download: '📥', sent: '📤', received: '📨', note: '📝', event: '🌙', skipped: '⏭️' }
@@ -92,6 +146,9 @@ export default function PeoplePanel() {
   const [loading, setLoading] = useState(true)
   const [q, setQ] = useState('')
   const [filters, setFilters] = useState<Label[]>([])
+  const [tagFilter, setTagFilter] = useState<string | null>(null)
+  const [bulkTag, setBulkTag] = useState('')
+  const [tagMsg, setTagMsg] = useState('')
   const [openKey, setOpenKey] = useState<string | null>(null)
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
   const [adding, setAdding] = useState(false)
@@ -115,11 +172,20 @@ export default function PeoplePanel() {
   const toggleFilter = (l: Label) => setFilters(f => f.includes(l) ? f.filter(x => x !== l) : [...f, l])
   const shown = people.filter(p => {
     if (filters.length && !filters.every(l => p.labels.includes(l))) return false
+    if (tagFilter && !(p.tags ?? []).includes(tagFilter)) return false
     if (q.trim()) { const s = q.toLowerCase(); return (p.name + ' ' + (p.email || '') + ' ' + (p.instagram || '')).toLowerCase().includes(s) }
     return true
   })
   const open = people.find(p => p.key === openKey) || null
   const count = (l: Label) => people.filter(p => p.labels.includes(l)).length
+  const tagNames = [...new Set(people.flatMap(p => p.tags ?? []))].sort((a, b) => a.localeCompare(b))
+  const tagSelected = async () => {
+    const t = bulkTag.trim(); if (!t || !sel.size) return
+    const r = await postTag([...sel].map(e => `e:${e}`), t, true)
+    if (r?.error) { setTagMsg(r.error); return }
+    setTagMsg(`Tagged ${r.changed} ${r.changed === 1 ? 'person' : 'people'} #${r.tag}. It’s a group in Campaigns now.`); setBulkTag('')
+    load(); window.dispatchEvent(new Event('rise-data-changed'))
+  }
 
   return (
     <div style={{ padding: '4px 2px' }}>
@@ -158,7 +224,9 @@ export default function PeoplePanel() {
                 <span style={{ fontSize: '10.5px', color: 'var(--text-subtle)', fontWeight: 700 }}>{count(l)}</span>
               </span>
             ) : null)}
-            {filters.length > 0 && <button onClick={() => setFilters([])} style={{ border: 0, background: 'transparent', color: 'var(--text-subtle)', fontSize: '11.5px', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>clear</button>}
+            {tagNames.map(t => <span key={t} style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}><TagChip t={t} active={tagFilter === t} onClick={() => setTagFilter(f => f === t ? null : t)} /><span style={{ fontSize: '10.5px', color: 'var(--text-subtle)', fontWeight: 700 }}>{people.filter(p => (p.tags ?? []).includes(t)).length}</span></span>)}
+            {tagFilter && !filters.length && <button onClick={() => setTagFilter(null)} style={{ border: 0, background: 'transparent', color: 'var(--text-subtle)', fontSize: '11.5px', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>clear</button>}
+            {filters.length > 0 && <button onClick={() => { setFilters([]); setTagFilter(null) }} style={{ border: 0, background: 'transparent', color: 'var(--text-subtle)', fontSize: '11.5px', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>clear</button>}
           </div>
 
           {!loading && shown.length > 0 && (
@@ -167,11 +235,17 @@ export default function PeoplePanel() {
               {sel.size > 0 && <>
                 <strong style={{ color: 'var(--text)' }}>{sel.size} checked</strong>
                 <button onClick={() => setSel(new Set())} style={{ border: 0, background: 'transparent', color: 'var(--link)', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', fontSize: '12.5px', padding: 0 }}>Uncheck all</button>
-                <button onClick={emailSelected} style={{ marginLeft: 'auto', border: 0, borderRadius: '9px', padding: '7px 14px', fontSize: '13px', fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit', background: 'var(--act, var(--accent, #5A4FCF))', color: 'var(--on-act, #fff)' }}>✉️ Email these {sel.size}</button>
+                <span style={{ display: 'inline-flex', gap: '5px', alignItems: 'center', marginLeft: 'auto' }}>
+                  <input value={bulkTag} onChange={e => setBulkTag(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') tagSelected() }} placeholder="Tag these…" list="rise-tag-names" aria-label="Tag the checked people" style={{ ...input, width: '140px', padding: '6px 9px' }} />
+                  <button onClick={tagSelected} disabled={!bulkTag.trim()} style={{ border: '1px solid var(--border)', borderRadius: '9px', padding: '6px 11px', fontSize: '12.5px', fontWeight: 800, cursor: bulkTag.trim() ? 'pointer' : 'not-allowed', fontFamily: 'inherit', background: 'transparent', color: 'var(--text)', opacity: bulkTag.trim() ? 1 : 0.5 }}># Tag {sel.size}</button>
+                </span>
+                <button onClick={emailSelected} style={{ border: 0, borderRadius: '9px', padding: '7px 14px', fontSize: '13px', fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit', background: 'var(--act, var(--accent, #5A4FCF))', color: 'var(--on-act, #fff)' }}>✉️ Email these {sel.size}</button>
               </>}
             </div>
           )}
 
+          {tagMsg && <p role="status" style={{ fontSize: '12.5px', fontWeight: 700, color: 'var(--text)', margin: '0 0 10px' }}>{tagMsg}</p>}
+          <datalist id="rise-tag-names">{tagNames.map(t => <option key={t} value={t} />)}</datalist>
           {loading ? (
             <div style={{ display: 'flex', justifyContent: 'center', padding: '40px' }}><Loader2 size={20} className="spin" style={{ color: 'var(--text-subtle)' }} /></div>
           ) : shown.length === 0 ? (
@@ -200,6 +274,7 @@ export default function PeoplePanel() {
                         </div>
                         <div style={{ display: 'flex', gap: '5px', flexWrap: 'wrap', justifyContent: 'flex-end', maxWidth: '55%' }}>
                           {p.labels.map(l => <Chip key={l} l={l} />)}
+                          {(p.tags ?? []).map(t => <TagChip key={t} t={t} />)}
                         </div>
                       </button>
                       <button onClick={() => toggleExp(p.key)} title="History" style={{
@@ -219,7 +294,7 @@ export default function PeoplePanel() {
         </>
       )}
 
-      {open && <PersonDrawer person={open} onClose={() => setOpenKey(null)} onSaved={() => { setOpenKey(null); load() }} onGuest={() => { setOpenKey(null); setMode('guests') }} />}
+      {open && <PersonDrawer person={open} onTagged={load} onClose={() => setOpenKey(null)} onSaved={() => { setOpenKey(null); load() }} onGuest={() => { setOpenKey(null); setMode('guests') }} />}
       {adding && <AddPerson onClose={() => setAdding(false)} onSaved={() => { setAdding(false); load() }} />}
       <style>{`.spin{animation:spin 1s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}`}</style>
     </div>
@@ -227,8 +302,16 @@ export default function PeoplePanel() {
 }
 
 // Right-side drawer: see + edit a person. Labels are toggles; why/notes free text.
-function PersonDrawer({ person, onClose, onSaved, onGuest }: { person: Person; onClose: () => void; onSaved: () => void; onGuest: () => void }) {
+function PersonDrawer({ person, onClose, onSaved, onGuest, onTagged }: { person: Person; onClose: () => void; onSaved: () => void; onGuest: () => void; onTagged: () => void }) {
   const [labels, setLabels] = useState<Label[]>(person.labels)
+  const [newTag, setNewTag] = useState('')
+  const [tagErr, setTagErr] = useState('')
+  const tag = async (t: string, on: boolean) => {
+    if (!t.trim()) return
+    const r = await postTag([person.key], t, on)
+    if (r?.error) { setTagErr(r.error); return }
+    setTagErr(''); setNewTag(''); onTagged(); window.dispatchEvent(new Event('rise-data-changed'))
+  }
   const [why, setWhy] = useState(person.why || '')
   const [notes, setNotes] = useState(person.notes || '')
   const [busy, setBusy] = useState(false)
@@ -270,6 +353,16 @@ function PersonDrawer({ person, onClose, onSaved, onGuest }: { person: Person; o
 
       <p style={{ ...label, margin: '18px 0 8px' }}>Labels</p>
       <div style={{ display: 'flex', gap: '7px', flexWrap: 'wrap' }}>{ALL_LABELS.map(l => <Chip key={l} l={l} active={labels.includes(l)} onClick={() => toggle(l)} />)}</div>
+
+      <p style={{ ...label, margin: '18px 0 8px' }}>Your tags</p>
+      <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
+        {(person.tags ?? []).map(t => <TagChip key={t} t={t} onRemove={() => tag(t, false)} />)}
+        <input value={newTag} onChange={e => setNewTag(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') tag(newTag, true) }} list="rise-tag-names" placeholder="Add a tag, press Enter" aria-label="Add a tag" style={{ ...input, width: '180px', padding: '6px 9px' }} />
+      </div>
+      {tagErr && <p style={{ color: '#b23b3b', fontSize: '12px', margin: '6px 0 0' }}>{tagErr}</p>}
+      <p style={{ fontSize: '11.5px', color: 'var(--text-subtle)', margin: '6px 0 0' }}>Tags save right away and show up as groups in Campaigns.</p>
+
+      <ResetRows key={(person.resets ?? []).map(r => r.event_id + (r.edited_at ?? '')).join('|')} person={person} onChanged={onTagged} />
 
       <p style={{ ...label, margin: '18px 0 8px' }}>History — downloaded, signed up, sent</p>
       <Timeline events={person.events} />

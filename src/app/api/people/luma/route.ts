@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { backupDb } from '@/lib/db'
-import { previewLuma, applyLuma, guessFromFilename, listResetEvents } from '@/lib/luma'
+import { previewLuma, applyLuma, guessFromFilename, listResetEvents, editResetRecord } from '@/lib/luma'
 
 export const dynamic = 'force-dynamic'
 
@@ -30,4 +30,19 @@ export async function POST(req: NextRequest) {
   const backup = backupDb('before-luma-import')
   const r = applyLuma(csv, ev)
   return 'error' in r ? NextResponse.json(r, { status: 400 }) : NextResponse.json({ applied: r, backup })
+}
+
+// Mandi fixes one person on one Reset by hand (Luma's "joined" misses people; a payment can be on the wrong Reset).
+// PATCH { contact_id, event_id, status?: 'registered'|'invited', attended?: boolean, paid?: string ('' clears) }
+// Backs up first; a later Luma re-import never overwrites her fix.
+export async function PATCH(req: NextRequest) {
+  const b = await req.json().catch(() => ({} as Record<string, unknown>))
+  const cid = typeof b.contact_id === 'string' ? b.contact_id : '', eid = typeof b.event_id === 'string' ? b.event_id : ''
+  if (!cid || !eid) return NextResponse.json({ error: 'Missing contact_id or event_id.' }, { status: 400 })
+  const r = editResetRecord(cid, eid, {
+    status: b.status === 'registered' || b.status === 'invited' ? b.status : undefined,
+    attended: typeof b.attended === 'boolean' ? b.attended : undefined,
+    paid: typeof b.paid === 'string' ? b.paid.slice(0, 20) : undefined,
+  })
+  return 'error' in r ? NextResponse.json(r, { status: 400 }) : NextResponse.json(r)
 }

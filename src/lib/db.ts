@@ -211,6 +211,7 @@ export type Handoff = {
   round?: number                    // ed_check / rewrite: which pass this is (Cap gets one rewrite)
   parent_id?: string | null         // the handoff this one came out of
   thread_id?: string | null         // the Her conversation it started in
+  dismissed_at?: string | null      // Mandi set it aside ("I know why, I don't need it in view"). Kept, never deleted; a retry clears it.
   created_at: string
   updated_at: string
   done_at?: string | null
@@ -569,6 +570,7 @@ export type ResetAttendance = {
   luma_guest_id?: string
   registered_at?: string            // Luma created_at
   imported_at: string
+  edited_at?: string                // Mandi fixed this by hand: a later Luma re-import never overwrites her status / attended / paid
 }
 
 // A Reset date RISE knows about, from a Luma import (past or upcoming).
@@ -648,6 +650,7 @@ export type PersonView = {
   resets?: ResetAttendance[]
   bounced?: boolean
   product_history?: { product_id: string; name: string; how: ProductHow; at: string; source: string; ref?: string }[]   // C1
+  tags?: string[]          // C2: Mandi's own tags
   created_at: string
 }
 
@@ -1182,6 +1185,7 @@ export type Db = {
   media_meta?: Record<string, MediaMeta>
   media_inbox?: InboxAsset[]        // Phase 8 · B6: bulk-dropped media, Cap's pick for each, and where each was used
   product_history?: ProductHistoryEntry[] // Phase 8 · C1: what each person did with each product (by email)
+  person_tags?: { key: string; tag: string; at: string }[] // Phase 8 · C2: Mandi's own tags, by People key ('e:email' or 'x:…')
   trend_audio?: { audio: string; format: string; sounds?: string[]; suggestions?: TrendSuggestion[]; when: string }
   trend_audio_history?: TrendSuggestion[]   // A8: every sound the scout found, with its source + date (newest last)
   focus_product_id?: string   // RISE's current "primary order" — what the Brief line orbits (default 'reset')
@@ -2097,6 +2101,9 @@ export function getPeople(): PersonView[] {
   const pname = new Map((db.products ?? []).map(x => [x.id, x.name]))
   for (const h of (db.product_history ?? [])) { const k = `e:${h.email}`; const l = hist.get(k) ?? []; l.push({ product_id: h.product_id, name: pname.get(h.product_id) ?? h.product_id, how: h.how, at: h.at, source: h.source, ...(h.ref ? { ref: h.ref } : {}) }); hist.set(k, l) }
   for (const p of people) { const l = hist.get(p.key); if (l) p.product_history = l.sort((a, b) => a.at.localeCompare(b.at)) }
+  const tagMap = new Map<string, string[]>()
+  for (const t of (db.person_tags ?? [])) { const l = tagMap.get(t.key) ?? []; if (!l.includes(t.tag)) l.push(t.tag); tagMap.set(t.key, l) }
+  for (const p of people) { const l = tagMap.get(p.key); if (l) p.tags = l.sort((a, b) => a.localeCompare(b)) }
   for (const p of people) p.events?.sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime())
   return people.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
 }

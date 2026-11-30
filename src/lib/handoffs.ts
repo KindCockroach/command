@@ -30,13 +30,13 @@ export function viewHandoff(h: Handoff, titles?: Map<number, string>): HandoffVi
   return { ...h, state, can_retry: auto && (state === 'failed' || state === 'stuck'), title: h.content_id && titles ? titles.get(h.content_id) : undefined }
 }
 
-export function listHandoffs(f: { to?: string; from?: string; status?: string; content_id?: number; thread_id?: string; kind?: string; limit?: number } = {}): HandoffView[] {
+export function listHandoffs(f: { to?: string; from?: string; status?: string; content_id?: number; thread_id?: string; kind?: string; limit?: number; hideDismissed?: boolean } = {}): HandoffView[] {
   const db = readDb()
   const titles = new Map(db.content.map(c => [c.id, c.title]))
   return (db.handoffs ?? [])
     .map(normalize)
     .filter(h => (!f.to || h.to === f.to) && (!f.from || h.from === f.from) && (!f.kind || h.kind === f.kind)
-      && (!f.content_id || h.content_id === f.content_id) && (!f.thread_id || h.thread_id === f.thread_id))
+      && (!f.content_id || h.content_id === f.content_id) && (!f.thread_id || h.thread_id === f.thread_id) && !(f.hideDismissed && h.dismissed_at))
     .map(h => viewHandoff(h, titles))
     .filter(h => !f.status || h.status === f.status || h.state === f.status)
     .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
@@ -90,7 +90,12 @@ function patch(id: string, fn: (h: Handoff) => void): Handoff | null {
 
 // A run began (first try or a retry): it is open again and counts an attempt.
 export function startAttempt(id: string): Handoff | null {
-  return patch(id, h => { h.status = 'open'; h.error = null; h.attempts = (h.attempts ?? 0) + 1 })
+  return patch(id, h => { h.status = 'open'; h.error = null; h.dismissed_at = null; h.attempts = (h.attempts ?? 0) + 1 })
+}
+
+/** Mandi sets a receipt aside: it leaves Home, Activity's "needs attention" and the health check. Nothing is deleted. */
+export function dismissHandoff(id: string): Handoff | null {
+  return patch(id, h => { h.dismissed_at = new Date().toISOString() })
 }
 
 export function completeHandoff(id: string, by: string, receipt: string, refs: HandoffRef[] = [], skillId?: string | null): Handoff | null {

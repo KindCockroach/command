@@ -48,6 +48,62 @@ export function fromWaitlist(w: WaitlistEntry): ProductHistoryEntry[] {
   return out
 }
 
+// ── C2: smart groups, computed live from the same people (never stored, never copies) ──
+const todayCT = () => new Date(Date.now() - 6 * 3600000).toISOString().slice(0, 10)
+const DAY = 86400000
+function smartGroups(withEmail: PersonView[]): Group[] {
+  const db = readDb()
+  const uniq = (xs: PersonView[]) => [...new Set(xs.map(p => lc(p.email!)))]
+  const today = todayCT()
+  const last = [...(db.reset_events ?? [])].filter(e => e.date < today).sort((a, b) => b.date.localeCompare(a.date))[0]
+  const nice = last ? new Date(`${last.date}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }) : ''
+  const onLast = (p: PersonView) => last ? (p.resets ?? []).find(r => r.event_id === last.id) : undefined
+  const came = last ? withEmail.filter(p => !!onLast(p)?.attended) : []
+  const noShow = last ? withEmail.filter(p => { const r = onLast(p); return !!r && (r.status === 'registered' || r.status === 'approved') && !r.attended }) : []
+  const since = Date.now() - 30 * DAY
+  const products = new Map((db.products ?? []).map(p => [p.id, p]))
+  const bought30 = withEmail.filter(p => (p.product_history ?? []).some(h => h.how === 'bought' && Date.parse(h.at) >= since))
+  const dlNoBuy = withEmail.filter(p => { const h = p.product_history ?? []; return h.some(x => x.how === 'downloaded') && !h.some(x => x.how === 'bought') })
+  // Branch of "downloaded, never bought": the branch of what they downloaded, when it's one branch.
+  const dlBranches = new Set(dlNoBuy.flatMap(p => (p.product_history ?? []).filter(h => h.how === 'downloaded').map(h => { const pr = products.get(h.product_id); return pr ? branchOfProduct(pr) : null })))
+  const dlBranch = dlBranches.size === 1 ? [...dlBranches][0] : null
+  const g = (id: string, name: string, branch: BranchId | null, xs: PersonView[], detail: string): Group => ({ id: `smart:${id}`, kind: 'smart', name, branch, count: uniq(xs).length, emails: uniq(xs), detail })
+  return [
+    g('came_last_reset', last ? `Came to the last Reset (${nice})` : 'Came to the last Reset', 'joyful_media', came, last ? `From the Luma import for ${nice}` : 'No Reset imported yet'),
+    g('no_show_last_reset', last ? `Registered, didn't come (${nice})` : "Registered, didn't come", 'joyful_media', noShow, last ? `Registered on Luma for ${nice} and didn't join` : 'No Reset imported yet'),
+    g('bought_30d', 'Bought in the last 30 days', null, bought30, 'Any product, from Luma, Stripe or the purchase hookup'),
+    g('downloaded_never_bought', 'Downloaded, never bought', dlBranch, dlNoBuy, 'Took a free download and hasn’t bought anything yet'),
+    // Needs C4 (open tracking). Shown so she knows it's coming; always empty until then.
+    { id: 'smart:never_opened', kind: 'smart', name: 'On the list, never opened', branch: null, count: 0, emails: [], detail: 'Turns on once RISE tracks email opens (C4)' },
+  ]
+}
+
+// ── C2: Mandi's own tags ──
+export const cleanTag = (t: string) => t.replace(/\s+/g, ' ').trim().slice(0, 40)
+/** Add (on) or remove a tag on these People keys. Case-insensitive: an existing tag's spelling wins. */
+export function setTag(keys: string[], tag: string, on: boolean): { tag: string; changed: number } | { error: string } {
+  const raw = cleanTag(tag)
+  if (!raw) return { error: 'Type a tag first.' }
+  const db = readDb()
+  db.person_tags ??= []
+  const t = db.person_tags.find(x => x.tag.toLowerCase() === raw.toLowerCase())?.tag ?? raw
+  const ks = [...new Set(keys.filter(k => typeof k === 'string' && /^(e|x):./.test(k)))]
+  let changed = 0
+  const now = new Date().toISOString()
+  for (const k of ks) {
+    const has = db.person_tags.some(x => x.key === k && x.tag === t)
+    if (on && !has) { db.person_tags.push({ key: k, tag: t, at: now }); changed++ }
+    if (!on && has) { db.person_tags = db.person_tags.filter(x => !(x.key === k && x.tag === t)); changed++ }
+  }
+  if (changed) writeDb(db)
+  return { tag: t, changed }
+}
+export function allTags(): { tag: string; count: number }[] {
+  const m = new Map<string, number>()
+  for (const x of readDb().person_tags ?? []) m.set(x.tag, (m.get(x.tag) ?? 0) + 1)
+  return [...m.entries()].map(([tag, count]) => ({ tag, count })).sort((a, b) => a.tag.localeCompare(b.tag))
+}
+
 const paid = (s?: string) => !!s && Number(s.replace(/[^0-9.]/g, '')) > 0
 /** One Reset on a contact (from Luma): registered, attended, bought. "Invited" alone is not a product action. */
 export function fromReset(email: string, a: { event_id: string; status: string; attended: boolean; paid?: string; registered_at?: string }, eventDate: string, source = 'luma'): ProductHistoryEntry[] {
@@ -132,7 +188,7 @@ export function backfillApply(): BackfillPreview & { backup: string | null; adde
 // ── groups (Campaigns' "who gets it") ──
 export type Group = {
   id: string                       // 'list:joyful_media' | 'list:wfh' | 'product:<id>' | 'label:<label>'
-  kind: 'list' | 'product' | 'label'
+  kind: 'list' | 'product' | 'smart' | 'tag' | 'label'
   name: string
   branch: BranchId | null          // null = not tied to a branch (shown for every campaign)
   count: number                    // people with an email in it, unsubscribed included (they're never sent)
@@ -165,6 +221,13 @@ export function getGroups(people: PersonView[] = getPeople()): Group[] {
     // Invited = Reset invites and Free Customer = cookbook claims today: both Joyful Media people (never cross-promote).
     const branch = l === 'invited' || l === 'free_customer' ? 'joyful_media' : branchOfLabel(l)
     out.push({ id: `label:${l}`, kind: 'label', name: CONTACT_LABEL_TEXT[l], branch, count: em.length, emails: em })
+  }
+  out.push(...smartGroups(withEmail))
+  // C2: Mandi's own tags (no branch: she decides who they're for).
+  const tagNames = [...new Set(withEmail.flatMap(p => p.tags ?? []))].sort((a, b) => a.localeCompare(b))
+  for (const t of tagNames) {
+    const em = uniq(withEmail.filter(p => (p.tags ?? []).includes(t)))
+    out.push({ id: `tag:${t}`, kind: 'tag', name: t, branch: null, count: em.length, emails: em })
   }
   return out
 }

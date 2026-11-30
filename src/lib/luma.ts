@@ -14,7 +14,7 @@
 //   blank answer, is 'unknown', and unknown is never treated as yes: no marketing email.
 
 import { addHistory, fromReset } from './productHistory'
-import { readDb, writeDb, logActivity, type Contact, type ConsentValue, type ResetAttendance, type ResetEvent } from './db'
+import { readDb, writeDb, backupDb, logActivity, type Contact, type ConsentValue, type ResetAttendance, type ResetEvent } from './db'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -221,13 +221,13 @@ export function applyLuma(csv: string, ev: { name: string; date: string }): Luma
     let a = c.resets.find(x => x.event_id === id)
     const firstTime = !a
     if (!a) { a = { event_id: id, status: r.status, attended: r.attended, imported_at: now }; c.resets.push(a) }
-    else {
+    else if (!a.edited_at) {
       // Re-import of the same Reset: update in place. Attendance never flips back to "no".
       a.status = a.status === 'registered' && r.status === 'invited' ? a.status : r.status
       a.attended = a.attended || r.attended
       a.imported_at = now
-    }
-    if (r.paid) a.paid = r.paid
+    } else a.imported_at = now   // Mandi fixed this one by hand: her answer stands
+    if (r.paid && !a.edited_at) a.paid = r.paid
     if (r.coupon) a.coupon = r.coupon
     if (r.ticket) a.ticket = r.ticket
     if (r.luma_guest_id) a.luma_guest_id = r.luma_guest_id
@@ -249,17 +249,68 @@ export function applyLuma(csv: string, ev: { name: string; date: string }): Luma
   const evRec: ResetEvent = db.reset_events.find(e => e.id === id) ?? { id, name: ev.name, date: ev.date, imported_at: now, updated_at: now }
   if (!db.reset_events.includes(evRec)) db.reset_events.push(evRec)
   evRec.updated_at = now
-  const onEvent = db.contacts.filter(c => c.resets?.some(x => x.event_id === id))
-  evRec.counts = {
-    rows: onEvent.length,
-    registered: onEvent.filter(c => c.resets!.find(x => x.event_id === id)!.status === 'registered').length,
-    attended: onEvent.filter(c => c.resets!.find(x => x.event_id === id)!.attended).length,
-    invited: onEvent.filter(c => c.resets!.find(x => x.event_id === id)!.status === 'invited').length,
-  }
+  evRec.counts = countsFor(db.contacts, id)
   db.reset_events.sort((a, b) => a.date.localeCompare(b.date))
   writeDb(db)
   logActivity({ type: 'note', icon: '🎟️', source: 'luma', title: `Luma import · ${ev.name} (${ev.date})`, detail: `${pv.counts.new} new, ${pv.counts.merged} merged, ${pv.counts.skipped} skipped · ${pv.counts.attended} attended` })
   return pv
+}
+
+function countsFor(contacts: Contact[], id: string): ResetEvent['counts'] {
+  const onEvent = contacts.filter(c => c.resets?.some(x => x.event_id === id))
+  const at = (c: Contact) => c.resets!.find(x => x.event_id === id)!
+  return {
+    rows: onEvent.length,
+    registered: onEvent.filter(c => at(c).status === 'registered').length,
+    attended: onEvent.filter(c => at(c).attended).length,
+    invited: onEvent.filter(c => at(c).status === 'invited').length,
+  }
+}
+
+/** Mandi fixes one person's record on one Reset by hand (Luma's "joined" misses people who came
+ *  without Luma's link; a payment can sit on the wrong Reset). Backs up first. Her answer then
+ *  stands: a later Luma re-import never overwrites it. Labels, counts and the product history follow. */
+export function editResetRecord(contactId: string, eventId: string, fix: { status?: 'registered' | 'invited'; attended?: boolean; paid?: string }): { contact: Contact } | { error: string } {
+  const db0 = readDb()
+  const c0 = (db0.contacts ?? []).find(x => x.id === contactId)
+  if (!c0) return { error: 'That person isn’t in People any more.' }
+  if (!c0.resets?.some(x => x.event_id === eventId)) return { error: 'She isn’t on that Reset.' }
+  backupDb('before-reset-record-edit')
+  const db = readDb()
+  const c = db.contacts!.find(x => x.id === contactId)!
+  const a = c.resets!.find(x => x.event_id === eventId)!
+  const now = new Date().toISOString()
+  const describe = () => `${a.status}${a.attended ? ', attended' : ''}${paidMoney(a.paid) ? `, paid ${a.paid}` : ''}`
+  const before = describe()
+  if (fix.status) a.status = fix.status
+  if (typeof fix.attended === 'boolean') a.attended = fix.attended
+  if (fix.attended) a.status = 'registered'   // she can't attend without a seat
+  if (fix.paid !== undefined) { const p = fix.paid.trim(); a.paid = p ? (p.startsWith('$') ? p : `$${p}`) : undefined }
+  a.edited_at = now
+  c.attendance_count = c.resets!.filter(x => x.attended).length
+  c.has_joined_event = c.attendance_count > 0
+  const has = (l: Contact['labels'][number]) => c.labels.includes(l)
+  if (c.has_joined_event && !has('reset_attendee')) c.labels.push('reset_attendee')
+  if (!c.has_joined_event) c.labels = c.labels.filter(l => l !== 'reset_attendee')
+  const anyPaid = c.resets!.some(x => paidMoney(x.paid))
+  if (anyPaid && !has('paid_customer')) c.labels.push('paid_customer')
+  // Only drop Paid Customer when a Reset was her only reason for it.
+  if (!anyPaid && has('paid_customer') && (c.products ?? []).every(p => p === 'reset')) { c.labels = c.labels.filter(l => l !== 'paid_customer'); c.products = (c.products ?? []).filter(p => p !== 'reset') }
+  const ev = (db.reset_events ?? []).find(e => e.id === eventId)
+  const nice = ev ? new Date(`${ev.date}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }) : eventId
+  const after = describe()
+  c.history ??= []
+  c.history.push({ at: now, kind: 'note', text: `The Reset · ${nice}: fixed by Mandi (was ${before}; now ${after})` })
+  c.updated_at = now
+  // Product history for this Reset: drop what the old record said, write what it says now.
+  if (c.email) {
+    db.product_history = (db.product_history ?? []).filter(h => !(h.email === c.email && h.product_id === 'reset' && h.ref === eventId))
+    for (const h of fromReset(c.email, a, ev?.date ?? eventId.replace(/^reset_/, ''), 'mandi')) addHistory(db, h)
+  }
+  if (ev) { ev.counts = countsFor(db.contacts!, eventId); ev.updated_at = now }
+  writeDb(db)
+  logActivity({ type: 'note', icon: '🎟️', source: 'people', title: `Reset record fixed · ${(c.name || 'someone').split(' ')[0]} · ${nice}`, detail: `was ${before}; now ${after}` })
+  return { contact: c }
 }
 
 export function listResetEvents(): ResetEvent[] { return [...(readDb().reset_events ?? [])].sort((a, b) => a.date.localeCompare(b.date)) }

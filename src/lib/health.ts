@@ -109,6 +109,7 @@ const connections: Check = async ({ db, full }, f, ok) => {
 const stuck: Check = ({ db, today }, f) => {
   const titles = new Map(db.content.map(c => [c.id, c.title]))
   for (const h of db.handoffs ?? []) {
+    if (h.dismissed_at) continue   // she set it aside: she knows
     const label = `${AGENT_LABEL[h.from] ?? h.from} → ${AGENT_LABEL[h.to] ?? h.to}: ${h.what ?? h.kind}`
     const ref = { type: 'handoff', id: h.id }
     if (h.status === 'failed') {

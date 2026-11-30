@@ -42,6 +42,14 @@ export function HandoffItem({ h, onChanged }: { h: HandoffRow; onChanged?: () =>
     if (d.error) setErr(d.error)
     onChanged?.()
   }
+  // "I know why, I don't need it in view": kept, never deleted; a retry brings it back.
+  const dismiss = async () => {
+    setBusy(true); setErr('')
+    const d = await fetch('/api/handoffs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'dismiss', id: h.id }) }).then(r => r.json()).catch(() => ({ error: 'Connection hiccup' }))
+    setBusy(false)
+    if (d.error) { setErr(d.error); return }
+    onChanged?.(); window.dispatchEvent(new Event('rise-data-changed'))
+  }
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 4, padding: '9px 11px', borderRadius: 11, border: `1px solid ${h.state === 'failed' || h.state === 'stuck' ? t.fg : 'var(--border,#E7E1D6)'}`, background: 'var(--surface,#fff)', fontSize: 12.5, minWidth: 0 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
@@ -54,10 +62,17 @@ export function HandoffItem({ h, onChanged }: { h: HandoffRow; onChanged?: () =>
       {h.state === 'failed' && h.error && <span style={{ color: 'var(--bad)', overflowWrap: 'anywhere' }}>⚠ {h.error}</span>}
       {h.state === 'stuck' && <span style={{ color: '#A3610F' }}>⚠ This stopped partway (no word back in over 10 minutes).</span>}
       {h.state === 'waiting' && <span style={{ color: 'var(--text-subtle)', fontSize: 11.5 }}>{NAME[h.to] ?? h.to} picks this up in planning.</span>}
-      {h.can_retry && (
-        <button type="button" onClick={retry} disabled={busy} style={{ alignSelf: 'flex-start', display: 'inline-flex', alignItems: 'center', gap: 5, border: 0, background: '#B23A48', color: '#fff', borderRadius: 999, padding: '5px 12px', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>
-          {busy ? <Loader2 size={12} style={{ animation: 'spin 1s linear infinite' }} /> : <RotateCcw size={12} />} Retry
-        </button>
+      {(h.can_retry || h.state === 'failed' || h.state === 'stuck') && (
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          {h.can_retry && (
+            <button type="button" onClick={retry} disabled={busy} style={{ display: 'inline-flex', alignItems: 'center', gap: 5, border: 0, background: '#B23A48', color: '#fff', borderRadius: 999, padding: '5px 12px', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>
+              {busy ? <Loader2 size={12} style={{ animation: 'spin 1s linear infinite' }} /> : <RotateCcw size={12} />} Retry
+            </button>
+          )}
+          <button type="button" onClick={dismiss} disabled={busy} title="You know why: hide it. It's kept, and a retry brings it back." style={{ display: 'inline-flex', alignItems: 'center', gap: 5, border: '1px solid var(--border,#E7E1D6)', background: 'transparent', color: 'var(--text)', borderRadius: 999, padding: '5px 12px', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>
+            Dismiss
+          </button>
+        </div>
       )}
       {err && <span style={{ color: 'var(--bad)', fontSize: 12 }}>{err}</span>}
     </div>

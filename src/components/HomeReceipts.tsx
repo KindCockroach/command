@@ -29,6 +29,8 @@ export default function HomeReceipts() {
     return () => { clearInterval(t); window.removeEventListener('rise-data-changed', on) }
   }, [])
 
+  const dismiss = (id: string) => fetch('/api/handoffs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'dismiss', id }) })
+    .then(() => window.dispatchEvent(new Event('rise-data-changed'))).catch(() => {})
   const retry = (id: string) => fetch('/api/handoffs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'retry', id }) })
     .then(() => window.dispatchEvent(new Event('rise-data-changed'))).catch(() => {})
   if (!list || list.length === 0) return null   // nothing needs her: no panel
@@ -42,7 +44,7 @@ export default function HomeReceipts() {
               <span className="hr-who">{nm(h.from)} → {nm(h.to)} <span className="hr-t">{ago(h.updated_at)}</span></span>
               <span className="hr-w">{withRecordLinks(h.what || '(no note)')}</span>
               {h.status === 'open' ? <span className="hr-s">{h.to === 'mandi' ? 'Waiting on you' : `${nm(h.to)} has it`}</span>
-                : h.status === 'failed' ? <><span className="hr-bad">Didn’t finish{h.receipt ? `: ${h.receipt.slice(0, 90)}` : ''}</span><button type="button" className="rp-pill rp-secondary" style={{ alignSelf: 'flex-start' }} onClick={() => retry(h.id)}>Retry</button></>
+                : h.status === 'failed' ? <><span className="hr-bad">Didn’t finish{h.receipt ? `: ${h.receipt.slice(0, 90)}` : ''}</span><span style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}><button type="button" className="rp-pill rp-secondary" onClick={() => retry(h.id)}>Retry</button><button type="button" className="rp-pill rp-quiet" title="You know why: hide it. It's kept, and a retry brings it back." onClick={() => dismiss(h.id)}>Dismiss</button></span></>
                 : h.receipt ? <span className="hr-s">{withRecordLinks(h.receipt.split('\n')[0].slice(0, 120))}</span> : null}
               {cards > 0 && <span className="hr-tag">{cards} card{cards === 1 ? '' : 's'}</span>}
             </div>

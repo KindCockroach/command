@@ -32,9 +32,9 @@ const BRANCHES: { id: 'joyful_media' | 'wfh'; name: string; emoji: string; color
 ]
 const STATUS_BADGE: Record<string, string> = { soon: 'SOON', deferred: 'DEFERRED', paused: 'PAUSED' }
 // Phase 8 · C1: the groups come from the data (/api/groups): the umbrella lists, one per product, then labels.
-type Group = { id: string; kind: 'list' | 'product' | 'label'; name: string; branch: 'joyful_media' | 'wfh' | null; count: number; emails: string[]; detail?: string }
+type Group = { id: string; kind: 'list' | 'product' | 'smart' | 'tag' | 'label'; name: string; branch: 'joyful_media' | 'wfh' | null; count: number; emails: string[]; detail?: string }
 type Backfill = { add: number; people: number; by_product?: { product_id: string; name: string; how: Record<string, number> }[]; sample?: { who: string; product: string; how: string; source: string }[] }
-const GROUP_ROWS: { kind: Group['kind']; text: string }[] = [{ kind: 'list', text: 'Lists' }, { kind: 'product', text: 'Products' }, { kind: 'label', text: 'Labels' }]
+const GROUP_ROWS: { kind: Group['kind']; text: string }[] = [{ kind: 'list', text: 'Lists' }, { kind: 'product', text: 'Products' }, { kind: 'smart', text: 'Smart' }, { kind: 'tag', text: 'Your tags' }, { kind: 'label', text: 'Labels' }]
 
 const stepLbl = { fontSize: '11px', fontWeight: 800 as const, textTransform: 'uppercase' as const, letterSpacing: '0.06em', color: 'var(--text-subtle)' }
 const miniLbl = { fontSize: '10.5px', fontWeight: 800 as const, textTransform: 'uppercase' as const, letterSpacing: '0.05em', color: 'var(--text-subtle)' }
@@ -102,7 +102,7 @@ export default function CampaignsPanel() {
     const r = await fetch('/api/groups', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'backfill' }) }).then(x => x.json()).catch(() => ({ error: 'Connection hiccup.' }))
     setBfBusy(false)
     if (r?.error) { setBfMsg(r.error); return }
-    setBfMsg(`Wrote ${r.applied.added} lines for ${r.applied.people} people. A backup was saved first.`); setBfOpen(false)
+    setBfMsg(`Done: ${r.applied.people} people are now in their product groups (pick a product below, then “Who gets it”). Nothing was sent. A backup was saved first.`); setBfOpen(false)
     window.dispatchEvent(new Event('rise-data-changed'))
   }
 
@@ -363,7 +363,7 @@ export default function CampaignsPanel() {
                           const on = labels.includes(g.id), empty = g.count === 0
                           return (
                             <button key={g.id} onClick={() => !empty && toggleLabel(g.id)} disabled={empty} title={g.detail || (empty ? 'Nobody here yet' : '')} style={{ border: `1px solid ${on ? color : 'var(--border)'}`, background: on ? color : 'transparent', color: on ? '#fff' : 'var(--text)', borderRadius: '999px', padding: '5px 12px', fontSize: '12px', fontWeight: 700, cursor: empty ? 'not-allowed' : 'pointer', opacity: empty ? 0.5 : 1, fontFamily: 'inherit' }}>
-                              {g.name} <span style={{ fontWeight: 800, opacity: on ? 0.9 : 0.75 }}>{g.count}</span>
+                              {g.kind === 'tag' ? '# ' : ''}{g.name} <span style={{ fontWeight: 800, opacity: on ? 0.9 : 0.75 }}>{g.count}</span>
                             </button>
                           )
                         })}
@@ -376,7 +376,8 @@ export default function CampaignsPanel() {
                   {fromPeople > 0 && <p style={{ fontSize: '12.5px', fontWeight: 700, color: 'var(--text)', margin: '0 0 8px' }}>✓ {fromPeople} picked in People are checked below.</p>}
                   <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center', marginBottom: '8px' }}>
                     <span style={miniLbl}>Last Reset{lastReset ? ` (${new Date(`${lastReset.date}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })})` : ''}:</span>
-                    {([['came', 'Came'], ['no_show', 'Registered, didn’t come'], ['not_registered', 'Didn’t register']] as const).map(([k, t]) => (
+                    {/* C2: Came / Registered-didn't-come are Smart groups now; this row keeps the one they don't cover. */}
+                    {([['not_registered', 'Didn’t register']] as const).map(([k, t]) => (
                       <button key={k} onClick={() => resetPick(k)} disabled={!lastReset} title={lastReset ? '' : 'Import a Reset from Luma (People › Reset · Luma import) to use these.'} style={{ border: '1px solid var(--border)', background: 'transparent', color: 'var(--text)', borderRadius: '999px', padding: '4px 11px', fontSize: '12px', fontWeight: 700, cursor: lastReset ? 'pointer' : 'not-allowed', opacity: lastReset ? 1 : 0.5, fontFamily: 'inherit' }}>{t}</button>
                     ))}
                     {!lastReset && <span style={{ fontSize: '12px', color: 'var(--text-subtle)' }}>Import a Reset from Luma to use these.</span>}
