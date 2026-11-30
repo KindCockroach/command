@@ -1,4 +1,5 @@
 'use client'
+import PostChat from './PostChat'
 import { openRecord } from '@/lib/openRecord'
 import { OPEN_IN_ACCOUNT_EVENT } from '@/lib/openCard'
 import MusicLine from './MusicLine'
@@ -832,6 +833,7 @@ export function PostCard({ post, accentColor, onApprove, approving, approveNote,
 
   // Card header actions: Move (exact), Copy (exact clone), Spin Another (same tone + characters, new script)
   const [quickMenu, setQuickMenu] = useState<'move' | 'copy' | null>(null)
+  const [capChat, setCapChat] = useState(false)
   const [quickBusy, setQuickBusy] = useState<'move' | 'copy' | 'spin' | null>(null)
   const [quickNote, setQuickNote] = useState('')
   const flashNote = (t: string) => { setQuickNote(t); setTimeout(() => setQuickNote(''), 3500) }
@@ -946,6 +948,7 @@ export function PostCard({ post, accentColor, onApprove, approving, approveNote,
 
   return (
     <div style={{ border: `1px solid ${open ? accentColor : 'var(--border)'}`, borderRadius: '12px', background: 'var(--bg)', flexShrink: 0, transition: 'border-color 0.15s' }}>
+      {capChat && <PostChat post={post} account={accounts?.find(a => a.id === post.account_id) ?? null} onClose={() => { setCapChat(false); onChanged?.() }} onChanged={() => { /* refreshed on close */ }} />}
       {/* Header row — click to expand */}
       <div onClick={() => setOpen(o => !o)} style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', padding: '12px 14px', cursor: 'pointer' }}>
         {/* Approval checkbox */}
@@ -983,6 +986,10 @@ export function PostCard({ post, accentColor, onApprove, approving, approveNote,
               {quickBusy === 'move' ? <RefreshCw size={10} style={{ animation: 'spin 1s linear infinite' }} /> : '↔ Move'}
             </button>
           )}
+          <button onClick={e => { e.stopPropagation(); setQuickMenu(null); setCapChat(true) }} title="Talk to Cap about this post. He answers and edits the card as you go"
+            style={{ border: `1px solid ${accentColor}`, background: `${accentColor}14`, borderRadius: '7px', cursor: 'pointer', color: ink(accentColor), padding: '3px 7px', fontSize: '10px', fontWeight: 800, fontFamily: 'inherit', whiteSpace: 'nowrap' }}>
+            💬 Cap
+          </button>
           <button onClick={e => { e.stopPropagation(); setQuickMenu(m => m === 'copy' ? null : 'copy') }} disabled={!!quickBusy} title="Duplicate this post exactly"
             style={{ border: '1px solid var(--border)', background: quickMenu === 'copy' ? `${accentColor}18` : 'transparent', borderRadius: '7px', cursor: 'pointer', color: 'var(--text-muted)', padding: '3px 7px', fontSize: '10px', fontWeight: 700, fontFamily: 'inherit', whiteSpace: 'nowrap' }}>
             {quickBusy === 'copy' ? <RefreshCw size={10} style={{ animation: 'spin 1s linear infinite' }} /> : '⧉ Copy'}

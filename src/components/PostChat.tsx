@@ -6,7 +6,7 @@ import { ink } from '@/lib/ink'
 
 type Msg = { role: 'user' | 'ai'; text: string }
 
-// Purpose Commander Chat — talk to the Commander about ONE post to finish it.
+// Talk to Cap — about ONE post, from inside its card, to finish it.
 // It answers, and it edits the post live (via /api/content/develop). The caption
 // preview at the top updates as you go, so you watch the post come together.
 export default function PostChat({ post, account, onClose, onChanged }: {
@@ -68,9 +68,9 @@ export default function PostChat({ post, account, onClose, onChanged }: {
         {/* Header */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '13px 16px', borderBottom: '1px solid var(--border)' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
-            <span style={{ fontSize: '15px' }}>⚡</span>
+            <span style={{ fontSize: '15px' }}>💬</span>
             <div style={{ minWidth: 0 }}>
-              <p style={{ fontSize: '13px', fontWeight: 800, color: 'var(--text)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>Finish: {current.title}</p>
+              <p style={{ fontSize: '13px', fontWeight: 800, color: 'var(--text)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>Talk to Cap · #{current.id} {current.title}</p>
               {account && <p style={{ fontSize: '10px', fontWeight: 700, color: ink(account.color) }}>{account.emoji} {account.handle}</p>}
             </div>
           </div>

@@ -2,11 +2,12 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getAllContent, updateContent, getBrandAccount, getAudienceContext } from '@/lib/db'
 import { craftFor } from '@/lib/craft'
 import { fableText } from '@/lib/fable'
+import { ROLE_LINES } from '@/lib/roles'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 120
 
-// Purpose Commander Chat — a conversation about ONE post. The Commander holds the
+// Talk to Cap — a conversation about ONE post, from inside its card. Cap holds the
 // post's full context (her words, the current copy, its open questions, the account
 // voice), talks to Mandi like a partner, and UPDATES the post live as she answers
 // or gives direction. It both replies AND edits — it never just asks and waits.
@@ -27,7 +28,7 @@ export async function POST(req: NextRequest) {
     ? history.slice(-8).map((m: { role?: string; text?: string }) => `${m.role === 'user' ? 'MANDI' : 'YOU'}: ${m.text ?? ''}`).join('\n')
     : ''
 
-  const prompt = `You are The Commander — Mandi's creative partner — working with her to FINISH one post. Talk to her directly, warm and brief, like a real collaborator (not a form). When her message gives you what you need, UPDATE the post to the craft bar in the account's voice; don't just ask and wait. If she only asks a question, answer it and leave the post as-is. Invent no new facts about her life.
+  const prompt = `You are Cap, Mandi's campaign boss. ${ROLE_LINES.cap} Right now she's talking to you inside ONE content card, working with you to FINISH this post. Talk to her directly, warm and brief, like a real collaborator (not a form). When her message gives you what you need, UPDATE the post to the craft bar in the account's voice; don't just ask and wait. If she only asks a question, answer it and leave the post as-is. Invent no new facts about her life.
 
 ${voice}
 
