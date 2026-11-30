@@ -401,8 +401,9 @@ button:active:not(:disabled) { transform: translateY(1px) scale(0.99); }
 [data-theme="dark"] .rise-app [style*="background: rgb(254, 242, 242)"] { background: rgba(255,138,138,0.14) !important; }
 /* On the banner the selected sub-tab is the bright white pill; the others are glassy. */
 .rp-banner .rp-pill.rp-primary, .rp-banner .rp-pill[aria-pressed="true"] { background: #FFFFFF; color: #3B2A99; box-shadow: 0 6px 20px rgba(20,16,47,0.28), 0 0 18px rgba(255,255,255,0.45); }
-.rp-banner .rp-pill.rp-secondary { background: rgba(255,255,255,0.14); color: #FFFFFF; box-shadow: inset 0 0 0 1px rgba(255,255,255,0.32); }
-.rp-banner .rp-pill.rp-secondary:hover { background: rgba(255,255,255,0.24); }
+/* Phase 8 global check: a dark tint, not a white one, so white pill text stays ≥4.5:1 across the whole Day banner (was 3.3:1 at the pink end). */
+.rp-banner .rp-pill.rp-secondary { background: rgba(20,16,47,0.24); color: #FFFFFF; box-shadow: inset 0 0 0 1px rgba(255,255,255,0.32); }
+.rp-banner .rp-pill.rp-secondary:hover { background: rgba(20,16,47,0.34); }
 
 /* ── Phase 7 step 5: facelift ── */
 /* A panel's own title that repeats the banner (Approve under Approve) is hidden; its actions stay. */

@@ -1,5 +1,6 @@
 'use client'
 import { useState, useEffect } from 'react'
+import { useDataChanged } from "@/lib/useDataChanged"
 import { Loader2, Video, Music, Image, FileText, Download, ExternalLink, RefreshCw, Search, Pencil, Sparkles, Copy, Check, Trash2 } from 'lucide-react'
 import VideoDraftPanel from './VideoDraftPanel'
 import FileUpload from './FileUpload'
@@ -252,6 +253,7 @@ export default function MediaLibrary() {
   }
 
   useEffect(() => { load() }, [])
+  useDataChanged(load)
 
   const filtered = files.filter(f => {
     if (filter !== 'all' && f.type !== filter) return false

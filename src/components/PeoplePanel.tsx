@@ -1,5 +1,6 @@
 'use client'
 import { useState, useEffect, useCallback } from 'react'
+import { useDataChanged } from "@/lib/useDataChanged"
 import { Loader2, Plus, Search, X, ExternalLink, Save, ChevronDown } from 'lucide-react'
 import GuestsPanel from './GuestsPanel'
 import ResetPeoplePanel from './ResetPeoplePanel'
@@ -168,6 +169,7 @@ export default function PeoplePanel() {
     setPeople(d.people || []); setLoading(false)
   }, [])
   useEffect(() => { load() }, [load])
+  useDataChanged(load)
 
   const toggleFilter = (l: Label) => setFilters(f => f.includes(l) ? f.filter(x => x !== l) : [...f, l])
   const shown = people.filter(p => {

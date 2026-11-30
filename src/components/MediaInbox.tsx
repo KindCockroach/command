@@ -4,6 +4,7 @@
 // inventory with a reason, or says exactly what it needs. A finished video goes to an account once;
 // a new edit is dropped as an edit of the original.
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useDataChanged } from "@/lib/useDataChanged"
 import { UploadCloud, Loader2, RotateCw } from 'lucide-react'
 import { uploadBig } from '@/lib/uploadBig'
 import { extractFrames } from '@/lib/videoFrames'
@@ -23,6 +24,7 @@ export default function MediaInbox() {
 
   const load = useCallback(() => fetch('/api/media/inbox').then(r => r.json()).then(d => setAssets(d?.assets ?? [])).catch(() => setAssets([])), [])
   useEffect(() => { load() }, [load])
+  useDataChanged(load)
 
   const setJob = (i: number, patch: Partial<Job>) => setJobs(js => js.map((j, k) => k === i ? { ...j, ...patch } : j))
 

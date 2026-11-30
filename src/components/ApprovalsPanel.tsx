@@ -1,5 +1,6 @@
 'use client'
 import { useCallback, useEffect, useState } from 'react'
+import { useDataChanged } from "@/lib/useDataChanged"
 import { Loader2, RefreshCw, ChevronDown } from 'lucide-react'
 import { TalkToCapButton, TalkToCapThread } from './TalkToCap'
 import GrowBox from './GrowBox'
@@ -27,6 +28,7 @@ export default function ApprovalsPanel() {
 
   const load = useCallback(async () => { const r = await fetch('/api/approvals').then(x => x.json()).catch(() => null); if (r?.items) setD(r) }, [])
   useEffect(() => { load(); const t = setInterval(load, 60000); return () => clearInterval(t) }, [load])
+  useDataChanged(load)
 
   const run = async (it: Item, a: Action, reason?: string) => {
     if (a.kind === 'open') return go(a.view)

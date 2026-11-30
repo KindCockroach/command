@@ -3,6 +3,7 @@ import { openRecord } from '@/lib/openRecord'
 import { OPEN_IN_ACCOUNT_EVENT } from '@/lib/openCard'
 import MusicLine from './MusicLine'
 import { useState, useEffect, useCallback, useRef } from 'react'
+import { useDataChanged } from "@/lib/useDataChanged"
 import { uploadBig } from '@/lib/uploadBig'
 import { ExternalLink, CheckCircle2, AlertCircle, Clock, Lock, RefreshCw, Copy, Archive, Pencil, X, Save, Plus, CheckSquare, Eye, Heart, MessageCircle, Send, Bookmark, ChevronLeft, ChevronRight, Rows3, LayoutGrid, GalleryHorizontal, Search } from 'lucide-react'
 import { postPurpose, PURPOSE_META, type Purpose } from '@/lib/contentStatus'
@@ -1684,6 +1685,7 @@ export default function AccountsPanel() {
     }).catch(() => {})
     loadContent()
   }, [loadContent])
+  useDataChanged(loadContent)
 
   // Approve = mark it approved. Nothing is pushed anywhere; she posts it herself
   // and taps Posted (GoHighLevel publishing was removed).

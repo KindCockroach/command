@@ -1,5 +1,6 @@
 'use client'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useDataChanged } from "@/lib/useDataChanged"
 import { ChevronLeft, ChevronRight, X, UserPlus } from 'lucide-react'
 import { GuestKitModal, InviteModal, handleUrl, HANDLE_ICON, type Kit } from './GuestKit'
 import CardMedia from './CardMedia'
@@ -83,6 +84,7 @@ export default function PlanCalendar({ refreshKey = 0 }: { refreshKey?: number }
     if (g?.auto?.failed?.length) flash(`Questionnaire didn’t send: ${g.auto.failed.join('; ')}`)
   }, [from, to])
   useEffect(() => { load() }, [load, refreshKey])
+  useDataChanged(load)
 
   const shown = useMemo(() => items.filter(i => filter === 'all' || i.branch_id === filter), [items, filter])
   const byDay = useMemo(() => {

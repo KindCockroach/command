@@ -2,6 +2,7 @@
 import MusicLine from './MusicLine'
 import MakeView from './MakeView'
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
+import { useDataChanged } from "@/lib/useDataChanged"
 import type { ContentPiece, BrandAccount, Character, Db } from '@/lib/db'
 import { parseScript, isChildCharacter, type ScriptLine } from '@/lib/characters'
 import { RefreshCw, Camera, Clapperboard, Loader2, ChevronLeft, ChevronRight, Check, X, Plus } from 'lucide-react'
@@ -93,8 +94,8 @@ export default function ContentDay() {
   const [makeOpen, setMakeOpen] = useState<number | null>(null)
   const [resetIds, setResetIds] = useState<Set<number>>(new Set())
 
-  const load = useCallback(() => {
-    setLoading(true)
+  const load = useCallback((quiet?: boolean) => {
+    if (!quiet) setLoading(true)
     Promise.all([
       fetch('/api/characters').then(r => r.json()).catch(() => ({})),   // tags untagged cards first
       fetch('/api/content').then(r => r.json()),
@@ -118,6 +119,7 @@ export default function ContentDay() {
     }).finally(() => setLoading(false))
   }, [])
   useEffect(() => { load() }, [load])
+  useDataChanged(() => load(true))
 
   // A card handed over from the calendar: on mount (sessionStorage) or while already open (event).
   useEffect(() => {
@@ -452,7 +454,7 @@ export default function ContentDay() {
             </button>
           ))}
         </div>}
-        <button onClick={load} disabled={loading} title="Refresh" style={{ ...btn, padding: '7px 9px', color: 'var(--text-muted)' }}>
+        <button onClick={() => load()} disabled={loading} title="Refresh" style={{ ...btn, padding: '7px 9px', color: 'var(--text-muted)' }}>
           <RefreshCw size={13} style={loading ? { animation: 'spin 1s linear infinite' } : undefined} />
         </button>
       </div>

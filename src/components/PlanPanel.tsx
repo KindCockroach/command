@@ -1,6 +1,7 @@
 'use client'
 import { isProtectedFormat } from '@/lib/protectedFormats'
 import { useCallback, useEffect, useState } from 'react'
+import { useDataChanged } from "@/lib/useDataChanged"
 import { Loader2 } from 'lucide-react'
 import PlanCalendar from './PlanCalendar'
 import { PlatformBadge, PLATFORM_CHOICES, platKey } from './PlatformBadge'
@@ -42,6 +43,7 @@ export default function PlanPanel() {
 
   const load = useCallback(async () => { setData(await fetch('/api/plan').then(r => r.json()).catch(() => null)) }, [])
   useEffect(() => { load() }, [load])
+  useDataChanged(load)
 
   async function run(label: string, body: object, summarize?: (d: Record<string, unknown>) => string) {
     setBusy(label); setMsg('')

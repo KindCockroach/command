@@ -1,5 +1,6 @@
 'use client'
 import { useState, useEffect, useRef, useMemo } from 'react'
+import { useDataChanged } from "@/lib/useDataChanged"
 import { Plus, Search, Pin, PinOff, Trash2, X, BookOpen, Archive, Send, Sparkles, Copy, Check, Pencil, Eye, User, Bot } from 'lucide-react'
 import type { Note, NoteSource } from '@/lib/db'
 import CommanderModal from './CommanderModal'
@@ -330,6 +331,7 @@ export default function NotesPanel() {
 
   const load = () => { fetch('/api/notes').then(r => r.json()).then(setNotes) }
   useEffect(() => { load() }, [])
+  useDataChanged(load)
   useEffect(() => {
     fetch('/api/accounts').then(r => r.json())
       .then((d: Acct[]) => setAccounts(d.filter(a => a.status === 'active' || a.status === 'restricted')))
