@@ -18,7 +18,9 @@ export default function HomeReceipts() {
   useEffect(() => {
     const load = () => fetch('/api/handoffs?limit=40').then(r => r.json()).then(d => {
       const hs = (d?.handoffs ?? []) as H[]
-      setList(hs.sort((a, b) => b.updated_at.localeCompare(a.updated_at)).slice(0, 10))
+      // Only what needs Mandi (11-29): failed, or handed to her and still open. The rest: Agents › Activity.
+      // This panel is the ONE place receipts show on Home (the chats show none).
+      setList(hs.filter(h => h.status === 'failed' || (h.to === 'mandi' && h.status === 'open')).sort((a, b) => b.updated_at.localeCompare(a.updated_at)).slice(0, 10))
     }).catch(() => setList([]))
     load()
     const t = setInterval(load, 60000)
@@ -27,19 +29,20 @@ export default function HomeReceipts() {
     return () => { clearInterval(t); window.removeEventListener('rise-data-changed', on) }
   }, [])
 
+  const retry = (id: string) => fetch('/api/handoffs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'retry', id }) })
+    .then(() => window.dispatchEvent(new Event('rise-data-changed'))).catch(() => {})
+  if (!list || list.length === 0) return null   // nothing needs her: no panel
   return (
-    <aside className="rp-card hr" aria-label="Receipts">
-      <p className="hr-h">Receipts</p>
-      {list === null ? <div className="qc-skel" aria-hidden><span /><span /><span /></div>
-        : list.length === 0 ? <p className="hr-s">Nothing handed off yet today.</p>
-        : list.map(h => {
+    <aside className="rp-card hr" aria-label="Needs you">
+      <p className="hr-h">Needs you</p>
+      {list.map(h => {
           const cards = (h.receipt_refs ?? []).filter(r => r.type === 'card').length
           return (
             <div key={h.id} className={`hr-i ${h.status}`}>
               <span className="hr-who">{nm(h.from)} → {nm(h.to)} <span className="hr-t">{ago(h.updated_at)}</span></span>
               <span className="hr-w">{withRecordLinks(h.what || '(no note)')}</span>
               {h.status === 'open' ? <span className="hr-s">{h.to === 'mandi' ? 'Waiting on you' : `${nm(h.to)} has it`}</span>
-                : h.status === 'failed' ? <span className="hr-bad">Didn’t finish{h.receipt ? `: ${h.receipt.slice(0, 90)}` : ''}</span>
+                : h.status === 'failed' ? <><span className="hr-bad">Didn’t finish{h.receipt ? `: ${h.receipt.slice(0, 90)}` : ''}</span><button type="button" className="rp-pill rp-secondary" style={{ alignSelf: 'flex-start' }} onClick={() => retry(h.id)}>Retry</button></>
                 : h.receipt ? <span className="hr-s">{withRecordLinks(h.receipt.split('\n')[0].slice(0, 120))}</span> : null}
               {cards > 0 && <span className="hr-tag">{cards} card{cards === 1 ? '' : 's'}</span>}
             </div>

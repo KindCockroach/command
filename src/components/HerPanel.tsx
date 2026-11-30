@@ -3,7 +3,7 @@ import { withRecordLinks } from './RecordText'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Loader2, Send, Plus } from 'lucide-react'
 import DictateButton from './DictateButton'
-import { HandoffItem, type HandoffRow } from './HandoffList'
+import { type HandoffRow } from './HandoffList'
 import ManReport from './ManReport'
 import GrowBox from './GrowBox'
 
@@ -64,7 +64,8 @@ export default function HerPanel() {
   const fresh = () => { setCur(null); try { localStorage.removeItem(KEY) } catch { /* private mode */ } }
 
   const openQs = cur?.questions.filter(q => !q.answered) ?? []
-  const byId = new Map((cur?.outcome ?? []).map(o => [o.id, o]))
+  // Receipts never show in the chat (11-29): what needs Mandi is in Home's "Needs you" panel,
+  // everything else in Agents › Activity.
 
   return (
     <div className="her">
@@ -101,15 +102,8 @@ export default function HerPanel() {
           {cur.turns.map((t, i) => (
             <div key={i} className={`her-msg ${t.role}`}>
               <div className="her-b">{t.spoken ? '🎙 ' : ''}{t.role === 'her' ? withRecordLinks(t.text) : t.text}</div>
-              {(t.handoff_ids ?? []).some(id => byId.has(id)) && <div className="hc-rcpt">{(t.handoff_ids ?? []).map(id => { const o = byId.get(id); return o ? <HandoffItem key={id} h={o} onChanged={() => open(cur.id)} /> : null })}</div>}
             </div>
           ))}
-          {cur.outcome.filter(o => o.from !== 'her').length > 0 && (
-            <div className="her-out">
-              <p className="her-h">What came of it</p>
-              {cur.outcome.filter(o => o.from !== 'her').map(o => <HandoffItem key={o.id} h={o} onChanged={() => open(cur.id)} />)}
-            </div>
-          )}
           {openQs.length > 0 && (
             <div className="her-q">
               <p className="her-h">Commander asks</p>

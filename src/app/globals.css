@@ -521,18 +521,10 @@ button:active:not(:disabled) { transform: translateY(1px) scale(0.99); }
 }
 @media (min-width: 768px) { .rp-top-approve { display: none !important; } }
 
-/* ── Home chat: ONE column (Mandi, 11-29: no two-column conversation). Replies hideable (B0).
-   Receipts: on a wide screen they sit in the side panel, so they leave the conversation; on a
-   phone or tablet they stay in the chat behind the "Receipts" arrow (rolled up by default). ── */
+/* ── Home chat: ONE column (Mandi, 11-29). Replies hideable (B0). Receipts show only when they need
+   her (failed, stuck, or handed to her); everything else lives in Agents › Activity. ── */
 .hc .her-msg.mandi, .hc .ttc-t.mandi, .hc [data-who="me"] { transition: opacity .2s; }
 .hc-hide .her-msg.her, .hc-hide .her-out, .hc-hide .her-q, .hc-hide .ttc-t.cap, .hc-hide [data-who="agent"] { display: none !important; }
-@media (min-width: 1200px) {
-  .hc .hc-rcpt, .hc .her-out { display: none !important; }
-  .hc-rcpt-btn { display: none !important; }
-}
-@media (max-width: 1199px) {
-  .hc-rcpt-shut .hc-rcpt, .hc-rcpt-shut .her-out { display: none !important; }
-}
 /* Keyboard open on a phone: the bottom tab bar steps aside so the text box keeps the space. */
 @media (max-width: 767px) {
   .kb-open .rp-bottom, .kb-open .rp-more { display: none !important; }
@@ -556,9 +548,10 @@ button:active:not(:disabled) { transform: translateY(1px) scale(0.99); }
 
 /* ── Phase 8 · B2: receipts beside the Home chat (desktop only) ── */
 .hc-wrap { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
-.hr { display: none; }
+.hr { display: flex; flex-direction: column; gap: 10px; padding: 16px; }   /* phones too: it only appears when something needs her */
 @media (min-width: 1200px) {
-  .hc-wrap { grid-template-columns: minmax(0, 1fr) 300px; }
+  .hc-wrap { grid-template-columns: minmax(0, 1fr) auto; }
+  .hr { width: 300px; }
   .hr { display: flex; flex-direction: column; gap: 10px; padding: 16px; position: sticky; top: 76px; max-height: calc(100vh - 96px); overflow-y: auto; }
 }
 .hr-h { margin: 0; font-size: var(--fs-xs); font-weight: var(--fw-bold); text-transform: uppercase; letter-spacing: .08em; color: var(--text-subtle); }

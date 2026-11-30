@@ -10,7 +10,6 @@ import HomeReceipts from './HomeReceipts'
 type Who = 'her' | 'man' | 'cap'
 const KEY = 'rise-home-who'
 const HIDE_KEY = 'rise-home-hide-replies'   // B0: per device
-const RCPT_KEY = 'rise-home-receipts-open' // phones/tablets: receipts rolled up or down, per device
 // The agents' side of each chat (Her, Man, Cap) — the classes those chats already use.
 const AGENT_SEL = '.her-msg.her, .her-out, .her-q, .ttc-t.cap, [data-who="agent"]'
 const WHO: { id: Who; name: string; what: string }[] = [
@@ -26,11 +25,6 @@ export default function HomeChat() {
   // B0: the replies column can be hidden ("so I don't have to see the responses in chat if I don't want").
   const [hide, setHide] = useState(false)
   const [unseen, setUnseen] = useState(0)
-  // One column always. On a wide screen the receipts live in the side panel; on a phone or tablet
-  // they stay in the chat but roll up behind an arrow (rolled up unless she opened them).
-  const [rcptOpen, setRcptOpen] = useState(false)
-  useEffect(() => { try { setRcptOpen(localStorage.getItem(RCPT_KEY) === '1') } catch { /* rolled up */ } }, [])
-  const toggleRcpt = () => setRcptOpen(v => { try { localStorage.setItem(RCPT_KEY, v ? '0' : '1') } catch { /* fine */ } return !v })
   const boxRef = useRef<HTMLDivElement>(null)
   const seen = useRef(0)
   useEffect(() => { try { setHide(localStorage.getItem(HIDE_KEY) === '1') } catch { /* shown */ } }, [])
@@ -92,9 +86,6 @@ export default function HomeChat() {
           ))}
           <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-muted)', marginLeft: 4 }}>{me.what}</span>
         </div>
-        <button type="button" className="rp-pill rp-quiet hc-rcpt-btn" aria-expanded={rcptOpen} onClick={toggleRcpt} title="Roll the receipts up or down (remembered on this device)">
-          <span aria-hidden style={{ display: 'inline-block', transition: 'transform .2s', transform: rcptOpen ? 'rotate(90deg)' : 'none' }}>▸</span> Receipts
-        </button>
         <button type="button" className="rp-pill rp-quiet" aria-expanded={!hide} onClick={() => toggleHide(!hide)} title="Show or hide the agents' replies (remembered on this device)">
           {hide ? 'Show replies' : 'Hide replies'}
         </button>
@@ -114,7 +105,7 @@ export default function HomeChat() {
         <button type="button" className="rp-pill rp-secondary" style={{ alignSelf: 'flex-start' }} onClick={() => toggleHide(false)}>{me.name} replied · show</button>
       )}
       <div className="hc-wrap">
-      <div ref={boxRef} className={`rp-card rp-glow-input hc${hide ? ' hc-hide' : ''}${rcptOpen ? '' : ' hc-rcpt-shut'}`} style={{ padding: who === 'cap' ? '18px 20px' : 0, overflow: 'hidden' }}>
+      <div ref={boxRef} className={`rp-card rp-glow-input hc${hide ? ' hc-hide' : ''}`} style={{ padding: who === 'cap' ? '18px 20px' : 0, overflow: 'hidden' }}>
         {who === 'her' && <HerPanel />}
         {who === 'man' && <CommanderChat />}
         {who === 'cap' && <TalkToCapThread id="cap:general" intro="Cap owns the map: every account’s plan, the calendar and your campaigns. Ask him what’s coming up, what’s waiting on you, or where an idea should go." placeholder="Ask Cap: what's on the calendar this week? What's waiting on me? Where should this idea go?" />}

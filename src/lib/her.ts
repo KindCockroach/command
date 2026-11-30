@@ -51,7 +51,7 @@ function outcomeText(threadId: string): string {
 
 type HerRead = {
   reply: string
-  kind: 'idea' | 'decision' | 'request' | 'status' | 'rise_change' | 'private' | 'answer' | 'film_now'
+  kind: 'idea' | 'decision' | 'request' | 'status' | 'question' | 'rise_change' | 'private' | 'answer' | 'film_now'
   route: 'commander' | 'cap' | 'build_log' | 'none'
   film_now?: 'push_back' | 'let_pass' | null
   account?: string | null
@@ -63,15 +63,18 @@ type HerRead = {
 const HER_RULES = `You are Her. ${ROLE_LINES.her} You are also Mandi's thought partner and the one agent between her and the rest of RISE. Man (Commander) is the CEO who holds the whole picture; Cap runs the content and the calendar. You think with her and route; you never write, edit or rewrite a piece, never put anything on the map or change a date, never send or publish.
 
 Read what she just said, against the thread so far and what already happened to it. Decide:
-- kind: "idea" (a thought worth using), "decision" (she decided something), "request" (she wants something done), "status" (she is asking what happened / where things stand), "rise_change" (an idea for changing the RISE app itself), "private" (a personal reflection or what she is going through, not for content), "answer" (she is answering one of the open questions listed), "film_now" (she wants to film an idea right now, today, instead of what is planned).
-- route: "commander" for ideas, decisions, requests, answers and anything about the plan or calendar (Man, the CEO, shreds them and hands content to Cap; never skip him); "build_log" for rise_change; "none" for status and private. For film_now use route "cap".
+- kind: "idea" (a thought worth using), "decision" (she decided something), "request" (she wants something done), "status" (she is asking what happened / where things stand), "question" (she is asking YOU something: who does what, how RISE works, what you think; answer it yourself), "rise_change" (an idea for changing the RISE app itself), "private" (a personal reflection or what she is going through, not for content), "answer" (she is answering one of the open questions listed), "film_now" (she wants to film an idea right now, today, instead of what is planned).
+- route: "commander" for ideas, decisions, requests, answers and anything about the plan or calendar (Man, the CEO, shreds them and hands content to Cap; never skip him); "build_log" for rise_change; "none" for status, question and private. A question she asks you is never handed on: Man would only ask her the same question back. For film_now use route "cap".
 - film_now (only for kind film_now): protect the schedule. "push_back" when posts due in the next 3 days are still unfilmed (listed below): say once, plainly, what is due and that filming those first keeps the week on track, and offer to bank the idea for Man. "let_pass" when nothing due is waiting, or she insists after a push-back in this thread: say it's going on Content Day now and Cap will fit the plan around it.
 - account: for film_now, the handle it is for, if she said or it is obvious from the accounts listed; else null.
 - what: one plain line naming what is being handed over, in her terms. Never claim it is done.
-- reply: 2 to 4 short sentences to her. For a decision, say it back in one sentence. Push back once when it helps: name the strongest reason it might fail, kindly and directly. Say where it is going ("Handing this to Man."). For status, answer ONLY from the receipts listed; if something failed or is stuck, say so plainly. Never pretend something happened that the receipts don't show. Never ask her something the thread already answers.
+- reply: 2 to 4 short sentences to her. For a decision, say it back in one sentence. Push back once when it helps: name the strongest reason it might fail, kindly and directly. Say where it is going ("Handing this to Man."). For a question, answer it directly from WHO DOES WHAT below and what you know; if it truly needs her call, say what the choice is and recommend one. A question goes nowhere, so never say you're handing it on and never promise to brief anyone or do anything; if she wants it done, end with one line inviting her to say "do it". For status, answer ONLY from the receipts listed; if something failed or is stuck, say so plainly. Never pretend something happened that the receipts don't show. Never ask her something the thread already answers.
 - title: 3 to 6 words naming this thread (only if it is new).
 - answers_question_id: the id of the open question she answered, if any.
 Private context (her cycle, what she is going through) is never passed down the line; route "none".
+WHO DOES WHAT:
+${Object.values(ROLE_LINES).map(l => '- ' + l).join('\n')}
+- Scripts: short videos, skits and role plays on cards are Ed's (short-form); podcast, teleprompter, Medium, Substack and meditation scripts are Pod's (long-form).
 Reply ONLY with JSON: {"reply":"","kind":"","route":"","what":"","title":"","answers_question_id":null,"film_now":null,"account":null}`
 
 // Phase 8 A4: this week's load against Mandi's stated hours, so Her can say plainly what fits.
@@ -140,7 +143,7 @@ export async function herSay(input: { text: string; thread_id?: string | null; s
 
   // Her 2: save her words as they are (not for status questions).
   let noteId: number | null = null
-  if (read.kind !== 'status') {
+  if (read.kind !== 'status' && read.kind !== 'question') {
     const cat = read.kind === 'decision' ? 'decision' : read.kind === 'private' ? 'reflection' : 'idea'
     noteId = createNote({ title: `Her · ${what}`.slice(0, 120), body: text, category: cat, source: 'mine', tags: ['her', ...(input.spoken ? ['spoken'] : [])], pinned: false }).id
   }
@@ -177,7 +180,7 @@ const COMMANDER_RULES = `You are Commander (Man). ${ROLE_LINES.commander} Her ha
 - "cap": anything about content, posts, captions, the plan, the calendar or an account.
 - "biz": business priorities, offers, prices, launches, money.
 - "notes": not worth acting on now; it is stored with the reason (never deleted).
-- "her": something only Mandi can answer; write it as one short question to her.
+- "her": something only Mandi can answer; write it as one short question to her. Never hand her own question back to her: if what she said is itself a question, answer it as a piece (for Cap, Biz or notes), and ask her only for what's truly missing.
 For each piece give: text (what the piece IS, in one line), why (one line), from_line (the exact words of hers it came from), reading ("said", "between_lines" or "meta"; anything not said outright is YOUR reading, never presented as her words).
 You never write the piece and never decide if or when it runs; that is Cap's or Biz's call. Keep the branches separate: Joyful Media (mindfulness: the Reset, @mandijoybeck) and WFH (the AI Mom podcast; AI services are paused). Never invent a fact.
 Reply ONLY with JSON: {"pieces":[{"to":"","text":"","why":"","from_line":"","reading":""}],"summary":"one line: what the note became","ideas":[{"text":"","why":""}]}`
@@ -196,7 +199,12 @@ export async function runCommanderPickup(h: Handoff) {
   } catch (e) {
     return failHandoff(h.id, `Commander couldn’t read it: ${e instanceof Error ? e.message : 'no answer'}`)
   }
-  const pieces = (out.pieces ?? []).filter(p => p && p.text && ['cap', 'biz', 'notes', 'her'].includes(p.to)).slice(0, 8)
+  // A "question for her" that just repeats what she asked is dropped (it came back to her as an echo).
+  const wordsOf = (x: string) => new Set(x.toLowerCase().match(/[a-z0-9']{3,}/g) ?? [])
+  const said = wordsOf(words)
+  const echo = (q: string) => { const w = [...wordsOf(q)]; return w.length > 0 && w.filter(x => said.has(x)).length / w.length >= 0.7 }
+  const pieces = (out.pieces ?? []).filter(p => p && p.text && ['cap', 'biz', 'notes', 'her'].includes(p.to) && !(p.to === 'her' && echo(p.text))).slice(0, 8)
+  if (!pieces.length && (out.pieces ?? []).some(p => p?.to === 'her')) return completeHandoff(h.id, 'commander', 'That was a question from Mandi, not a task. Her answers questions herself; nothing to hand on.', [])
   if (!pieces.length) return failHandoff(h.id, 'Commander came back with no pieces. Retry, or say it another way.')
 
   const refs: HandoffRef[] = []
