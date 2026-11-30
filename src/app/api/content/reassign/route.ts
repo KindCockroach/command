@@ -8,10 +8,10 @@ export const maxDuration = 300
 
 const client = trackedOpenAI('content-reassign')
 
-// Move a content piece to a different account AND rewrite it in that account's voice,
+// Move a content piece to a different account. exact:true keeps it word-for-word; otherwise rewrite it in that account's voice,
 // respecting the new account's non-negotiable content rules.
 export async function POST(req: NextRequest) {
-  const { contentId, accountId } = await req.json()
+  const { contentId, accountId, exact } = await req.json()
   if (!contentId || !accountId) return NextResponse.json({ error: 'contentId and accountId required' }, { status: 400 })
 
   const piece = getAllContent().find(c => c.id === Number(contentId))
@@ -19,6 +19,16 @@ export async function POST(req: NextRequest) {
 
   const account = getBrandAccount(accountId)
   if (!account) return NextResponse.json({ error: 'account not found' }, { status: 404 })
+
+  // exact: true → the card's Move button. Her words stay word-for-word; only the account (and its platform) changes.
+  if (exact) {
+    const updated = updateContent(piece.id, {
+      account_id: accountId,
+      platforms: [account.platform.toLowerCase()],
+      notes: [piece.notes, `Moved from ${piece.account_id ?? 'unassigned'} on ${new Date().toISOString().slice(0, 10)}`].filter(Boolean).join('\n'),
+    })
+    return NextResponse.json({ moved: true, rewritten: false, content: updated, account })
+  }
 
   try {
     const res = await client.responses.create({

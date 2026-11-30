@@ -830,6 +830,33 @@ export function PostCard({ post, accentColor, onApprove, approving, approveNote,
     } finally { setDuping(false) }
   }
 
+  // Card header actions: Move (exact), Copy (exact clone), Spin Another (same tone + characters, new script)
+  const [quickMenu, setQuickMenu] = useState<'move' | 'copy' | null>(null)
+  const [quickBusy, setQuickBusy] = useState<'move' | 'copy' | 'spin' | null>(null)
+  const [quickNote, setQuickNote] = useState('')
+  const flashNote = (t: string) => { setQuickNote(t); setTimeout(() => setQuickNote(''), 3500) }
+  const quickMove = async (targetId: string) => {
+    setQuickMenu(null); setQuickBusy('move')
+    try {
+      const r = await fetch('/api/content/reassign', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ contentId: post.id, accountId: targetId, exact: true }) })
+      if (r.ok) onChanged?.(); else flashNote('⚠ Move failed')
+    } finally { setQuickBusy(null) }
+  }
+  const quickCopy = async (targetId: string) => {
+    setQuickMenu(null); setQuickBusy('copy')
+    try {
+      const r = await fetch('/api/content/duplicate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ contentId: post.id, accountId: targetId, exact: true }) }).then(r => r.json()).catch(() => ({}))
+      if (r.content) { flashNote(`⧉ Copied as #${r.content.id}`); onChanged?.() } else flashNote('⚠ Copy failed')
+    } finally { setQuickBusy(null) }
+  }
+  const quickSpin = async () => {
+    setQuickMenu(null); setQuickBusy('spin')
+    try {
+      const r = await fetch('/api/content/spin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ contentId: post.id }) }).then(r => r.json()).catch(() => ({}))
+      if (r.content) { flashNote(`✨ New card #${r.content.id}`); onChanged?.() } else flashNote(`⚠ ${r.error ?? 'Spin failed'}`)
+    } finally { setQuickBusy(null) }
+  }
+
   // Move a suggestion to a different account — the river recomposes it in that account's voice
   const moveTo = async (targetId: string) => {
     if (targetId === post.account_id) { setShowMove(false); return }
@@ -948,7 +975,35 @@ export function PostCard({ post, accentColor, onApprove, approving, approveNote,
           </div>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '2px', flexShrink: 0 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '3px', flexShrink: 1, flexWrap: 'wrap', justifyContent: 'flex-end', maxWidth: '55%', position: 'relative' }}>
+          {quickNote && <span style={{ fontSize: '10px', fontWeight: 700, color: quickNote.startsWith('⚠') ? '#E05252' : '#3DAA7C', marginRight: '4px', whiteSpace: 'nowrap' }}>{quickNote}</span>}
+          {accounts && accounts.length > 1 && (
+            <button onClick={e => { e.stopPropagation(); setQuickMenu(m => m === 'move' ? null : 'move') }} disabled={!!quickBusy} title="Move this post to another account (word-for-word)"
+              style={{ border: '1px solid var(--border)', background: quickMenu === 'move' ? `${accentColor}18` : 'transparent', borderRadius: '7px', cursor: 'pointer', color: 'var(--text-muted)', padding: '3px 7px', fontSize: '10px', fontWeight: 700, fontFamily: 'inherit', whiteSpace: 'nowrap' }}>
+              {quickBusy === 'move' ? <RefreshCw size={10} style={{ animation: 'spin 1s linear infinite' }} /> : '↔ Move'}
+            </button>
+          )}
+          <button onClick={e => { e.stopPropagation(); setQuickMenu(m => m === 'copy' ? null : 'copy') }} disabled={!!quickBusy} title="Duplicate this post exactly"
+            style={{ border: '1px solid var(--border)', background: quickMenu === 'copy' ? `${accentColor}18` : 'transparent', borderRadius: '7px', cursor: 'pointer', color: 'var(--text-muted)', padding: '3px 7px', fontSize: '10px', fontWeight: 700, fontFamily: 'inherit', whiteSpace: 'nowrap' }}>
+            {quickBusy === 'copy' ? <RefreshCw size={10} style={{ animation: 'spin 1s linear infinite' }} /> : '⧉ Copy'}
+          </button>
+          <button onClick={e => { e.stopPropagation(); quickSpin() }} disabled={!!quickBusy} title="Spin another: same tone, same characters, a totally new script (new card)"
+            style={{ border: '1px solid var(--border)', background: 'transparent', borderRadius: '7px', cursor: quickBusy ? 'default' : 'pointer', color: 'var(--text-muted)', padding: '3px 7px', fontSize: '10px', fontWeight: 700, fontFamily: 'inherit', whiteSpace: 'nowrap' }}>
+            {quickBusy === 'spin' ? <><RefreshCw size={10} style={{ animation: 'spin 1s linear infinite' }} /> Spinning…</> : '✨ Spin Another'}
+          </button>
+          {quickMenu && (
+            <div onClick={e => e.stopPropagation()} style={{ position: 'absolute', top: 'calc(100% + 4px)', right: 0, minWidth: '200px', zIndex: 20, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: '10px', boxShadow: '0 10px 30px rgba(0,0,0,0.2)', maxHeight: '260px', overflowY: 'auto', padding: '4px' }}>
+              <p style={{ fontSize: '9px', fontWeight: 800, textTransform: 'uppercase', color: 'var(--text-subtle)', padding: '6px 8px 4px' }}>{quickMenu === 'move' ? 'Move word-for-word to…' : 'Copy exactly to…'}</p>
+              {(accounts ?? []).filter(a => quickMenu === 'copy' || a.id !== post.account_id)
+                .sort((a, b) => (a.id === post.account_id ? -1 : b.id === post.account_id ? 1 : 0))
+                .map(a => (
+                  <button key={a.id} onClick={() => quickMenu === 'move' ? quickMove(a.id) : quickCopy(a.id)} style={{ display: 'flex', alignItems: 'center', gap: '8px', width: '100%', padding: '7px 10px', borderRadius: '8px', border: 'none', background: 'transparent', cursor: 'pointer', textAlign: 'left', fontSize: '12px', color: 'var(--text)', fontFamily: 'inherit' }}
+                    onMouseEnter={e => (e.currentTarget.style.background = 'var(--bg)')} onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}>
+                    <span style={{ fontSize: '14px' }}>{a.emoji}</span><span style={{ fontWeight: 700 }}>{a.handle}</span>{a.id === post.account_id && <span style={{ fontSize: '10px', color: 'var(--text-subtle)' }}>(this account)</span>}
+                  </button>
+                ))}
+            </div>
+          )}
           <button onClick={e => { e.stopPropagation(); startEdit() }} title="Edit this post" style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: editing ? accentColor : 'var(--text-subtle)', padding: '4px', display: 'flex' }}>
             <Pencil size={14} />
           </button>
@@ -1474,7 +1529,7 @@ export function PostCard({ post, accentColor, onApprove, approving, approveNote,
               <div style={{ position: 'relative', flex: 1 }}>
                 <button onClick={() => { setShowMove(v => !v); setShowDup(false) }} disabled={moving}
                   style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '5px', width: '100%', padding: '9px', borderRadius: '10px', border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--text-muted)', fontWeight: 700, fontSize: '11px', cursor: 'pointer' }}>
-                  {moving ? <RefreshCw size={12} style={{ animation: 'spin 1s linear infinite' }} /> : <>↔ Move</>}
+                  {moving ? <RefreshCw size={12} style={{ animation: 'spin 1s linear infinite' }} /> : <>↔ Move + rewrite</>}
                 </button>
                 {showMove && (
                   <div style={{ position: 'absolute', bottom: 'calc(100% + 4px)', left: 0, right: 0, zIndex: 5, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: '10px', boxShadow: '0 10px 30px rgba(0,0,0,0.2)', maxHeight: '220px', overflowY: 'auto', padding: '4px' }}>
@@ -1491,11 +1546,11 @@ export function PostCard({ post, accentColor, onApprove, approving, approveNote,
               <div style={{ position: 'relative', flex: 1 }}>
                 <button onClick={() => { setShowDup(v => !v); setShowMove(false) }} disabled={duping}
                   style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '5px', width: '100%', padding: '9px', borderRadius: '10px', border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--text-muted)', fontWeight: 700, fontSize: '11px', cursor: 'pointer' }}>
-                  {duping ? <RefreshCw size={12} style={{ animation: 'spin 1s linear infinite' }} /> : <>⧉ Duplicate</>}
+                  {duping ? <RefreshCw size={12} style={{ animation: 'spin 1s linear infinite' }} /> : <>⧉ Copy + rewrite</>}
                 </button>
                 {showDup && (
                   <div style={{ position: 'absolute', bottom: 'calc(100% + 4px)', left: 0, right: 0, zIndex: 5, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: '10px', boxShadow: '0 10px 30px rgba(0,0,0,0.2)', maxHeight: '220px', overflowY: 'auto', padding: '4px' }}>
-                    <p style={{ fontSize: '9px', fontWeight: 800, textTransform: 'uppercase', color: 'var(--text-subtle)', padding: '6px 8px 4px' }}>Copy (keep original) to…</p>
+                    <p style={{ fontSize: '9px', fontWeight: 800, textTransform: 'uppercase', color: 'var(--text-subtle)', padding: '6px 8px 4px' }}>Re-voiced copy for…</p>
                     {accounts.filter(a => a.id !== post.account_id).map(a => (
                       <button key={a.id} onClick={() => duplicateTo(a.id)} style={{ display: 'flex', alignItems: 'center', gap: '8px', width: '100%', padding: '7px 10px', borderRadius: '8px', border: 'none', background: 'transparent', cursor: 'pointer', textAlign: 'left', fontSize: '12px', color: 'var(--text)' }}
                         onMouseEnter={e => (e.currentTarget.style.background = 'var(--bg)')} onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}>
@@ -1574,6 +1629,12 @@ export function PostCard({ post, accentColor, onApprove, approving, approveNote,
 }
 
 // ── Main panel ────────────────────────────────────────────────────────────────
+// Local calendar day, offset by n days, as 'YYYY-MM-DD' (matches calendar_items dates).
+function localDay(n: number): string {
+  const d = new Date(); d.setDate(d.getDate() + n)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
 export default function AccountsPanel() {
   const [filter, setFilter] = useState<AccountStatus | 'all'>('all')
   const [accounts, setAccounts] = useState<BrandAccount[]>([])
@@ -1592,6 +1653,11 @@ export default function AccountsPanel() {
   // How the account's posts are shown: swipe = one at a time (finger/trackpad),
   // list = stacked, grid = tiles. Plus a PURPOSE sorter (follower/conversion/trust).
   const [postView, setPostView] = useState<'swipe' | 'list' | 'grid'>('swipe')
+  // Inside an account: order posts by due date (the calendar's day, else the scheduled time) or by
+  // when they were made, and narrow to a window of days (11-30: "show posts by due date… or filter").
+  const [postSort, setPostSort] = useState<'due' | 'newest' | 'oldest'>('due')
+  const [dueFilter, setDueFilter] = useState<'any' | 'overdue' | 'week' | 'next' | 'none'>('any')
+  const [planDates, setPlanDates] = useState<Record<number, string>>({})   // card id → 'YYYY-MM-DD[ HH:MM]' from the calendar
   const [purposeFilter, setPurposeFilter] = useState<'all' | Purpose>('all')
   useEffect(() => { try { const v = localStorage.getItem('rise-account-postview'); if (v === 'swipe' || v === 'list' || v === 'grid') setPostView(v) } catch { /* ok */ } }, [])
   const chooseView = (v: 'swipe' | 'list' | 'grid') => { setPostView(v); try { localStorage.setItem('rise-account-postview', v) } catch { /* ok */ } }
@@ -1654,7 +1720,22 @@ export default function AccountsPanel() {
       const all = [...main, ...held, ...arch].filter(c => !seen.has(c.id) && seen.add(c.id))
       setContent(all)
     }).catch(() => {})
+    // Due dates live on the calendar: read from a month back to two months ahead.
+    const from = localDay(-30)
+    fetch(`/api/plan?from=${from}&to=${localDay(62)}`).then(r => r.json()).then((d: { calendar?: { content_id: number; date: string; time?: string | null }[] }) => {
+      const m: Record<number, string> = {}
+      for (const i of d?.calendar ?? []) { const v = i.time ? `${i.date} ${i.time}` : i.date; if (!m[i.content_id] || v < m[i.content_id]) m[i.content_id] = v }
+      setPlanDates(m)
+    }).catch(() => {})
   }, [])
+
+  // A post's due date: its calendar day, else the earliest platform schedule, else the card's schedule.
+  const dueOf = (p: ContentPiece): string | null => {
+    if (planDates[p.id]) return planDates[p.id]
+    const ps = (p.platform_posts ?? []).map(x => x.scheduled_at).filter((x): x is string => !!x).sort()[0]
+    const v = ps || p.scheduled_at || null
+    return v ? v.replace('T', ' ').slice(0, 16) : null
+  }
 
   useEffect(() => {
     const onOpen = (e: Event) => {
@@ -1786,10 +1867,38 @@ export default function AccountsPanel() {
           const blob = `${p.title} ${p.description} ${p.script ?? ''} ${p.onscreen_text ?? ''} ${p.hashtags ?? ''} ${p.notes ?? ''} ${(p.tags ?? []).join(' ')}`.toLowerCase()
           return terms.every(t => blob.includes(t))
         }
-        const shown = terms.length
+        const today = localDay(0), wk = localDay(7), wk2 = localDay(14)
+        const inWindow = (p: ContentPiece) => {
+          if (dueFilter === 'any') return true
+          const d = dueOf(p)?.slice(0, 10) ?? null
+          if (dueFilter === 'none') return !d
+          if (!d) return false
+          if (dueFilter === 'overdue') return d < today
+          if (dueFilter === 'week') return d >= today && d < wk
+          return d >= wk && d < wk2
+        }
+        const made = (p: ContentPiece) => p.created_at ?? ''
+        const order = (a: ContentPiece, b: ContentPiece) => {
+          if (postSort === 'newest') return made(b).localeCompare(made(a))
+          if (postSort === 'oldest') return made(a).localeCompare(made(b))
+          const da = dueOf(a), dbb = dueOf(b)   // soonest due first; undated last, newest of those first
+          if (da && dbb) return da.localeCompare(dbb)
+          if (da || dbb) return da ? -1 : 1
+          return made(b).localeCompare(made(a))
+        }
+        const shown = (terms.length
           ? posts.filter(matchSearch)
-          : (purposeFilter === 'all' ? shownAll : shownAll.filter(p => postPurpose(p) === purposeFilter))
-        const close = () => { setFlipped(null); setShowArchive(false); setQueueFilter('all'); setPurposeFilter('all'); setPostSearch('') }
+          : (purposeFilter === 'all' ? shownAll : shownAll.filter(p => postPurpose(p) === purposeFilter)).filter(inWindow)
+        ).sort(order)
+        const dueLabel = (p: ContentPiece) => {
+          const d = dueOf(p); if (!d) return 'No due date'
+          const [day, time] = d.split(' ')
+          const dt = new Date(`${day}T12:00:00`)
+          const t = time ? ` · ${new Date(`${day}T${time}`).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ''
+          return `${day < today && !['published', 'archived'].includes(p.status) ? 'Overdue · ' : 'Due '}${dt.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}${t}`
+        }
+        const DueTag = ({ p }: { p: ContentPiece }) => <p style={{ fontSize: '10.5px', fontWeight: 800, color: dueLabel(p).startsWith('Overdue') ? '#E05252' : dueOf(p) ? theme.color : 'var(--text-subtle)', margin: '0 0 5px', letterSpacing: '0.02em' }}>📅 {dueLabel(p)}</p>
+        const close = () => { setFlipped(null); setShowArchive(false); setQueueFilter('all'); setPurposeFilter('all'); setPostSearch(''); setDueFilter('any') }
         return (
           <div className="acct-modal-wrap" style={{ position: 'fixed', inset: 0, zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px' }}>
             <div style={{ position: 'absolute', inset: 0, background: 'rgba(28,31,59,0.55)', backdropFilter: 'blur(5px)' }} onClick={close} />
@@ -1853,6 +1962,20 @@ export default function AccountsPanel() {
                     </button>
                   ))}
                 </div>
+                <select value={postSort} onChange={e => setPostSort(e.target.value as typeof postSort)} title="Order the posts"
+                  style={{ padding: '5px 8px', borderRadius: '9px', border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--text)', fontSize: '11px', fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}>
+                  <option value="due">Due soonest</option>
+                  <option value="newest">Newest made</option>
+                  <option value="oldest">Oldest made</option>
+                </select>
+                <select value={dueFilter} onChange={e => setDueFilter(e.target.value as typeof dueFilter)} title="Only posts due in this window"
+                  style={{ padding: '5px 8px', borderRadius: '9px', border: `1px solid ${dueFilter !== 'any' ? theme.color : 'var(--border)'}`, background: dueFilter !== 'any' ? `${theme.color}12` : 'var(--surface)', color: dueFilter !== 'any' ? theme.color : 'var(--text)', fontSize: '11px', fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}>
+                  <option value="any">Any day</option>
+                  <option value="overdue">Overdue</option>
+                  <option value="week">Due next 7 days</option>
+                  <option value="next">Due 8–14 days out</option>
+                  <option value="none">No due date</option>
+                </select>
                 <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginLeft: 'auto' }}>
                   {(['all', 'follower', 'engage', 'trust', 'conversion'] as const).map(pk => {
                     const on = purposeFilter === pk
@@ -1902,6 +2025,7 @@ export default function AccountsPanel() {
                   <div id="acct-swipe-scroll" style={{ flex: 1, display: 'flex', overflowX: 'auto', overflowY: 'hidden', scrollSnapType: 'x mandatory', WebkitOverflowScrolling: 'touch' }}>
                     {shown.map(p => (
                       <div key={p.id} id={`swipecard-${p.id}`} style={{ flex: '0 0 100%', width: '100%', minWidth: 0, maxWidth: '100%', boxSizing: 'border-box', overflowWrap: 'anywhere', scrollSnapAlign: 'center', overflowY: 'auto', padding: '14px 16px' }}>
+                        <DueTag p={p} />
                         <PostCard post={p} accentColor={theme.color} onApprove={approve} approving={approvingId === p.id} approveNote={approveNotes[p.id]} onChanged={loadContent} onPreview={setPreviewPost} accounts={accounts} defaultOpen={idOnly === p.id} />
                       </div>
                     ))}
@@ -1914,7 +2038,7 @@ export default function AccountsPanel() {
                 <div style={{ padding: '14px 16px', overflowY: 'auto', flex: 1 }}>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                     {shown.map(p => (
-                      <PostCard key={p.id} post={p} accentColor={theme.color} onApprove={approve} approving={approvingId === p.id} approveNote={approveNotes[p.id]} onChanged={loadContent} onPreview={setPreviewPost} accounts={accounts} defaultOpen={idOnly === p.id} />
+                      <div key={p.id}><DueTag p={p} /><PostCard post={p} accentColor={theme.color} onApprove={approve} approving={approvingId === p.id} approveNote={approveNotes[p.id]} onChanged={loadContent} onPreview={setPreviewPost} accounts={accounts} defaultOpen={idOnly === p.id} /></div>
                     ))}
                   </div>
                 </div>
@@ -1939,6 +2063,7 @@ export default function AccountsPanel() {
                           <div style={{ padding: '8px 9px' }}>
                             <p style={{ fontSize: '11.5px', fontWeight: 700, color: 'var(--text)', lineHeight: 1.35, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{p.title}</p>
                             <p style={{ fontSize: '9.5px', fontWeight: 700, color: 'var(--text-subtle)', textTransform: 'uppercase', letterSpacing: '0.04em', marginTop: '3px' }}>{p.status}</p>
+                            <p style={{ fontSize: '9.5px', fontWeight: 700, color: dueLabel(p).startsWith('Overdue') ? '#E05252' : 'var(--text-subtle)', marginTop: '2px' }}>{dueLabel(p)}</p>
                           </div>
                         </button>
                       )
