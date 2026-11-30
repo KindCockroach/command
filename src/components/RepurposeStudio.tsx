@@ -58,7 +58,7 @@ export default function RepurposeStudio() {
   const [notes, setNotes] = useState('')
   const [transcript, setTranscript] = useState('')
   const [selectedPlatforms, setSelectedPlatforms] = useState<string[]>([])
-  const [activeRole, setActiveRole] = useState<'strategist' | 'cfo' | 'operator' | 'contrarian' | 'content_director' | 'future_her'>('content_director')
+  const [activeRole, setActiveRole] = useState<'ed' | 'pod' | 'cap' | 'cora' | 'ten'>('ed')
 
   // Output state
   const [result, setResult] = useState<RepurposeOutput | null>(null)
@@ -142,7 +142,7 @@ export default function RepurposeStudio() {
       const res = await fetch('/api/ai', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'chat', role: activeRole, message: userMsg }),
+        body: JSON.stringify({ action: 'chat', agent: activeRole, message: userMsg }),
       })
       const data = await res.json()
       setChatHistory(h => [...h, { role: 'ai', text: data.result ?? data.error ?? 'No response' }])
@@ -154,12 +154,11 @@ export default function RepurposeStudio() {
   }
 
   const ROLES = [
-    { id: 'content_director' as const, label: 'Content Director', emoji: '🎙️', desc: 'Podcast, social, hooks, copy' },
-    { id: 'strategist' as const,       label: 'Strategist',       emoji: '🗺️', desc: 'Big picture & sequencing' },
-    { id: 'cfo' as const,              label: 'CFO',              emoji: '💰', desc: 'Money, ROI, cash flow' },
-    { id: 'operator' as const,         label: 'Operator',         emoji: '⚙️', desc: 'Tasks, timelines, execution' },
-    { id: 'contrarian' as const,       label: 'Contrarian',       emoji: '🔥', desc: 'Hard truth, blind spots' },
-    { id: 'future_her' as const,       label: 'Future Her',       emoji: '🔮', desc: 'Legacy, perspective, long view' },
+    { id: 'ed' as const,   label: 'Ed',   emoji: '✍️', desc: 'Short-form: captions, hooks, on-screen text, emails' },
+    { id: 'pod' as const,  label: 'Pod',  emoji: '🎙️', desc: 'Long-form: podcast, Medium, Substack, meditations' },
+    { id: 'cap' as const,  label: 'Cap',  emoji: '🗺️', desc: 'Where it goes: accounts, calendar, review' },
+    { id: 'cora' as const, label: 'Cora', emoji: '🗞️', desc: 'The story underneath it' },
+    { id: 'ten' as const,  label: 'Ten',  emoji: '📈', desc: 'What’s trending and the open angle' },
   ]
 
   return (
@@ -233,14 +232,14 @@ export default function RepurposeStudio() {
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', gap: '12px', color: 'var(--text-muted)' }}>
               <Zap size={40} style={{ opacity: 0.2 }} />
               <p style={{ fontSize: '15px', fontWeight: 700, color: 'var(--text-muted)', opacity: 0.5 }}>Add content + hit Generate</p>
-              <p style={{ fontSize: '12px', opacity: 0.4 }}>Your Content Dev GPT will expand one piece into 30</p>
+              <p style={{ fontSize: '12px', opacity: 0.4 }}>RISE will expand one piece into 30</p>
             </div>
           )}
 
           {loading && (
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', gap: '16px' }}>
               <Loader2 size={32} color="var(--hot-pink)" style={{ animation: 'spin 1s linear infinite' }} />
-              <p style={{ fontSize: '14px', fontWeight: 600, color: 'var(--text-muted)' }}>Your Content Dev GPT is writing 30 pieces...</p>
+              <p style={{ fontSize: '14px', fontWeight: 600, color: 'var(--text-muted)' }}>Writing 30 pieces...</p>
               <p style={{ fontSize: '12px', color: 'var(--text-muted)', opacity: 0.6 }}>hooks · angles · captions · emails · pins · threads</p>
             </div>
           )}
@@ -342,11 +341,11 @@ export default function RepurposeStudio() {
           )}
         </div>
 
-        {/* ── RIGHT: GPT Chat ── */}
+        {/* ── RIGHT: agent chat ── */}
         <div style={{ borderLeft: '1px solid var(--border)', display: 'flex', flexDirection: 'column', background: 'var(--surface)' }}>
           <div style={{ padding: '14px 16px', borderBottom: '1px solid var(--border)' }}>
             <p style={{ fontSize: '10px', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.1em', color: 'var(--hot-pink)' }}>
-              {ROLES.find(r => r.id === activeRole)?.emoji} {ROLES.find(r => r.id === activeRole)?.label} GPT
+              {ROLES.find(r => r.id === activeRole)?.emoji} {ROLES.find(r => r.id === activeRole)?.label}
             </p>
             <p style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>
               {ROLES.find(r => r.id === activeRole)?.desc}
@@ -356,8 +355,8 @@ export default function RepurposeStudio() {
           <div style={{ flex: 1, overflowY: 'auto', padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
             {chatHistory.length === 0 && (
               <div style={{ color: 'var(--text-muted)', fontSize: '12px', textAlign: 'center', marginTop: '40px', opacity: 0.5 }}>
-                <p>Ask your {ROLES.find(r => r.id === activeRole)?.label} GPT anything.</p>
-                <p style={{ marginTop: '6px', fontSize: '11px' }}>Try: "What should I post this week?" or "Give me a strategy for this content."</p>
+                <p>Ask {ROLES.find(r => r.id === activeRole)?.label} anything.</p>
+                <p style={{ marginTop: '6px', fontSize: '11px' }}>Try: "Give me three hooks for this" or "Which account should this go to?"</p>
               </div>
             )}
             {chatHistory.map((m, i) => (
@@ -379,7 +378,7 @@ export default function RepurposeStudio() {
               value={chatMsg}
               onChange={e => setChatMsg(e.target.value)}
               onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleChat() } }}
-              placeholder="Ask your GPT brain..."
+              placeholder={`Ask ${ROLES.find(r => r.id === activeRole)?.label ?? 'the team'}...`}
               rows={2}
               style={{ flex: 1, padding: '8px 12px', borderRadius: '10px', border: '1px solid var(--border)', fontSize: '12px', resize: 'none', fontFamily: 'inherit', background: 'var(--bg)', color: 'var(--text)' }}
             />

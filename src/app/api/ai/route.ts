@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { repurposeContent, callGPT, callGPTWithImage, generateScript, enrichIdea, generateDailyBriefing, routeToAgent, listVoices, GPTRole } from '@/lib/ai'
+import { repurposeContent, callGPT, callGPTWithImage, generateScript, enrichIdea, generateDailyBriefing, routeToAgent, listVoices, GPTRole, repurposeAgentInstructions } from '@/lib/ai'
 import type { RepurposeOutput } from '@/lib/ai'
 
 export const dynamic = 'force-dynamic'
@@ -42,10 +42,16 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ result: formatRepurpose(out) })
       }
 
-      case 'chat':
+      case 'chat': {
+        if (body.agent) {
+          const instr = repurposeAgentInstructions(String(body.agent))
+          if (!instr) return NextResponse.json({ error: 'Unknown agent' }, { status: 400 })
+          return NextResponse.json({ result: await callGPT('content_director', message ?? '', instr, history) })
+        }
         return NextResponse.json({ result: image
           ? await callGPTWithImage(role as GPTRole, message ?? '', image, systemOverride, history)
           : await callGPT(role as GPTRole, message, systemOverride, history) })
+      }
 
       case 'route':
         return NextResponse.json({ result: await routeToAgent(message) })

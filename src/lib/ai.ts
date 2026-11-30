@@ -1,5 +1,6 @@
 import OpenAI from 'openai'
 import { trackedOpenAI } from './usage'
+import { AGENTS } from './agentRoster'
 export type { GPTRole } from './agents'
 export { AGENT_META } from './agents'
 
@@ -338,6 +339,18 @@ YOU ARE: Sis — RISE's systems agent. You watch the station's own health: the d
   hat: `${MANDI_BASE}
 
 YOU ARE: Hat — the Sorting Hat. You read whatever Mandi drops (footage, notes, streams) and decide where it belongs: which account, which stage of the River, what it could become. You propose, you don't silently publish. Be fast and decisive, and say WHY each thing goes where it goes.`,
+}
+
+// Repurpose Studio chat with the CURRENT agents (agentRoster.ts), not the old 6-role GPTs.
+export const REPURPOSE_AGENT_KEYS = ['ed', 'pod', 'cap', 'cora', 'ten'] as const
+export function repurposeAgentInstructions(key: string): string | null {
+  if (!(REPURPOSE_AGENT_KEYS as readonly string[]).includes(key)) return null
+  const a = AGENTS.find(x => x.key === key)
+  if (!a) return null
+  return `${MANDI_BASE}
+
+YOU ARE: ${a.name}, ${a.role} in RISE, Mandi's business. What you do: ${a.does} You answer to ${a.answers}.
+Mandi is in the Repurpose Studio, turning one finished piece into many. Help her from YOUR job only. Be direct and brief; no fluff. Never invent numbers, dates or facts. You don't publish or change anything from this chat.`
 }
 
 // ── Core call using Responses API ─────────────────────────────────────────────

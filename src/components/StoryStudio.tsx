@@ -302,7 +302,7 @@ export default function StoryStudio() {
       <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderTop: '3px solid var(--purple)', borderRadius: '16px', padding: '20px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px' }}>
           <PenLine size={15} color="var(--purple)" />
-          <span style={{ fontSize: '12px', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.1em', color: 'var(--purple)' }}>Story Studio</span>
+          <span style={{ fontSize: '12px', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.1em', color: 'var(--purple)' }}>The Studio</span>
         </div>
         <p style={{ fontSize: '12px', color: 'var(--text-muted)', marginBottom: '14px', lineHeight: 1.5 }}>
           Story shaping — not content shaping. Dump everything tangled; your editor separates the stories, maps each shape, and helps you say what you actually mean. Nothing becomes a post until YOU send it to the river.

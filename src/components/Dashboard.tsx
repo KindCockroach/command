@@ -63,7 +63,7 @@ const TABS: Tab[] = [
   ] },
   { id: 'create', label: 'Create', sub: 'Film, write and record. What you make starts here.', links: [{ href: '/repurpose', label: '1→30', icon: <Zap size={14} /> }], subs: [
     { id: 'contentday', label: 'Content Day', keep: true, render: () => <ContentDay /> },
-    { id: 'story', label: 'Story', render: () => stack(<LongformDesk key="a" />, <StoryStudio key="b" />, <StoryProcessor key="d" />) },
+    { id: 'story', label: 'The Studio', render: () => stack(<LongformDesk key="a" />, <StoryStudio key="b" />, <StoryProcessor key="d" />) },
     { id: 'podcast', label: 'Podcast', keep: true, render: () => stack(<PodcastStudio key="a" />, <PodcastEngine key="b" />) },
   ] },
   { id: 'plan', label: 'Plan', sub: 'Cap’s plans, the calendar, your goals and what’s working.', subs: [
