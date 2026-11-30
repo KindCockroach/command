@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getProducts, getPeople, getPodcastEpisodes, CONTACT_LABELS, type ContactLabel } from '@/lib/db'
 import { fableText } from '@/lib/fable'
+import { emailsInGroups } from '@/lib/productHistory'
 import { SYSTEM_PROMPTS } from '@/lib/ai'
 
 export const dynamic = 'force-dynamic'
@@ -12,8 +13,12 @@ export async function POST(req: NextRequest) {
   const product = getProducts().find(p => p.id === b.product_id)
   if (!product) return NextResponse.json({ error: 'Unknown product.' }, { status: 400 })
 
+  // C1: groups (lists / products / labels) are the audience now; old bare labels still work (forwarded).
   const labels: ContactLabel[] = Array.isArray(b.audience_labels) ? b.audience_labels.filter((l: string) => CONTACT_LABELS.includes(l as ContactLabel)) : []
-  const audience = getPeople().filter(p => p.email && !p.unsubscribed && (labels.length ? labels.some(l => p.labels.includes(l)) : true))
+  const groupIds: string[] = [...(Array.isArray(b.audience_groups) ? b.audience_groups.filter((g: unknown) => typeof g === 'string') : []), ...labels]
+  const people = getPeople()
+  const inGroups = groupIds.length ? new Set(emailsInGroups(groupIds, people)) : null
+  const audience = people.filter(p => p.email && !p.unsubscribed && (!inGroups || inGroups.has(p.email.trim().toLowerCase())))
   const count = Math.min(Math.max(1, Number(b.count) || 1), 5)
   const feedback = typeof b.feedback === 'string' ? b.feedback.slice(0, 2000) : ''
   const previous = typeof b.previous === 'string' ? b.previous.slice(0, 6000) : ''

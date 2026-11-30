@@ -13,6 +13,7 @@
 //   if the event asked a registration question about email, that column is read. No column, or a
 //   blank answer, is 'unknown', and unknown is never treated as yes: no marketing email.
 
+import { addHistory, fromReset } from './productHistory'
 import { readDb, writeDb, logActivity, type Contact, type ConsentValue, type ResetAttendance, type ResetEvent } from './db'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -243,6 +244,7 @@ export function applyLuma(csv: string, ev: { name: string; date: string }): Luma
     const line = r.attended ? `The Reset · ${nice}: attended` : r.status === 'registered' ? `The Reset · ${nice}: registered${ev.date >= new Date(Date.now() - 6 * 3600000).toISOString().slice(0, 10) ? '' : ' (didn’t attend)'}` : `The Reset · ${nice}: ${r.status} on Luma`
     if (firstTime || !c.history.some(h => h.text.startsWith(line))) c.history.push({ at: now, kind: 'event', text: line + (paidMoney(r.paid) ? ` · paid ${r.paid}` : '') })
     c.updated_at = now
+    for (const h of fromReset(r.email, a, ev.date)) addHistory(db, h)   // C1: product history (registered / attended / bought)
   }
   const evRec: ResetEvent = db.reset_events.find(e => e.id === id) ?? { id, name: ev.name, date: ev.date, imported_at: now, updated_at: now }
   if (!db.reset_events.includes(evRec)) db.reset_events.push(evRec)

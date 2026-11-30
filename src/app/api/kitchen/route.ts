@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { addWaitlistEntry, logActivity, logSend } from '@/lib/db'
+import { recordSignup } from '@/lib/productHistory'
 import { resendSend, resendAddContact } from '@/lib/resend'
 import * as wfhServer from '@/lib/wfhServer'
 import { aiMomIntroHtml, podcastLinksHtml } from '@/lib/aiMom'
@@ -40,7 +41,9 @@ export async function POST(req: NextRequest) {
   // page (aiworksforher.com/listeners), whose newsletter is the AI Works For Her one.
   const L = b.list === 'podcast' ? LISTS.podcast : b.list === 'joyful' ? LISTS.joyful : b.list === 'funnel' ? LISTS.funnel : LISTS.kitchen
 
-  addWaitlistEntry({ email, name, source: L.source, note: [cookbook && 'cookbook', newsletter && 'newsletter', location && `from ${location}`].filter(Boolean).join(', ') || 'no boxes checked' })
+  const signupNote = [cookbook && 'cookbook', newsletter && 'newsletter', location && `from ${location}`].filter(Boolean).join(', ') || 'no boxes checked'
+  addWaitlistEntry({ email, name, source: L.source, note: signupNote })
+  recordSignup({ email, source: L.source, note: signupNote })   // C1: product history
   logActivity({ type: 'note', title: `${L.icon} ${L.label} signup — ${name || email}`, detail: `${cookbook ? 'cookbook ✓' : 'cookbook ✗'} · ${newsletter ? 'newsletter ✓' : 'newsletter ✗'}${location ? ` · ${location}` : ''}`, icon: L.icon, source: 'bethereforher' })
 
   void (async () => {

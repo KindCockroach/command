@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { addContactLabelByEmail, getProducts, logActivity } from '@/lib/db'
+import { recordProduct } from '@/lib/productHistory'
 
 export const dynamic = 'force-dynamic'
 
@@ -19,6 +20,7 @@ export async function POST(req: NextRequest) {
   const product = known?.id || rawProduct || undefined
 
   const contact = addContactLabelByEmail(email, 'paid_customer', { name, product })
+  if (known) recordProduct({ email, product_id: known.id, how: 'bought', source: String(b.source || 'purchase').slice(0, 40) })   // C1
   logActivity({ type: 'note', title: `💳 Paid customer — ${name || email}`, detail: `${known?.name || rawProduct || 'purchase'}${b.amount ? ` · ${b.amount}` : ''}${b.source ? ` · ${b.source}` : ''}`, icon: '💳', source: 'purchase' })
   return NextResponse.json({ ok: true, contact_id: contact.id, labeled: 'paid_customer', product: product || null })
 }

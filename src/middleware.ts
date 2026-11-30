@@ -36,6 +36,7 @@ function isPublic(path: string): boolean {
   if (path === '/guest' || path === '/api/guest-questionnaire') return true // podcast/collab guest questionnaire (private token link)
   if (path === '/api/journal-waitlist') return true // public signup form (podcast page, BTFH opt-in, Wellspring)
   if (path === '/api/email/resend-webhook') return true // Resend bounce/complaint webhook (the route requires Resend's Svix signature)
+  if (path === '/api/stripe/webhook') return true // Stripe checkout webhook (off without STRIPE_WEBHOOK_SECRET; the route checks Stripe's signature)
   return false
 }
 

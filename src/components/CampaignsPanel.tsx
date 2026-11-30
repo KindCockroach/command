@@ -31,11 +31,10 @@ const BRANCHES: { id: 'joyful_media' | 'wfh'; name: string; emoji: string; color
   { id: 'wfh', name: 'WFH (Works For Her)', emoji: '🎙', color: 'var(--link)', note: 'AI · podcast only for now, marketing paused' },
 ]
 const STATUS_BADGE: Record<string, string> = { soon: 'SOON', deferred: 'DEFERRED', paused: 'PAUSED' }
-const AUDIENCE: { id: string; text: string }[] = [
-  { id: 'free_customer', text: 'Free Customers' }, { id: 'paid_customer', text: 'Paid Customers' },
-  { id: 'sub_podcast', text: 'Podcast subs' }, { id: 'sub_btfh', text: 'BTFH subs' }, { id: 'sub_joyful', text: 'Joyful subs' },
-  { id: 'guest', text: 'Guests' }, { id: 'poi', text: 'Persons of Interest' }, { id: 'invited', text: 'Invited' },
-]
+// Phase 8 · C1: the groups come from the data (/api/groups): the umbrella lists, one per product, then labels.
+type Group = { id: string; kind: 'list' | 'product' | 'label'; name: string; branch: 'joyful_media' | 'wfh' | null; count: number; emails: string[]; detail?: string }
+type Backfill = { add: number; people: number; by_product?: { product_id: string; name: string; how: Record<string, number> }[]; sample?: { who: string; product: string; how: string; source: string }[] }
+const GROUP_ROWS: { kind: Group['kind']; text: string }[] = [{ kind: 'list', text: 'Lists' }, { kind: 'product', text: 'Products' }, { kind: 'label', text: 'Labels' }]
 
 const stepLbl = { fontSize: '11px', fontWeight: 800 as const, textTransform: 'uppercase' as const, letterSpacing: '0.06em', color: 'var(--text-subtle)' }
 const miniLbl = { fontSize: '10.5px', fontWeight: 800 as const, textTransform: 'uppercase' as const, letterSpacing: '0.05em', color: 'var(--text-subtle)' }
@@ -73,25 +72,51 @@ export default function CampaignsPanel() {
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [fromPeople, setFromPeople] = useState(0)
   const [events, setEvents] = useState<ResetEv[]>([])
+  const [groups, setGroups] = useState<Group[]>([])
+  const [backfill, setBackfill] = useState<Backfill | null>(null)
+  const [bfOpen, setBfOpen] = useState(false)
+  const [bfBusy, setBfBusy] = useState(false)
+  const [bfMsg, setBfMsg] = useState('')
 
   const load = useCallback(async () => {
     setLoading(true)
-    const [c, pp, rs] = await Promise.all([
+    const [c, pp, rs, gr] = await Promise.all([
       fetch('/api/campaigns').then(r => r.json()).catch(() => ({ products: [] })),
       fetch('/api/people').then(r => r.json()).catch(() => ({ people: [] })),
       fetch('/api/reset-sequence').then(r => r.json()).catch(() => ({ events: [] })),
+      fetch('/api/groups').then(r => r.json()).catch(() => ({ groups: [] })),
     ])
-    setProducts(c.products || []); setPeople(pp.people || []); setEvents(rs.events || []); setLoading(false)
+    setProducts(c.products || []); setPeople(pp.people || []); setEvents(rs.events || []); setGroups(gr.groups || []); setBackfill(gr.backfill ?? null); setLoading(false)
   }, [])
   useEffect(() => { load() }, [load])
+  useEffect(() => { const on = () => { load() }; window.addEventListener('rise-data-changed', on); return () => window.removeEventListener('rise-data-changed', on) }, [load])
+
+  const openBackfill = async () => {
+    setBfOpen(o => !o); setBfMsg('')
+    if (backfill?.by_product) return
+    const r = await fetch('/api/groups?backfill=preview').then(x => x.json()).catch(() => null)
+    if (r?.preview) setBackfill(r.preview)
+  }
+  const writeBackfill = async () => {
+    setBfBusy(true); setBfMsg('')
+    const r = await fetch('/api/groups', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'backfill' }) }).then(x => x.json()).catch(() => ({ error: 'Connection hiccup.' }))
+    setBfBusy(false)
+    if (r?.error) { setBfMsg(r.error); return }
+    setBfMsg(`Wrote ${r.applied.added} lines for ${r.applied.people} people. A backup was saved first.`); setBfOpen(false)
+    window.dispatchEvent(new Event('rise-data-changed'))
+  }
 
   const selected = products.find(p => p.id === selectedId) || null
   const color = selected ? BRAND_COLOR[selected.brand] : '#5A4FCF'
   const overdue = products.filter(p => p.overdue)
 
-  // Live headcount — matches the backend's "any of these labels" (OR) filter.
-  const group = useMemo(() => people.filter(p =>
-    p.email && (labels.length ? labels.some(l => p.labels.includes(l)) : true)), [people, labels])
+  // Live headcount: everyone in ANY of the chosen groups (OR). `labels` holds group ids.
+  const unionOf = useCallback((ids: string[]) => new Set(groups.filter(g => ids.includes(g.id)).flatMap(g => g.emails)), [groups])
+  const group = useMemo(() => { const u = unionOf(labels); return people.filter(p => p.email && (labels.length ? u.has(lc(p.email)) : true)) }, [people, labels, unionOf])
+  // Branch rule: never cross-promote. Only this product's branch + groups tied to no branch.
+  const branchOf = selected?.branch_id ?? null
+  const visibleGroups = useMemo(() => groups.filter(g => !branchOf || !g.branch || g.branch === branchOf), [groups, branchOf])
+  const hiddenGroups = groups.length - visibleGroups.length
   const eligible = useMemo(() => group.filter(p => !p.unsubscribed), [group])
   const optedOut = group.length - eligible.length
   // Picked people outside the current groups (e.g. handed over from People) stay listed too.
@@ -129,12 +154,16 @@ export default function CampaignsPanel() {
   }
 
   const pick = (id: string) => {
+    // A new product may sit in the other branch: drop any group it can't use.
+    const br = products.find(p => p.id === id)?.branch_id
+    if (br) setLabels(ls => ls.filter(g => { const gg = groups.find(x => x.id === g); return !gg?.branch || gg.branch === br }))
     setSelectedId(id); setDrafts([]); setErr(''); setResult(''); setShowDetails(false); setFeedback('')
   }
   const toggleLabel = (id: string) => {
     const next = labels.includes(id) ? labels.filter(x => x !== id) : [...labels, id]
     setLabels(next); setFromPeople(0)
-    setPicked(new Set(people.filter(p => p.email && !p.unsubscribed && (next.length ? next.some(l => p.labels.includes(l)) : true)).map(p => lc(p.email))))
+    const u = unionOf(next)
+    setPicked(new Set(people.filter(p => p.email && !p.unsubscribed && (next.length ? u.has(lc(p.email)) : true)).map(p => lc(p.email))))
   }
   const togglePerson = (e: string) => setPicked(s => { const n = new Set(s); n.has(e) ? n.delete(e) : n.add(e); return n })
   const setDraft = (i: number, patch: Partial<Draft>) => setDrafts(ds => ds.map((x, j) => j === i ? { ...x, ...patch } : x))
@@ -144,7 +173,7 @@ export default function CampaignsPanel() {
     setBusy('draft'); setErr(''); setResult('')
     const d = await fetch('/api/campaigns/compose', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ product_id: selected.id, goal, audience_labels: labels, count, feedback: revise ? feedback : '', previous: revise ? JSON.stringify(drafts) : '' }),
+      body: JSON.stringify({ product_id: selected.id, goal, audience_groups: labels, count, feedback: revise ? feedback : '', previous: revise ? JSON.stringify(drafts) : '' }),
     }).then(r => r.json()).catch(() => ({ error: 'Connection hiccup.' }))
     setBusy(false)
     if (d.error) { setErr(d.error); return }
@@ -208,6 +237,27 @@ export default function CampaignsPanel() {
         <div style={{ display: 'flex', justifyContent: 'center', padding: '40px' }}><Loader2 size={20} className="spin" style={{ color: 'var(--text-subtle)' }} /></div>
       ) : (
         <>
+          {/* C1: the one-time product-history backfill (preview first, backup before writing) */}
+          {backfill && backfill.add > 0 && (
+            <div style={{ border: '1px solid var(--border)', borderRadius: '12px', padding: '11px 13px', marginBottom: '18px', background: 'var(--bg)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                <span style={{ fontSize: '13px', fontWeight: 800, color: 'var(--text)' }}>Product groups need one fill-in.</span>
+                <span style={{ fontSize: '12.5px', color: 'var(--text-subtle)' }}>RISE found {backfill.add} things {backfill.people} people already did (cookbook downloads, Resets, purchases). Look, then write them so each product&rsquo;s group has its people.</span>
+                <button onClick={openBackfill} style={{ marginLeft: 'auto', border: '1px solid var(--border)', background: 'transparent', color: 'var(--text)', borderRadius: '9px', padding: '6px 12px', fontSize: '12px', fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit' }}>{bfOpen ? 'Hide' : 'Look first'}</button>
+              </div>
+              {bfOpen && backfill.by_product && (
+                <div style={{ marginTop: '10px', fontSize: '12.5px', color: 'var(--text)' }}>
+                  {backfill.by_product.map(b => <div key={b.product_id}><b>{b.name}</b>: {Object.entries(b.how).map(([h, n]) => `${n} ${h.replace('_', ' ')}`).join(' · ')}</div>)}
+                  {!!backfill.sample?.length && <div style={{ color: 'var(--text-subtle)', marginTop: '6px' }}>For example: {backfill.sample.slice(0, 4).map(x => `${x.who} ${x.how.replace('_', ' ')} ${x.product}`).join('; ')}.</div>}
+                  <button onClick={writeBackfill} disabled={bfBusy} style={{ marginTop: '9px', display: 'inline-flex', alignItems: 'center', gap: '6px', border: 0, borderRadius: '9px', padding: '8px 14px', fontSize: '12.5px', fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit', background: 'var(--link)', color: '#fff', opacity: bfBusy ? 0.6 : 1 }}>
+                    {bfBusy ? <Loader2 size={13} className="spin" /> : null} Write them (a backup is saved first)
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+          {bfMsg && <p role="status" style={{ fontSize: '12.5px', fontWeight: 700, color: 'var(--text)', margin: '0 0 14px' }}>{bfMsg}</p>}
+
           {/* STEP 1 — what are you sending */}
           <p style={{ ...stepLbl, margin: '0 0 10px' }}>1 · What are you sending?</p>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', marginBottom: '24px' }}>
@@ -303,11 +353,25 @@ export default function CampaignsPanel() {
                     <p style={{ ...stepLbl, margin: 0 }}>3 · Who gets it</p>
                     <span style={{ fontSize: '13px', fontWeight: 800, color }}>{audienceCount} {audienceCount === 1 ? 'person' : 'people'}</span>
                   </div>
-                  <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '6px' }}>
-                    {AUDIENCE.map(a => (
-                      <button key={a.id} onClick={() => toggleLabel(a.id)} style={{ border: `1px solid ${labels.includes(a.id) ? color : 'var(--border)'}`, background: labels.includes(a.id) ? color : 'transparent', color: labels.includes(a.id) ? '#fff' : 'var(--text-subtle)', borderRadius: '999px', padding: '5px 12px', fontSize: '12px', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>{a.text}</button>
-                    ))}
-                  </div>
+                  {GROUP_ROWS.map(row => {
+                    const gs = visibleGroups.filter(g => g.kind === row.kind)
+                    if (!gs.length) return null
+                    return (
+                      <div key={row.kind} style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center', marginBottom: '6px' }}>
+                        <span style={{ ...miniLbl, minWidth: '62px' }}>{row.text}</span>
+                        {gs.map(g => {
+                          const on = labels.includes(g.id), empty = g.count === 0
+                          return (
+                            <button key={g.id} onClick={() => !empty && toggleLabel(g.id)} disabled={empty} title={g.detail || (empty ? 'Nobody here yet' : '')} style={{ border: `1px solid ${on ? color : 'var(--border)'}`, background: on ? color : 'transparent', color: on ? '#fff' : 'var(--text)', borderRadius: '999px', padding: '5px 12px', fontSize: '12px', fontWeight: 700, cursor: empty ? 'not-allowed' : 'pointer', opacity: empty ? 0.5 : 1, fontFamily: 'inherit' }}>
+                              {g.name} <span style={{ fontWeight: 800, opacity: on ? 0.9 : 0.75 }}>{g.count}</span>
+                            </button>
+                          )
+                        })}
+                      </div>
+                    )
+                  })}
+                  {hiddenGroups > 0 && selected && <p style={{ fontSize: '12px', color: 'var(--text-subtle)', margin: '0 0 6px' }}>The other branch&rsquo;s groups are hidden: {selected.name} never goes to {branchOf === 'wfh' ? 'the Joyful Media list' : 'the AI Mom list'}.</p>}
+                  {labels.length > 0 && (() => { const d = visibleGroups.filter(g => labels.includes(g.id) && g.detail).map(g => `${g.name}: ${g.detail}`); return d.length ? <p style={{ fontSize: '12px', color: 'var(--text-subtle)', margin: '0 0 6px' }}>{d.join(' · ')}</p> : null })()}
                   <p style={{ fontSize: '12px', color: 'var(--text-subtle)', margin: '0 0 8px' }}>Tap a group to check everyone in it, then uncheck anyone who shouldn&rsquo;t get it. Nobody is checked until you choose.</p>
                   {fromPeople > 0 && <p style={{ fontSize: '12.5px', fontWeight: 700, color: 'var(--text)', margin: '0 0 8px' }}>✓ {fromPeople} picked in People are checked below.</p>}
                   <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center', marginBottom: '8px' }}>

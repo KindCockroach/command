@@ -647,11 +647,17 @@ export type PersonView = {
   attendance_count?: number
   resets?: ResetAttendance[]
   bounced?: boolean
+  product_history?: { product_id: string; name: string; how: ProductHow; at: string; source: string; ref?: string }[]   // C1
   created_at: string
 }
 
 // One line in a person's history — a signup, a free download/claim, or a message we
 // sent/received. Powers the "everything they've done" dropdown on the People tab.
+// Phase 8 · C1: one thing a person did with one product. Keyed by email so it joins any
+// source (signup, Luma, purchase) onto the same person. `ref` keeps repeats apart (a Reset date).
+export type ProductHow = 'signed_up' | 'downloaded' | 'registered' | 'attended' | 'bought'
+export type ProductHistoryEntry = { email: string; product_id: string; how: ProductHow; at: string; source: string; ref?: string }
+
 export type PersonEvent = { at: string; kind: 'signup' | 'download' | 'sent' | 'received' | 'note' | 'event' | 'skipped'; text: string; status?: string }
 
 // A message RISE sent to a person (the per-person send-log that replaces GHL's history).
@@ -805,6 +811,7 @@ export type Product = {
   branch_id?: BranchId     // which business owns it (derived from brand when absent)
   cadence_days: number     // 0 = no touch-clock (e.g. podcast, coming-soon)
   send_match: string[]     // send-log product keys that count as "touching" this product
+  stripe_ids?: string[]    // Phase 8 · C1: Stripe payment-link / price / product ids that mean "bought this"
   sort: number
   created_at: string
   updated_at: string
@@ -1174,6 +1181,7 @@ export type Db = {
   inbox?: InboxBrief
   media_meta?: Record<string, MediaMeta>
   media_inbox?: InboxAsset[]        // Phase 8 · B6: bulk-dropped media, Cap's pick for each, and where each was used
+  product_history?: ProductHistoryEntry[] // Phase 8 · C1: what each person did with each product (by email)
   trend_audio?: { audio: string; format: string; sounds?: string[]; suggestions?: TrendSuggestion[]; when: string }
   trend_audio_history?: TrendSuggestion[]   // A8: every sound the scout found, with its source + date (newest last)
   focus_product_id?: string   // RISE's current "primary order" — what the Brief line orbits (default 'reset')
@@ -2085,6 +2093,10 @@ export function getPeople(): PersonView[] {
   const optedOut = new Set((db.unsubscribes ?? []).map(u => u.email))
   for (const p of people) if (p.email && optedOut.has(p.email.trim().toLowerCase())) p.unsubscribed = true
   for (const p of people) p.lists = listsOf(p.labels, p.consent_luma)
+  const hist = new Map<string, NonNullable<PersonView['product_history']>>()
+  const pname = new Map((db.products ?? []).map(x => [x.id, x.name]))
+  for (const h of (db.product_history ?? [])) { const k = `e:${h.email}`; const l = hist.get(k) ?? []; l.push({ product_id: h.product_id, name: pname.get(h.product_id) ?? h.product_id, how: h.how, at: h.at, source: h.source, ...(h.ref ? { ref: h.ref } : {}) }); hist.set(k, l) }
+  for (const p of people) { const l = hist.get(p.key); if (l) p.product_history = l.sort((a, b) => a.at.localeCompare(b.at)) }
   for (const p of people) p.events?.sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime())
   return people.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
 }

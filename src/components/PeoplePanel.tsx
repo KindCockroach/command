@@ -15,6 +15,7 @@ type Person = {
   instagram?: string; website?: string; phone?: string; why?: string; notes?: string
   guest_id?: string; contact_id?: string; signup_note?: string; events?: PEvent[]; created_at: string
   lists?: ('joyful_media' | 'wfh')[]; consent_luma?: 'yes' | 'no' | 'unknown'; attendance_count?: number; unsubscribed?: boolean; bounced?: boolean
+  product_history?: { product_id: string; name: string; how: 'signed_up' | 'downloaded' | 'registered' | 'attended' | 'bought'; at: string }[]
 }
 
 const EVENT_ICON: Record<PEvent['kind'], string> = { signup: '✍️', download: '📥', sent: '📤', received: '📨', note: '📝', event: '🌙', skipped: '⏭️' }
@@ -24,8 +25,13 @@ const fmtDate = (iso: string) => { try { return new Date(iso).toLocaleDateString
 function ListLine({ p }: { p: Person }) {
   const bits: string[] = []
   if (p.lists?.includes('joyful_media')) bits.push('✉︎ Joyful Media list')
-  if (p.lists?.includes('wfh')) bits.push('✉︎ WFH list')
+  if (p.lists?.includes('wfh')) bits.push('✉︎ AI Mom list')
   if (!p.lists?.length && p.email) bits.push('no email list')
+  // C1: each product once, at the furthest thing she did with it.
+  const RANK = { signed_up: 1, downloaded: 2, registered: 3, attended: 4, bought: 5 } as const
+  const best = new Map<string, { name: string; how: keyof typeof RANK }>()
+  for (const h of p.product_history ?? []) { const b = best.get(h.product_id); if (!b || RANK[h.how] > RANK[b.how]) best.set(h.product_id, { name: h.name, how: h.how }) }
+  for (const b of best.values()) bits.push(`${b.name}: ${b.how.replace('_', ' ')}`)
   if (p.attendance_count) bits.push(`🌙 ${p.attendance_count} Reset${p.attendance_count === 1 ? '' : 's'}`)
   if (p.consent_luma) bits.push(`Luma consent: ${p.consent_luma}`)
   if (p.unsubscribed) bits.push('unsubscribed')

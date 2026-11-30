@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse, after } from 'next/server'
 import { isOwner } from '@/lib/ownerAuth'
 import { addWaitlistEntry, getWaitlist, signupListOf } from '@/lib/db'
+import { recordSignup } from '@/lib/productHistory'
 import { welcomeOnSignup } from '@/lib/resetSequence'
 
 export const dynamic = 'force-dynamic'
@@ -25,6 +26,7 @@ export async function POST(req: NextRequest) {
     source: body.source || 'journal',
     note: body.note,
   })
+  recordSignup({ email, source: body.source || 'journal', note: body.note })   // C1: product history
   // Phase 5: the list's welcome email, only when Mandi has approved it and switched it live.
   const list = duplicate ? null : signupListOf(body.source || 'journal', body.note)
   if (list) after(() => welcomeOnSignup(email, list, body.name || ''))
