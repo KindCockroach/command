@@ -7,7 +7,7 @@ export const AGENTS: AgentCard[] = [
   { key: 'cap', name: 'Cap', role: 'Where content goes · owns the map', answers: 'Man', does: 'Plans every account, fills the calendar, commissions Ed and Pod, reviews every draft and decides if and when it runs. Doesn’t write. Owns the People lists and the email campaigns.' },
   { key: 'pod', name: 'Pod', role: 'Long-form writer', answers: 'Cap', does: 'Writes podcast and teleprompter scripts, Medium and Substack pieces, and meditation scripts from an outline.' },
   { key: 'ed', name: 'Ed', role: 'Short-form writer', answers: 'Cap', does: 'Writes cards, captions, hooks, on-screen text and the campaign emails from Cap’s brief, checks drafts against the guardrails, and finishes your own writing. (Rex’s old job.)' },
-  { key: 'cora', name: 'Cora', role: 'Journalist (was Anchor)', answers: 'Cap', does: 'Finds the stories in your captions, interviews you, decides the story and outlines it for Pod. Lives in Create › The Studio.' },
+  { key: 'cora', name: 'Cora', role: 'Journalist (was Anchor)', answers: 'Cap', does: 'Finds the stories in your captions, interviews you, decides the story and outlines it for Pod. Lives in Create › Story.' },
   { key: 'biz', name: 'Biz', role: 'Business development', answers: 'Man', does: 'Proposes new business and offers, and calls on Fin for the numbers.' },
   { key: 'fin', name: 'Fin', role: 'Money', answers: 'Biz', does: 'Return, cash flow, and whether a spend is worth it.' },
   { key: 'owl', name: 'Owl', role: 'Research', answers: 'Whoever asks', does: 'Live web search with sources. Lives in Library › Research.' },

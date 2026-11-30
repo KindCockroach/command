@@ -43,7 +43,7 @@ const WIDGETS: { id: string; label: string; emoji: string; render: () => React.R
   { id: 'capture',    label: 'Universal Capture', emoji: '✨', render: () => <UniversalCapture /> },
   { id: 'media',      label: 'Media Library',   emoji: '🎬', render: () => <MediaLibrary /> },
   { id: 'podcast',    label: 'Podcast Engine',  emoji: '🎙️', render: () => <PodcastEngine /> },
-  { id: 'story',      label: 'The Studio',    emoji: '✍️', render: () => <StoryStudio /> },
+  { id: 'story',      label: 'Script Studio',    emoji: '✍️', render: () => <StoryStudio /> },
 ]
 
 const STORAGE_KEY = 'rise-home-widgets-v1'
