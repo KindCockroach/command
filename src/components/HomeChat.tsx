@@ -4,6 +4,7 @@ import HerPanel from './HerPanel'
 import CommanderChat from './CommanderChat'
 import CapChat from './CapChat'
 import HomeReceipts from './HomeReceipts'
+import { loadShared, saveShared, onReturn } from '@/lib/chatSync'
 
 // Phase 7 · Home is a chat. One conversation with Her, Man or Cap (Her is the front door),
 // built on their existing chats and receipts, plus a small strip of what needs Mandi.
@@ -55,18 +56,27 @@ export default function HomeChat() {
     vv.addEventListener('resize', onResize)
     return () => { vv.removeEventListener('resize', onResize); document.documentElement.classList.remove('kb-open') }
   }, [])
+  // The same Home tab on every device (11-29): saved in RISE; this browser's copy paints first.
+  const lastWho = useRef<Who | null>(null)
   useEffect(() => {
     try {
       const s = localStorage.getItem(KEY) as Who | null
-      if (s && WHO.some(w => w.id === s)) setWho(s)
+      if (s && WHO.some(w => w.id === s)) { lastWho.current = s; setWho(s) }
     } catch { /* default Her */ }
+    const pull = () => loadShared<Who>('home:who').then(sh => {
+      if (sh.value && WHO.some(w => w.id === sh.value)) { lastWho.current = sh.value; setWho(sh.value) }
+    })
+    void pull()
+    return onReturn(() => { void pull() })
   }, [])
   useEffect(() => {
-    const go = (e: Event) => { const w = (e as CustomEvent).detail?.who as Who | undefined; if (w) setWho(w) }
+    const go = (e: Event) => { const w = (e as CustomEvent).detail?.who as Who | undefined; if (w) choose(w) }
     window.addEventListener('rise-home-who', go)
     return () => window.removeEventListener('rise-home-who', go)
   }, [])
   useEffect(() => { try { localStorage.setItem(KEY, who) } catch { /* fine */ } }, [who])
+  // Only her own tap (or a link that opens a chat) is saved for her other devices.
+  const choose = (w: Who) => { setWho(w); if (lastWho.current !== w) { lastWho.current = w; void saveShared('home:who', w) } }
   useEffect(() => {
     const tick = () => fetch('/api/approvals').then(r => r.json()).then(d => setItems(d?.items ?? [])).catch(() => {})
     tick(); const t = setInterval(tick, 60000); return () => clearInterval(t)
@@ -82,7 +92,7 @@ export default function HomeChat() {
         <div className="rp-subtabs" role="tablist" aria-label="Who you're talking to">
           {WHO.map(w => (
             <button key={w.id} type="button" role="tab" aria-selected={who === w.id} aria-pressed={who === w.id}
-              className={`rp-pill ${who === w.id ? 'rp-primary' : 'rp-secondary'}`} onClick={() => setWho(w.id)}>{w.name}</button>
+              className={`rp-pill ${who === w.id ? 'rp-primary' : 'rp-secondary'}`} onClick={() => choose(w.id)}>{w.name}</button>
           ))}
           <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-muted)', marginLeft: 4 }}>{me.what}</span>
         </div>

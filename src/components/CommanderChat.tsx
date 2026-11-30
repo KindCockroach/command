@@ -6,6 +6,7 @@ import { Loader2, Send, Paperclip, X } from 'lucide-react'
 import CommanderModal from './CommanderModal'
 import { parseReceipts, receiptLine, withReceipts, shredRequest, announceDataChanged, type CommanderReceipt } from '@/lib/commanderActions'
 import GrowBox from './GrowBox'
+import { loadShared, saveShared, onReturn } from '@/lib/chatSync'
 
 type Attach = { url: string; type: string; name: string }
 type Msg = { role: 'user' | 'assistant'; content: string; receipts?: CommanderReceipt[]; attach?: Attach | null }
@@ -25,11 +26,36 @@ export default function CommanderChat() {
   const fileRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
 
+  // The same chat on every device (11-29): the conversation is saved in RISE (/api/chat-state).
+  // This browser's copy is only a fast first paint. The first time a device opens after the
+  // change, a conversation that only lived in its browser is carried up into RISE.
+  const synced = useRef<string>('')     // the JSON last read from or written to RISE
+  const ready = useRef(false)
+  const loadingRef = useRef(false)
+  useEffect(() => { loadingRef.current = loading }, [loading])
   useEffect(() => {
-    try { const s = localStorage.getItem(STORAGE_KEY); if (s) { const p = JSON.parse(s); if (Array.isArray(p)) setMessages(p) } } catch { /* fresh */ }
+    let local: Msg[] = []
+    try { const s = localStorage.getItem(STORAGE_KEY); if (s) { const p = JSON.parse(s); if (Array.isArray(p)) { local = p; setMessages(p) } } } catch { /* fresh */ }
+    const pull = async (first: boolean) => {
+      const sh = await loadShared<Msg[]>('man:messages')
+      if (!sh.ok) return   // couldn't reach RISE: never overwrite its copy from this browser
+      if (Array.isArray(sh.value)) {
+        const j = JSON.stringify(sh.value)
+        if (j !== synced.current && !loadingRef.current) { synced.current = j; setMessages(sh.value) }
+      } else if (first && local.length) {
+        synced.current = JSON.stringify(local.slice(-60)); void saveShared('man:messages', local)
+      }
+      ready.current = true
+    }
+    void pull(true)
+    return onReturn(() => { void pull(false) })
   }, [])
   useEffect(() => {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(messages.slice(-40))) } catch { /* non-fatal */ }
+    if (ready.current) {
+      const j = JSON.stringify(messages.slice(-60))
+      if (j !== synced.current) { synced.current = j; void saveShared('man:messages', messages) }
+    }
     // Scroll ONLY inside the chat's message list — never the page. scrollIntoView
     // was yanking the whole window down so Mandi landed below the chat and had to
     // scroll back up; setting the list's own scrollTop keeps the page put.

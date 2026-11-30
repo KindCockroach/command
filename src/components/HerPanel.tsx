@@ -6,6 +6,7 @@ import DictateButton from './DictateButton'
 import { type HandoffRow } from './HandoffList'
 import ManReport from './ManReport'
 import GrowBox from './GrowBox'
+import { loadShared, saveShared, onReturn } from '@/lib/chatSync'
 
 // Her, the front door. Say or type it; Her works out what you mean, saves your words to
 // Notes as they are, and hands it to Commander, Cap or the build log with a receipt.
@@ -35,12 +36,26 @@ export default function HerPanel() {
     const d = await fetch(`/api/her?id=${encodeURIComponent(id)}`).then(r => r.json()).catch(() => null)
     if (d?.thread) { setCur(d.thread); try { localStorage.setItem(KEY, id) } catch { /* private mode */ } }
   }, [])
+  // The same open conversation on every device (11-29): which thread is open is saved in RISE.
+  // Saved null = she pressed New (the "pick up where you left off" list). Never saved = this
+  // browser's last thread, as before.
+  const curId = useRef<string | null>(null)
+  useEffect(() => { curId.current = cur?.id ?? null }, [cur?.id])
+  const pick = useCallback((id: string | null) => { void saveShared('her:thread', id) }, [])
   useEffect(() => {
-    loadList().then(list => {
-      let last: string | null = null
-      try { last = localStorage.getItem(KEY) } catch { /* private mode */ }
-      if (last && list.some(t => t.id === last)) open(last)
-    })
+    const sync = async (first: boolean) => {
+      const [list, sh] = await Promise.all([loadList(), loadShared<string>('her:thread')])
+      if (!sh.ok && !first) return
+      let want: string | null = null
+      if (sh.updated_at) want = typeof sh.value === 'string' ? sh.value : null
+      else if (first) { try { want = localStorage.getItem(KEY) } catch { /* private mode */ } }
+      else return
+      if (want && list.some(t => t.id === want)) { if (want !== curId.current || first) open(want) }
+      else if (sh.updated_at && !want && curId.current) { setCur(null); try { localStorage.removeItem(KEY) } catch { /* private mode */ } }
+      else if (want && curId.current === want) open(want)   // same thread: pick up new turns from the other device
+    }
+    void sync(true)
+    return onReturn(() => { void sync(false) })
   }, [loadList, open])
   useEffect(() => { end.current?.scrollIntoView({ block: 'nearest' }) }, [cur?.turns.length])
   // Commander reads a handed-over note after Her answers; keep the thread fresh until he's done.
@@ -59,9 +74,10 @@ export default function HerPanel() {
     if (d.error) { setErr(d.error); return }
     setText(''); setSpoken(false)
     setCur(d.thread); try { localStorage.setItem(KEY, d.thread.id) } catch { /* private mode */ }
+    if (d.thread.id !== curId.current) pick(d.thread.id)
     loadList()
   }
-  const fresh = () => { setCur(null); try { localStorage.removeItem(KEY) } catch { /* private mode */ } }
+  const fresh = () => { setCur(null); pick(null); try { localStorage.removeItem(KEY) } catch { /* private mode */ } }
 
   const openQs = cur?.questions.filter(q => !q.answered) ?? []
   // Receipts never show in the chat (11-29): what needs Mandi is in Home's "Needs you" panel,
@@ -88,7 +104,7 @@ export default function HerPanel() {
             const bad = t.outcome.filter(o => o.state === 'failed' || o.state === 'stuck').length
             const q = t.questions.filter(x => !x.answered).length
             return (
-              <button key={t.id} type="button" className="her-th" onClick={() => open(t.id)}>
+              <button key={t.id} type="button" className="her-th" onClick={() => { open(t.id); pick(t.id) }}>
                 <b>{t.title}</b>
                 <span>{t.turns.length} turn{t.turns.length === 1 ? '' : 's'}{q ? ` · ${q} question${q > 1 ? 's' : ''} for you` : ''}{bad ? ` · ⚠ ${bad} need${bad > 1 ? '' : 's'} a look` : ''}</span>
               </button>
