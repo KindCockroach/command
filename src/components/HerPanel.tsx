@@ -101,7 +101,7 @@ export default function HerPanel() {
           {cur.turns.map((t, i) => (
             <div key={i} className={`her-msg ${t.role}`}>
               <div className="her-b">{t.spoken ? '🎙 ' : ''}{t.role === 'her' ? withRecordLinks(t.text) : t.text}</div>
-              {(t.handoff_ids ?? []).map(id => { const o = byId.get(id); return o ? <HandoffItem key={id} h={o} onChanged={() => open(cur.id)} /> : null })}
+              {(t.handoff_ids ?? []).some(id => byId.has(id)) && <div className="hc-rcpt">{(t.handoff_ids ?? []).map(id => { const o = byId.get(id); return o ? <HandoffItem key={id} h={o} onChanged={() => open(cur.id)} /> : null })}</div>}
             </div>
           ))}
           {cur.outcome.filter(o => o.from !== 'her').length > 0 && (

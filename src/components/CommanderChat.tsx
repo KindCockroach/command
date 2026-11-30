@@ -111,7 +111,7 @@ export default function CommanderChat() {
               {m.role === 'assistant' ? withRecordLinks(m.content) : m.content}
             </div>}
             {m.receipts && m.receipts.length > 0 && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+              <div className="hc-rcpt" style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                 {m.receipts.map((r, ri) => (
                   <div key={ri} style={{ fontSize: '12px', fontWeight: 700, lineHeight: 1.45, padding: '6px 10px', borderRadius: '9px', whiteSpace: 'pre-wrap', wordBreak: 'break-word', border: `1px solid ${r.ok ? 'rgba(61,170,124,0.45)' : 'rgba(224,82,82,0.45)'}`, background: r.ok ? '#EAF7F0' : 'rgba(224,82,82,0.08)', color: r.ok ? '#2E8B60' : '#C0392B' }}>
                     {withRecordLinks(receiptLine(r))}

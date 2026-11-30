@@ -1774,9 +1774,9 @@ export default function AccountsPanel() {
           : (purposeFilter === 'all' ? shownAll : shownAll.filter(p => postPurpose(p) === purposeFilter))
         const close = () => { setFlipped(null); setShowArchive(false); setQueueFilter('all'); setPurposeFilter('all'); setPostSearch('') }
         return (
-          <div style={{ position: 'fixed', inset: 0, zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px' }}>
+          <div className="acct-modal-wrap" style={{ position: 'fixed', inset: 0, zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px' }}>
             <div style={{ position: 'absolute', inset: 0, background: 'rgba(28,31,59,0.55)', backdropFilter: 'blur(5px)' }} onClick={close} />
-            <div style={{ position: 'relative', width: '100%', maxWidth: '880px', maxHeight: '90vh', display: 'flex', flexDirection: 'column', borderRadius: '20px', background: 'var(--surface)', boxShadow: '0 30px 80px rgba(0,0,0,0.45)', overflow: 'hidden' }}>
+            <div className="acct-modal" style={{ position: 'relative', width: '100%', maxWidth: '880px', maxHeight: '90vh', minWidth: 0, display: 'flex', flexDirection: 'column', borderRadius: '20px', background: 'var(--surface)', boxShadow: '0 30px 80px rgba(0,0,0,0.45)', overflow: 'hidden' }}>
               {/* Platform-branded header */}
               <div style={{ background: theme.gradient, padding: '16px 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
@@ -1884,7 +1884,7 @@ export default function AccountsPanel() {
                   </div>
                   <div id="acct-swipe-scroll" style={{ flex: 1, display: 'flex', overflowX: 'auto', overflowY: 'hidden', scrollSnapType: 'x mandatory', WebkitOverflowScrolling: 'touch' }}>
                     {shown.map(p => (
-                      <div key={p.id} id={`swipecard-${p.id}`} style={{ minWidth: '100%', scrollSnapAlign: 'center', overflowY: 'auto', padding: '14px 16px' }}>
+                      <div key={p.id} id={`swipecard-${p.id}`} style={{ flex: '0 0 100%', width: '100%', minWidth: 0, maxWidth: '100%', boxSizing: 'border-box', overflowWrap: 'anywhere', scrollSnapAlign: 'center', overflowY: 'auto', padding: '14px 16px' }}>
                         <PostCard post={p} accentColor={theme.color} onApprove={approve} approving={approvingId === p.id} approveNote={approveNotes[p.id]} onChanged={loadContent} onPreview={setPreviewPost} accounts={accounts} />
                       </div>
                     ))}
@@ -2064,7 +2064,7 @@ export default function AccountsPanel() {
           return (
             <div key={acct.id} onClick={() => { if (reordering) return; selectMode ? toggleSelect(acct.id) : setFlipped(acct.id) }}
               className="rise-float rounded-xl border p-4 flex flex-col gap-3"
-              style={{ background: 'var(--surface)', borderColor: reordering ? 'var(--purple)' : selectMode && selected.has(acct.id) ? 'var(--purple)' : 'var(--border)', borderWidth: (reordering || (selectMode && selected.has(acct.id))) ? '2px' : '1px', boxShadow: 'var(--shadow-float)', position: 'relative', cursor: reordering ? 'default' : 'pointer', ...(focusMode ? { minWidth: '100%', flexShrink: 0, scrollSnapAlign: 'center', boxSizing: 'border-box' as const } : {}) }}>
+              style={{ background: 'var(--surface)', borderColor: reordering ? 'var(--purple)' : selectMode && selected.has(acct.id) ? 'var(--purple)' : 'var(--border)', borderWidth: (reordering || (selectMode && selected.has(acct.id))) ? '2px' : '1px', boxShadow: 'var(--shadow-float)', position: 'relative', cursor: reordering ? 'default' : 'pointer', ...(focusMode ? { flex: '0 0 100%', width: '100%', minWidth: 0, maxWidth: '100%', scrollSnapAlign: 'center', boxSizing: 'border-box' as const, overflowWrap: 'anywhere' as const } : {}) }}>
               {reordering && (
                 <div style={{ position: 'absolute', top: '8px', right: '8px', display: 'flex', gap: '4px', zIndex: 3 }}>
                   <button onClick={e => { e.stopPropagation(); moveAcct(acct.id, -1) }} title="Move up"

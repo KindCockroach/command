@@ -1,5 +1,7 @@
 'use client'
-// Phase 8 · B2: compact receipts beside the Home chat (desktop only, hidden on phones by CSS).
+// Phase 8 · B2: compact receipts beside the Home chat (wide screens only, hidden on phones by CSS).
+// On a wide screen the chat's own receipt blocks are hidden, so this panel carries them all,
+// including the ones still waiting or in progress (11-29).
 // What got routed where, what was handed off, what got made — straight from the handoff receipts.
 import { withRecordLinks } from './RecordText'
 import { useEffect, useState } from 'react'
@@ -16,7 +18,7 @@ export default function HomeReceipts() {
   useEffect(() => {
     const load = () => fetch('/api/handoffs?limit=40').then(r => r.json()).then(d => {
       const hs = (d?.handoffs ?? []) as H[]
-      setList(hs.filter(h => h.status !== 'open' || h.to === 'mandi').sort((a, b) => b.updated_at.localeCompare(a.updated_at)).slice(0, 8))
+      setList(hs.sort((a, b) => b.updated_at.localeCompare(a.updated_at)).slice(0, 10))
     }).catch(() => setList([]))
     load()
     const t = setInterval(load, 60000)
@@ -36,7 +38,8 @@ export default function HomeReceipts() {
             <div key={h.id} className={`hr-i ${h.status}`}>
               <span className="hr-who">{nm(h.from)} → {nm(h.to)} <span className="hr-t">{ago(h.updated_at)}</span></span>
               <span className="hr-w">{withRecordLinks(h.what || '(no note)')}</span>
-              {h.status === 'failed' ? <span className="hr-bad">Didn’t finish{h.receipt ? `: ${h.receipt.slice(0, 90)}` : ''}</span>
+              {h.status === 'open' ? <span className="hr-s">{h.to === 'mandi' ? 'Waiting on you' : `${nm(h.to)} has it`}</span>
+                : h.status === 'failed' ? <span className="hr-bad">Didn’t finish{h.receipt ? `: ${h.receipt.slice(0, 90)}` : ''}</span>
                 : h.receipt ? <span className="hr-s">{withRecordLinks(h.receipt.split('\n')[0].slice(0, 120))}</span> : null}
               {cards > 0 && <span className="hr-tag">{cards} card{cards === 1 ? '' : 's'}</span>}
             </div>
