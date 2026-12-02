@@ -13,6 +13,9 @@ const nowIso = () => new Date().toISOString()
 // Handoffs an agent picks up by itself. If one of these is still open after this long,
 // the run died (a restart, a timeout) and it shows as stuck with a retry.
 export const AUTO_KINDS: HandoffKind[] = ['footage_in', 'write', 'review', 'ed_check', 'rewrite', 'her_note', 'winners_in', 'film_now', 'email_write', 'email_review', 'email_rewrite', 'sweep', 'story', 'longform_write', 'longform_check', 'substack_series', 'substack_outline', 'story_find', 'interview_prep', 'interview_shape', 'card_fix', 'notes_mine', 'capacity_trim', 'trend_pick', 'script_rewrite', 'fill_gap']
+// Does code actually run this handoff? The ONLY honest answer to "who picks it up". A kind/agent pair
+// with no runner is a gap: the health check flags it within a day, by name, instead of promising a pickup.
+export const hasRunner = (h: Pick<Handoff, 'kind' | 'to'>) => AUTO_KINDS.includes(h.kind) || (h.kind === 'piece' && h.to === 'cap')
 export const STUCK_MS = 10 * 60 * 1000
 
 export const AGENT_LABEL: Record<HandoffAgent, string> = {
@@ -75,6 +78,8 @@ export function openHandoff(data: {
   writeDb(db)
   if (opts.log !== false) logActivity({ type: 'handoff', icon: '↪︎', source: data.from, account_id: h.account_id, content_id: h.content_id,
     title: `${AGENT_LABEL[h.from]} → ${AGENT_LABEL[h.to]}: ${h.what}`.slice(0, 140) })
+  // Cap works Man's pieces on his own, right away (queued one at a time; lib/capPieces.ts).
+  if (h.kind === 'piece' && h.to === 'cap') setTimeout(() => { void import('./capPieces').then(m => m.queueCapPiece(h)).catch(() => null) }, 50)
   return h
 }
 

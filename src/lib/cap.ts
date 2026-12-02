@@ -16,6 +16,7 @@
 // what he'd still change as notes. No per-caption approval from her: the weekly plan is the
 // approval. Nothing is posted by RISE.
 
+import { directionsText } from './capPieces'
 import { readDb, writeDb, createContent, type ContentPiece, type EdVerdict, type Handoff, type PlatformPost } from './db'
 import { ownPlatforms, setPlatformPost, normPlatform } from './cardMedia'
 import { craftFor } from './craft'
@@ -92,6 +93,7 @@ export async function writerDraft(writer: Writer, id: number, opts: { platforms:
   const lesson = (db.winner_reviews ?? []).filter(w => w.account_id === c.account_id && w.status !== 'dismissed').sort((a, b) => b.created_at.localeCompare(a.created_at))[0]
   const facts = [
     opts.brief && `CAP'S BRIEF:\n${opts.brief}`,
+    directionsText(c.account_id, cal?.date),
     `Card: ${c.title}`,
     c.post_job && `The one job of this post: ${c.post_job}`,
     c.onscreen_text && `On-screen text in the video (the FIRST hook; the caption must open a different door): ${c.onscreen_text}`,

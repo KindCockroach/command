@@ -17,6 +17,12 @@ const running = new Set<string>()
 export async function runHandoff(id: string): Promise<{ ok: boolean; error?: string }> {
   const h = getHandoff(id)
   if (!h) return { ok: false, error: 'No such handoff.' }
+  if (h.kind === 'piece' && h.to === 'cap') {
+    if (h.status === 'done') return { ok: false, error: 'This one is already done.' }
+    const m = await import('./capPieces'); await m.queueCapPiece(h)
+    const after = getHandoff(id)
+    return after?.status === 'failed' ? { ok: false, error: after.error ?? 'failed' } : { ok: true }
+  }
   if (!AUTO_KINDS.includes(h.kind)) return { ok: false, error: `${h.to} picks this up in planning; there is nothing to run.` }
   if (h.status === 'done') return { ok: false, error: 'This one is already done.' }
   if (running.has(id)) return { ok: false, error: 'It is running right now.' }

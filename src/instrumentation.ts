@@ -2,6 +2,7 @@
 // timers set on startup fire reliably with NO external cron and nothing for Mandi to
 // set up. No-op in dev and on the edge runtime. A deploy/restart recomputes next runs.
 //   • DAILY DRAFT    — ~11:30 UTC ≈ 6:30 AM Central: her recent notes → ready-to-approve posts.
+//   • DAILY CAP    — same run: any of Man's pieces for Cap that didn't run right away (lib/capPieces.ts).
 //   • DAILY PLAN     — same run: break every active project into small tasks + a live next action.
 //   • WEEKLY TRENDS  — Monday ~13:00 UTC ≈ ~7–8 AM Central: live-web trend check-in → Notes + Activity.
 //   • WEEKLY AUDIO   — same run, first: the trending-audio scout (sounds with source + date, A8).
@@ -28,7 +29,7 @@ export async function register() {
     const next = new Date(now)
     next.setUTCHours(11, 30, 0, 0)
     if (next <= now) next.setUTCDate(next.getUTCDate() + 1)
-    setTimeout(async () => { await ping('/api/cron/draft-from-notes'); await ping('/api/cron/plan-projects'); await ping('/api/cron/notes-ideas'); runDaily() }, next.getTime() - now.getTime())
+    setTimeout(async () => { await ping('/api/cron/draft-from-notes'); await ping('/api/cron/plan-projects'); await ping('/api/cron/notes-ideas'); await ping('/api/cron/cap-pieces'); runDaily() }, next.getTime() - now.getTime())
   }
 
   // Weekly: next Monday at 13:00 UTC. Cheap (one pass a week) — keeps spend down.

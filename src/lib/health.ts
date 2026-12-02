@@ -11,7 +11,7 @@
 import fs from 'fs'
 import path from 'path'
 import { readDb, writeDb, addBuildLogEntry, getBuildLog, type HealthFinding, type HealthReportRecord, type Db, type SkillOwner, logActivity } from './db'
-import { STUCK_MS, AUTO_KINDS, AGENT_LABEL } from './handoffs'
+import { STUCK_MS, hasRunner, AGENT_LABEL } from './handoffs'
 import { wellStatus } from './well'
 import { isR2Configured, listOpenMultipart } from './r2'
 import { getPlanConfig, addDays } from './plan'
@@ -115,16 +115,13 @@ const stuck: Check = ({ db, today }, f) => {
     if (h.status === 'failed') {
       f.push({ key: `stuck:failed:${h.id}`, area: 'stuck', level: 'needs_you', ref, title: `Failed: ${label}`, detail: h.error ?? undefined, fix: 'Press Retry. If it fails the same way twice, it needs a build: tell Her.' })
     } else if (h.status === 'open') {
-      const auto = AUTO_KINDS.includes(h.kind)
+      const auto = hasRunner(h)
       const age = ago(h.updated_at)
       if (auto && age > STUCK_MS) f.push({ key: `stuck:open:${h.id}`, area: 'stuck', level: 'needs_you', ref, title: `Stopped partway: ${label}`, detail: `Open ${Math.max(1, Math.round(age / 60000))} minutes with no result.`, fix: 'Open Activity → handoffs and press Retry.' })
-      else if (!auto && age > 7 * DAY) {
-        const owner = h.to as SkillOwner
-        const canRun = getSkills().some(s => s.owner === owner && s.wired)
-        if (!canRun) noSkill(owner, h.what ?? h.kind)   // so the build log really has it
-        f.push(canRun
-          ? { key: `stuck:waiting:${h.id}`, area: 'stuck', level: 'agents', ref, title: `Waiting ${days(age)} days: ${label}`, fix: `${AGENT_LABEL[h.to] ?? h.to} picks it up at the next plan fill; if it no longer fits, close it in Activity with a reason.` }
-          : { key: `stuck:waiting:${h.id}`, area: 'stuck', level: 'needs_you', ref, title: `Waiting ${days(age)} days with nobody to pick it up: ${label}`, detail: `${AGENT_LABEL[h.to] ?? h.to} has no skill that runs in the app yet (it’s on the build log).`, fix: 'Decide it yourself, hand it to Cap instead, or close it in Activity with a reason.' })
+      else if (!auto && age > DAY) {
+        // A GAP: no code runs this kind of handoff for this agent. Say so plainly; never promise a pickup.
+        noSkill(h.to as SkillOwner, h.what ?? h.kind)   // so the build log really has it
+        f.push({ key: `stuck:waiting:${h.id}`, area: 'stuck', level: 'needs_you', ref, title: `Gap: nothing in RISE runs this (${days(age)} days): ${label}`, detail: `No code picks up “${h.kind}” handoffs for ${AGENT_LABEL[h.to] ?? h.to} yet. It’s on the build log.`, fix: 'Decide it yourself, hand it to Cap instead, or close it in Activity with a reason.' })
       }
     }
   }

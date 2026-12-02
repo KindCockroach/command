@@ -190,6 +190,10 @@ export type HandoffKind =
   | 'capacity_trim'   // Phase 8 A4: Her → Cap: Mandi's hours this week are short; move the overflow to next week
   | 'trend_pick'      // Phase 8 A6: Ten → Cap: the weekly trend digest; keep/reject each, keepers go on the calendar
 export type HandoffRef = { type: 'card' | 'note' | 'thread' | 'results' | 'review' | 'build_log' | 'email' | 'story' | 'substack' | 'reuse' | 'interview'; id: string | number; label?: string }
+// Cap's direction book: what Mandi (via Man) told Cap to do across posts ("push the new episode this week",
+// "Reset promo the week of 12/6"). Cap's writers read the active ones on every card. until = last day it applies.
+export type CapDirection = { id: string; text: string; account_id: string | null; branch: BranchId | null; until: string | null; from_handoff: string; created_at: string; active: boolean }
+
 export type Handoff = {
   id: string
   kind: HandoffKind
@@ -1228,6 +1232,7 @@ export type Db = {
   reuse?: ReuseProposal[]                                                                // Phase 6b: Loop 15
   note_ideas?: NoteIdeaStore                                                             // Phase 8 A7: quotes, lines, skits from her Notes
   stories?: Story[]                                                                      // Phase 6b: Loop 11
+  cap_directions?: CapDirection[]                                                        // Cap's standing/dated direction from Man's pieces (lib/capPieces.ts)
   story_pitches?: StoryPitch[]                                                           // Cora's story ideas from the Well
   story_seeds?: { at: string; count: number; seeds: string[] }                           // Cora's last read of the Well (pass 1)
   story_interviews?: StoryInterview[]                                                    // Cora interviews Mandi for Medium stories
