@@ -2,6 +2,7 @@
 // Shared by the old /api/story route and Cora's Story Room (lib/storyRoom.ts).
 import { CRAFT_RULES } from '@/lib/craft'
 import { fableText } from '@/lib/fable'
+import { extractJsonObject, escapeStringBreaks, looseJsonFix, parseKit } from '@/lib/jsonkit'
 
 export type StoryKit = {
   summary: string
@@ -75,11 +76,11 @@ Return a JSON object with ALL of these fields:
     instructions: 'You are a master storyteller and ruthless editor. Specific beats general every time. If a line could belong to anyone, it belongs to no one — cut it. Return only valid JSON.',
     input: prompt,
   })
-  const raw = response.trim().replace(/^```json\n?/, '').replace(/\n?```$/, '')
-  try { return JSON.parse(raw) as StoryKit }
-  catch {
-    const m = raw.match(/\{[\s\S]*\}/)
-    if (!m) throw new Error('Story output was not valid JSON (likely truncated)')
-    return JSON.parse(m[0]) as StoryKit
+  const candidate = extractJsonObject(response)
+  for (const attempt of [candidate, escapeStringBreaks(candidate), looseJsonFix(escapeStringBreaks(candidate))]) {
+    try { return JSON.parse(attempt) as StoryKit } catch { /* try the next repair */ }
   }
+  const fixed = await parseKit(escapeStringBreaks(candidate))
+  if (!fixed) throw new Error('the pieces came back in a shape RISE could not read (likely cut off). Try again')
+  return fixed as unknown as StoryKit
 }

@@ -19,6 +19,27 @@ export function looseJsonFix(s: string): string {
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, ' ')       // stray control chars
 }
 
+// Long writing (a Medium article) often comes back with REAL line breaks inside JSON strings, which
+// JSON.parse rejects ("Bad control character"). Escape them inside strings only, so paragraphs survive.
+export function escapeStringBreaks(s: string): string {
+  let out = '', inStr = false, esc = false
+  for (const ch of s) {
+    if (inStr) {
+      if (esc) { out += ch; esc = false; continue }
+      if (ch === '\\') { out += ch; esc = true; continue }
+      if (ch === '"') { inStr = false; out += ch; continue }
+      if (ch === '\n') { out += '\\n'; continue }
+      if (ch === '\r') { continue }
+      if (ch === '\t') { out += '\\t'; continue }
+      out += ch
+    } else {
+      if (ch === '"') inStr = true
+      out += ch
+    }
+  }
+  return out
+}
+
 export async function parseKit(raw: string): Promise<Record<string, unknown> | null> {
   const candidate = extractJsonObject(raw)
   for (const attempt of [raw, candidate, looseJsonFix(candidate)]) {
