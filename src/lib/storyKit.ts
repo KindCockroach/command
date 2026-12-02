@@ -16,6 +16,9 @@ export type StoryKit = {
   medium_article: { title: string; subtitle: string; body: string }
   instagram_caption_1: string
   instagram_caption_2: string
+  instagram_caption_1_onscreen?: string   // the words on screen for caption 1's b-roll reel
+  instagram_caption_1_broll?: string      // what to film for it (b-roll, no face needed)
+  instagram_caption_2_script?: string     // caption 2's talking-to-camera script (goes to Content Day)
   tiktok_hook: string
   carousel_slides: string[]
   substack_subject: string
@@ -60,6 +63,9 @@ Return a JSON object with ALL of these fields:
   },
   "instagram_caption_1": "Under 150 words. Opens mid-scene with a specific detail from the story. No preamble, no 'So this happened.' Ends with a line that reframes, then CTA",
   "instagram_caption_2": "200-300 words, story format: the scene → the turn → the truth. Every paragraph contains a specific from her free write",
+  "instagram_caption_1_onscreen": "The on-screen text for a B-ROLL REEL that carries caption 1: 1-3 short lines over the footage, a hook that opens a gap the caption closes. NOT the caption's first line (the caption hook and the on-screen hook are two different doors)",
+  "instagram_caption_1_broll": "The b-roll to film for that reel: 1-2 concrete, filmable shots from HER life that fit the story (hands, objects, places; never a child's face). Plain, e.g. 'Slow shot of your hands unrolling a yoga mat on the bedroom floor at night'",
+  "instagram_caption_2_script": "A 30-45 second TALKING-TO-CAMERA script that goes with caption 2: what she says out loud, first person, conversational. It opens on a spoken hook, tells the scene and the turn, and lands one line. It does NOT read the caption aloud; it's the spoken layer of the same story. Short stage directions in [brackets] only if needed",
   "tiktok_hook": "First spoken line, under 5 seconds — a specific moment or quote from the story, not a topic ('My 4-year-old looked at me and said...' not 'Let's talk about presence')",
   "carousel_slides": ["5 slides that TELL the story in sequence — each a scene beat, her actual quote, or the turn; each pulls to the next; slide 5 lands the mic drop + CTA. ZERO theme labels."],
   "substack_subject": "Subject line with a specific from the story (curiosity via detail, not vagueness)",

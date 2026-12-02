@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse, after } from 'next/server'
 import {
   getRooms, getRoom, createRoom, addChapter, editChapter, setRoom, deleteRoom,
-  coraRead, coraSay, coraHooks, setHook, fullSend, editPiece, reworkPiece, sendPiece,
+  coraRead, coraSay, coraHooks, setHook, fullSend, editPiece, reworkPiece, sendPiece, pairPiece,
 } from '@/lib/storyRoom'
 import { getAllNotes } from '@/lib/db'
 import { runHandoff } from '@/lib/agentRun'
@@ -15,7 +15,8 @@ export const maxDuration = 300
 //   create {text, title?} | import {note_id} → a new story (Cora reads it right away)
 //   read {id} · say {id, text} · hooks {id, direction?} · fullsend {id}
 //   chapter {id, text} · edit_chapter {id, chapter_id, text} · set {id, title?, core?}
-//   hook {id, hook_id, kept?, text?} · edit_piece {id, key, text} · rework {id, key, note}
+//   hook {id, hook_id, kept?, text?} · edit_piece {id, key, text, field?} · rework {id, key, note}
+//   pair {id, key} → the caption's match: on-screen text + b-roll (short) or the to-camera script (story)
 //   send {id, key} → a card + a piece handoff to Cap, who places it on the calendar (runs now)
 //   delete {id} (her words stay in Notes)
 export async function GET(req: NextRequest) {
@@ -54,7 +55,8 @@ export async function POST(req: NextRequest) {
     case 'edit_chapter': return reply(editChapter(id, String(b.chapter_id ?? ''), String(b.text ?? '')))
     case 'set': return reply(setRoom(id, { title: b.title, core: typeof b.core === 'boolean' ? b.core : undefined }))
     case 'hook': return reply(setHook(id, String(b.hook_id ?? ''), { kept: typeof b.kept === 'boolean' ? b.kept : undefined, text: b.text }))
-    case 'edit_piece': return reply(editPiece(id, String(b.key ?? ''), String(b.text ?? '')))
+    case 'edit_piece': return reply(editPiece(id, String(b.key ?? ''), String(b.text ?? ''), b.field ? String(b.field) : undefined))
+    case 'pair': return reply(await pairPiece(id, String(b.key ?? '')))
     case 'rework': return reply(await reworkPiece(id, String(b.key ?? ''), String(b.note ?? '')))
     case 'send': {
       const r = sendPiece(id, String(b.key ?? ''))

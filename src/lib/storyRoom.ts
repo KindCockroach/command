@@ -20,8 +20,14 @@ export type RoomChapter = { id: string; text: string; at: string; kind: 'origina
 export type RoomTurn = { role: 'cora' | 'mandi'; text: string; at: string }
 export type RoomHook = { id: string; text: string; why?: string; kept?: boolean }
 export type RoomRead = { holds: boolean; why: string; serves: string[]; missing: string[]; at: string }
+// What a caption needs to become a real post: the b-roll reel (on-screen words + what to film)
+// or the talking-to-camera script (goes to Content Day once Cap has it).
+export type PiecePair = { onscreen?: string; broll?: string; script?: string }
+export type PairField = 'onscreen' | 'broll' | 'script'
+export const PAIRED: Record<string, PairField[]> = { ig_short: ['onscreen', 'broll'], ig_story: ['script'] }
 export type RoomPiece = {
   key: string; label: string; text: string
+  pair?: PiecePair
   sendable: boolean                       // false = Cora's notes for Mandi (not a post)
   edited?: boolean                        // Mandi changed the words by hand
   sent?: { content_id: number; handoff_id: string; at: string } | null
@@ -204,10 +210,12 @@ export function setHook(id: string, hookId: string, patch: { kept?: boolean; tex
 }
 
 // ── Full Send ───────────────────────────────────────────────────────────────
-const PIECES: { key: string; label: string; sendable: boolean; from: (k: StoryKit) => string }[] = [
+const PIECES: { key: string; label: string; sendable: boolean; from: (k: StoryKit) => string; pair?: (k: StoryKit) => PiecePair }[] = [
   { key: 'medium', label: 'Medium article', sendable: true, from: k => [k.medium_article?.title, k.medium_article?.subtitle, '', k.medium_article?.body].filter(x => x !== undefined).join('\n').trim() },
-  { key: 'ig_short', label: 'Instagram caption (short)', sendable: true, from: k => k.instagram_caption_1 ?? '' },
-  { key: 'ig_story', label: 'Instagram caption (story)', sendable: true, from: k => k.instagram_caption_2 ?? '' },
+  { key: 'ig_short', label: 'Instagram caption (short) · b-roll reel', sendable: true, from: k => k.instagram_caption_1 ?? '',
+    pair: k => ({ onscreen: k.instagram_caption_1_onscreen ?? '', broll: k.instagram_caption_1_broll ?? '' }) },
+  { key: 'ig_story', label: 'Instagram caption (story) · talking to camera', sendable: true, from: k => k.instagram_caption_2 ?? '',
+    pair: k => ({ script: k.instagram_caption_2_script ?? '' }) },
   { key: 'carousel', label: 'Carousel slides', sendable: true, from: k => (k.carousel_slides ?? []).map((s, i) => `Slide ${i + 1}: ${s.replace(/^slide\s*\d+\s*[:.-]\s*/i, '')}`).join('\n') },
   { key: 'tiktok', label: 'Reel / TikTok opening line', sendable: true, from: k => k.tiktok_hook ?? '' },
   { key: 'standup', label: 'Stand-up bit', sendable: true, from: k => k.standup_bit ?? '' },
@@ -233,18 +241,55 @@ export async function fullSend(id: string): Promise<StoryRoom | { error: string 
   const r2 = getRoom(id)!
   // Pieces already sent to Cap stay as they were; everything else is rewritten.
   const sentKeep = new Map(r2.pieces.filter(p => p.sent).map(p => [p.key, p]))
-  r2.pieces = PIECES.map(p => sentKeep.get(p.key) ?? { key: p.key, label: p.label, text: p.from(kit), sendable: p.sendable, sent: null })
+  r2.pieces = PIECES.map(p => sentKeep.get(p.key) ?? { key: p.key, label: p.label, text: p.from(kit), sendable: p.sendable, sent: null, ...(p.pair ? { pair: p.pair(kit) } : {}) })
     .filter(p => p.text.trim())
   r2.kit_at = now()
   r2.chat.push({ role: 'cora', text: `Full Send is done: ${r2.pieces.filter(p => p.sendable).length} pieces below. Edit any of them right in the box. 📅 sends one to Cap for the calendar; ✏️ hands it back to me with a note.`, at: r2.kit_at })
   return save(r2)
 }
 
-export function editPiece(id: string, key: string, text: string): StoryRoom | { error: string } {
+export function editPiece(id: string, key: string, text: string, field?: string): StoryRoom | { error: string } {
   const r = getRoom(id); if (!r) return { error: 'No such story.' }
   const p = r.pieces.find(x => x.key === key); if (!p) return { error: 'No such piece.' }
-  p.text = String(text ?? ''); p.edited = true
+  if (field && field !== 'text') {
+    if (!(PAIRED[key] ?? []).includes(field as PairField)) return { error: 'That piece has no such part.' }
+    p.pair = { ...(p.pair ?? {}), [field]: String(text ?? '') }
+  } else p.text = String(text ?? '')
+  p.edited = true
   return save(r)
+}
+
+// Write the matching on-screen text + b-roll (short caption) or the to-camera script (story caption)
+// for a caption as it reads NOW. Used when a piece has none yet, and after a rework.
+async function writePair(r: StoryRoom, p: RoomPiece): Promise<PiecePair> {
+  const fields = PAIRED[p.key]; if (!fields) return p.pair ?? {}
+  const ask = p.key === 'ig_short'
+    ? `"onscreen": the on-screen text for a B-ROLL REEL that carries this caption: 1-3 short lines over the footage, a hook that opens a gap the caption closes. NOT the caption's first line (two different doors).
+"broll": the b-roll to film: 1-2 concrete, filmable shots from her life that fit the story (hands, objects, places; never a child's face). Plain, e.g. "Slow shot of your hands unrolling a yoga mat on the bedroom floor at night".`
+    : `"script": a 30-45 second TALKING-TO-CAMERA script that goes with this caption: what she says out loud, first person, conversational. Opens on a spoken hook, tells the scene and the turn, lands one line. It does NOT read the caption aloud; it's the spoken layer of the same story. Short stage directions in [brackets] only if needed.`
+  const out = JSON.parse(extractJsonObject(await fableText({ job: 'write_short', json: true, useClaude: true, maxTokens: 1500,
+    instructions: `${CORA}
+This Instagram caption needs its match so it can be made.
+${ask}
+Reply ONLY with JSON: {${fields.map(f => `"${f}":""`).join(',')}}`,
+    input: `THE STORY: ${r.title}
+${cut(fullStory(r), 6000)}
+
+THE CAPTION:
+${p.text}`,
+  }))) as PiecePair
+  return Object.fromEntries(fields.map(f => [f, String(out[f] ?? '').trim()])) as PiecePair
+}
+
+export async function pairPiece(id: string, key: string): Promise<StoryRoom | { error: string }> {
+  const r = getRoom(id); if (!r) return { error: 'No such story.' }
+  const p = r.pieces.find(x => x.key === key); if (!p) return { error: 'No such piece.' }
+  if (!PAIRED[key]) return { error: 'That piece doesn’t need a match.' }
+  let pair: PiecePair
+  try { pair = await writePair(r, p) } catch (e) { return { error: `Cora couldn’t write it (${e instanceof Error ? e.message : 'no answer'}).` } }
+  const r2 = getRoom(id)!; const p2 = r2.pieces.find(x => x.key === key)!
+  p2.pair = { ...(p2.pair ?? {}), ...pair }
+  return save(r2)
 }
 
 export async function reworkPiece(id: string, key: string, note: string): Promise<StoryRoom | { error: string }> {
@@ -258,8 +303,11 @@ export async function reworkPiece(id: string, key: string, note: string): Promis
     })).trim()
   } catch (e) { return { error: `Cora couldn’t rework it (${e instanceof Error ? e.message : 'no answer'}).` } }
   if (!text) return { error: 'The rework came back empty. Try again.' }
+  let pair: PiecePair | null = null
+  if (PAIRED[key]) { try { pair = await writePair({ ...r }, { ...p, text }) } catch { /* keep the old match */ } }
   const r2 = getRoom(id)!; const p2 = r2.pieces.find(x => x.key === key)!
   p2.text = text; p2.edited = false
+  if (pair) p2.pair = { ...(p2.pair ?? {}), ...pair }
   r2.chat.push({ role: 'cora', text: `Reworked the ${p2.label.toLowerCase()}${note?.trim() ? `: “${cut(note.trim(), 80)}”` : ''}.`, at: now() })
   return save(r2)
 }
@@ -270,6 +318,7 @@ export function sendPiece(id: string, key: string): { room: StoryRoom; handoff_i
   const p = r.pieces.find(x => x.key === key); if (!p) return { error: 'No such piece.' }
   if (!p.sendable) return { error: 'This one is Cora’s notes for you, not a post.' }
   if (p.sent) return { error: `Already with Cap (card #${p.sent.content_id}).` }
+  if (key === 'ig_story' && !p.pair?.script?.trim()) return { error: 'Write its script first (the ✨ button), so it can go to Content Day.' }
   const text = p.text.trim(); if (!text) return { error: 'The piece is empty.' }
   const kept = r.hooks.find(h => h.kept)?.text ?? r.hooks[0]?.text ?? ''
   const base = { status: 'idea' as const, tags: ['story-room', `room-${r.id}`, `piece-${key}`], river_source: 'story-room', source_context: cut(fullStory(r), 4000),
@@ -281,6 +330,12 @@ export function sendPiece(id: string, key: string): { room: StoryRoom; handoff_i
     : key === 'carousel' ? createContent({ ...base, title: cut(`${r.title} · carousel`, 120), onscreen_text: text, description: '', type: 'carousel' as ContentType, platforms: [] })
     : key === 'tiktok' ? createContent({ ...base, title: cut(`${r.title} · reel`, 120), onscreen_text: text, script: text, description: '', type: 'video' as ContentType, platforms: [] })
     : key === 'standup' ? createContent({ ...base, title: cut(`${r.title} · stand-up bit`, 120), script: text, description: '', type: 'video' as ContentType, platforms: [] })
+    : key === 'ig_short' ? createContent({ ...base, title: cut(`${r.title} · b-roll reel`, 120), onscreen_text: p.pair?.onscreen?.trim() || kept, description: text,
+        type: 'video' as ContentType, platforms: ['instagram'], image_prompt: p.pair?.broll ?? '',
+        notes: `${base.notes}\nFormat: b-roll reel (no talking).${p.pair?.broll?.trim() ? `\nWhat to film: ${p.pair.broll.trim().replace(/\n+/g, ' ')}` : ''}` })
+    : key === 'ig_story' ? createContent({ ...base, title: cut(`${r.title} · to camera`, 120), onscreen_text: kept, description: text, script: p.pair?.script ?? '',
+        type: 'video' as ContentType, platforms: ['instagram'], shoot_format: 'talking_head',
+        notes: `${base.notes}\nFormat: talking head.${p.pair?.script?.trim() ? ' The script is on the card: it shows up on Content Day to film, in the order of its calendar date.' : ''}` })
     : createContent({ ...base, title: cut(`${r.title} · ${p.label}`, 120), onscreen_text: kept, description: text, type: 'post' as ContentType, platforms: [] })
   const h = openHandoff({ kind: 'piece', from: 'mandi', to: 'cap', content_id: card.id,
     what: cut(`Cora’s Story Room, “${r.title}”: the ${p.label.toLowerCase()}. Mandi wants it on the calendar. Pick the account and the date.`, 300),

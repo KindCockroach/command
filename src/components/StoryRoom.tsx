@@ -12,7 +12,8 @@ type Chapter = { id: string; text: string; at: string; kind: 'original' | 'chapt
 type Turn = { role: 'cora' | 'mandi'; text: string; at: string }
 type Hook = { id: string; text: string; why?: string; kept?: boolean }
 type Read = { holds: boolean; why: string; serves: string[]; missing: string[]; at: string }
-type Piece = { key: string; label: string; text: string; sendable: boolean; edited?: boolean; sent?: { content_id: number; handoff_id: string; at: string } | null }
+type Pair = { onscreen?: string; broll?: string; script?: string }
+type Piece = { key: string; label: string; text: string; pair?: Pair; sendable: boolean; edited?: boolean; sent?: { content_id: number; handoff_id: string; at: string } | null }
 type Room = { id: string; title: string; core: boolean; note_id: number | null; chapters: Chapter[]; chat: Turn[]; hooks: Hook[]; read: Read | null; pieces: Piece[]; kit_at: string | null; created_at: string; updated_at: string }
 type NoteLite = { id: number; title: string; body: string; tags?: string[] }
 
@@ -31,6 +32,25 @@ function CopyIt({ text }: { text: string }) {
   return <button style={ghost} onClick={() => { navigator.clipboard.writeText(text); setOk(true); setTimeout(() => setOk(false), 1500) }}>
     {ok ? <CheckCheck size={12} color="#3DAA7C" /> : <Copy size={12} />} {ok ? 'Copied' : 'Copy'}
   </button>
+}
+
+const PAIR_FIELDS: Record<string, { field: keyof Pair; label: string; rows: number }[]> = {
+  ig_short: [{ field: 'onscreen', label: 'On-screen text (over the b-roll)', rows: 2 }, { field: 'broll', label: 'B-roll to film', rows: 2 }],
+  ig_story: [{ field: 'script', label: 'Script: say this to camera (goes to Content Day)', rows: 8 }],
+}
+
+// The caption's match: editable, saves when you click away.
+function PairField({ room, piece, field, title, rows, onRoom }: { room: Room; piece: Piece; field: keyof Pair; title: string; rows: number; onRoom: (r: Room) => void }) {
+  const initial = piece.pair?.[field] ?? ''
+  const [v, setV] = useState(initial)
+  useEffect(() => { setV(initial) }, [initial])
+  return (
+    <div style={{ marginTop: '10px' }}>
+      <p style={{ ...label, marginBottom: '4px' }}>{title}</p>
+      <textarea className="qc-input" value={v} onChange={e => setV(e.target.value)} rows={Math.max(rows, rowsFor(v, rows, 16))} style={{ fontSize: '14px', resize: 'vertical', fontWeight: field === 'onscreen' ? 700 : 400 }}
+        onBlur={async () => { if (v !== initial) { const r = await call({ action: 'edit_piece', id: room.id, key: piece.key, field, text: v }); if (r.room) onRoom(r.room) } }} />
+    </div>
+  )
 }
 
 // One Full Send piece: editable in place (saves when you click away), 📅 to Cap, ✏️ rework with Cora.
@@ -66,6 +86,19 @@ function PieceBox({ room, piece, onRoom }: { room: Room; piece: Piece; onRoom: (
       <textarea className="qc-input" value={text} onChange={e => setText(e.target.value)} onBlur={saveText} rows={rowsFor(text)} disabled={busy === 'rework'}
         style={{ fontSize: '14px', resize: 'vertical' }} />
       {busy === 'save' && <p style={{ fontSize: '11px', color: 'var(--text-subtle)', marginTop: '4px' }}>Saving…</p>}
+      {PAIR_FIELDS[piece.key] && (() => {
+        const fields = PAIR_FIELDS[piece.key]
+        const missing = fields.some(f => !(piece.pair?.[f.field] ?? '').trim())
+        return <>
+          {fields.filter(f => (piece.pair?.[f.field] ?? '').trim() || !missing).map(f => <PairField key={f.field} room={room} piece={piece} field={f.field} title={f.label} rows={f.rows} onRoom={onRoom} />)}
+          {missing && (
+            <button style={{ ...ghost, marginTop: '10px', borderColor: 'var(--purple)', color: 'var(--purple)' }} disabled={!!busy} onClick={() => act('pair', { action: 'pair' })}>
+              {busy === 'pair' ? <><Loader2 size={12} className="spin" /> Cora is writing it…</> : <><Sparkles size={12} /> {piece.key === 'ig_short' ? 'Write the matching on-screen text + b-roll' : 'Write the matching script'}</>}
+            </button>
+          )}
+        </>
+      })()}
+      {piece.sent && <p style={{ fontSize: '11px', color: 'var(--text-subtle)', marginTop: '6px' }}>Changes here don’t reach card #{piece.sent.content_id} anymore; edit the card itself.{piece.key === 'ig_story' ? ' Its script is on Content Day, in the order of its calendar date.' : ''}</p>}
       {reworkOpen && (
         <div style={{ display: 'flex', gap: '6px', marginTop: '8px' }}>
           <input className="qc-input" value={note} onChange={e => setNote(e.target.value)} placeholder='Tell Cora what to change: "shorter", "open on the hospital", "funnier ending"…'
