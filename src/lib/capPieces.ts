@@ -43,7 +43,7 @@ type Out = { action?: string; reason?: string; account_id?: string; date?: strin
 
 export async function runCapPiece(h0: Handoff) {
   const h = readDb().handoffs?.find(x => x.id === h0.id)
-  if (!h || h.status !== 'open') return
+  if (!h || h.status === 'done') return   // open, or failed and retried
   startAttempt(h.id)
   const db = readDb()
   const t = today()
