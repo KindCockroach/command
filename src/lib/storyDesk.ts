@@ -44,6 +44,10 @@ export function sendStory(data: { text: string; goal: string; campaign?: string;
   db.stories ??= []
   db.stories.push(story)
   writeDb(db)
+  // Bank Mandi's original, word for word, before Cora touches it (only the story she sent, not Cora's split parts).
+  if (!story.parent_id) {
+    try { createNote({ title: cut(`📖 Story to Cora (my original): ${story.title}`, 120), body: `${raw}\n\n— Sent to Cora ${now.slice(0, 10)} · goal: ${story.goal} · campaign: ${story.campaign}`, category: 'idea', source: 'mine', tags: ['story', 'my-original', 'cora'], pinned: false }) } catch { /* banking is best-effort */ }
+  }
   const handoff = openHandoff({ kind: 'story', from: 'cap', to: 'cora', what: cut(`Form this story: ${story.title} (goal: ${story.goal})`, 280), ref: { type: 'story', id: story.id, label: story.title } })
   return { story, handoff }
 }
