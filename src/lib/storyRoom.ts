@@ -133,7 +133,7 @@ export async function coraRead(id: string): Promise<StoryRoom | { error: string 
   try {
     out = JSON.parse(extractJsonObject(await fableText({ job: 'plan_judge', json: true, useClaude: true, maxTokens: 2500,
       instructions: `${CORA}
-Mandi just gave you a story. Read ALL of it and give her your honest read:
+Mandi just gave you a story. Read ALL of it and give her your honest read. Write every field TO her (you, your), never about her in the third person:
 - holds: does it hold as a story (a turn, a stranger would care, it's hers to tell)?
 - why: one or two plain sentences on what makes it matter (or what's keeping it from holding).
 - serves: which of her CURRENT campaigns, accounts and goals (from the map below) this story can feed, each as one short line "where — how".
