@@ -1235,6 +1235,7 @@ export type Db = {
   cap_directions?: CapDirection[]                                                        // Cap's standing/dated direction from Man's pieces (lib/capPieces.ts)
   story_pitches?: StoryPitch[]                                                           // Cora's story ideas from the Well
   story_seeds?: { at: string; count: number; seeds: string[] }                           // Cora's last read of the Well (pass 1)
+  story_rooms?: import('./storyRoom').StoryRoom[]                                       // Dec 2: Cora's Story Room (living stories + Full Send)
   story_interviews?: StoryInterview[]                                                    // Cora interviews Mandi for Medium stories
   approval_chats?: Record<string, { role: 'mandi' | 'cap'; text: string; at: string; handoff_id?: string | null }[]>   // Talk to Cap, per Approve item
   substack?: SubstackStore                                                               // Phase 6b: Loop 13
