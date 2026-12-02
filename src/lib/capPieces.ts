@@ -8,7 +8,7 @@
 //   ask       — only a fact only Mandi has; it goes to her as one short question
 // Pieces run one at a time (a queue), so two never write the database over each other.
 
-import { readDb, writeDb, branchOfAccount, logActivity, type Handoff, type CapDirection, type BranchId } from './db'
+import { readDb, writeDb, branchOfAccount, logActivity, createContent, type Handoff, type CapDirection, type BranchId } from './db'
 import { startAttempt, completeHandoff, failHandoff } from './handoffs'
 import { fableText } from './fable'
 import { cut, extractJsonObject } from './jsonkit'
@@ -79,33 +79,17 @@ DIRECTION BOOK NOW:\n${book.map(d => `- ${d.text}${d.until ? ` (through ${d.unti
   const act = out.action
   const validAcct = (id?: string | null) => id && accounts.some(a => a.id === id) ? id : null
 
-  if (act === 'place' && card) {
-    const acctId = validAcct(out.account_id) ?? card.account_id ?? null
-    if (!acctId) return failHandoff(h.id, 'Cap wanted to place the card but named no account. Retry.')
-    if (onCal) return completeHandoff(h.id, 'cap', `Already on the calendar for ${onCal.date}. ${reason}`.trim(), [{ type: 'card', id: card.id, label: card.title }])
-    const d = readDb()
-    const c = d.content.find(x => x.id === card.id)!
-    c.account_id = acctId
-    if (c.status === 'archived' || c.status === 'held') c.status = 'idea'
-    const from = out.date && /^\d{4}-\d{2}-\d{2}$/.test(out.date) && out.date >= t ? out.date : t
-    // Take an empty planned slot for that account (Cap's placeholder: no script, no footage), earliest from that date.
-    const byId = new Map(d.content.map(x => [x.id, x]))
-    const slot = (d.calendar_items ?? []).filter(i => i.account_id === acctId && i.slot === 'post' && i.date >= from && i.date <= addDays(from, 21))
-      .sort((a, b) => a.date.localeCompare(b.date))
-      .find(i => { const x = byId.get(i.content_id); return x && x.river_source === 'cap-plan' && !x.script && !x.media_url && !(x.media_urls ?? []).length && (x.status === 'idea' || x.status === 'in_progress') })
-    let where: string
-    if (slot) {
-      const blank = byId.get(slot.content_id)!
-      blank.status = 'archived'; blank.notes = `${blank.notes ?? ''}\nCap gave this slot to Mandi's card #${c.id} (“${c.title}”).`.trim()
-      slot.content_id = c.id
-      c.scheduled_at = null
-      where = `on ${slot.date}, in place of an empty planned slot`
-    } else where = `the next open ${accounts.find(a => a.id === acctId)?.handle ?? acctId} slot (the next calendar fill uses it first)`
-    writeDb(d)
-    logActivity({ type: 'plan', title: `Cap placed “${cut(c.title, 60)}”`, detail: `${where}. ${reason}`, icon: '🗓️', source: 'cap', account_id: acctId, content_id: c.id })
-    return completeHandoff(h.id, 'cap', `Placed “${cut(c.title, 60)}” for ${accounts.find(a => a.id === acctId)?.handle ?? acctId}: ${where}. ${reason}`.trim(), [{ type: 'card', id: c.id, label: c.title }])
+  if (act === 'place') {
+    const acctId = validAcct(out.account_id) ?? card?.account_id ?? null
+    if (!acctId) return failHandoff(h.id, 'Cap wanted to place it but named no account. Retry.')
+    // A post idea with no card yet: Cap makes the idea card first (her words ride on it), then places it.
+    if (!card) {
+      const made = createContent({ title: cut((h.what ?? 'Post idea').replace(/\s*\(Commander’s reading\)\s*$/, ''), 120), status: 'idea', type: 'post', account_id: acctId, river_source: 'cap-piece',
+        notes: `From Man, via Cap (${h.created_at.slice(0, 10)}). ${reason}`, ...(h.note ? { source_context: cut(h.note, 1500) } : {}) })
+      return placeCard(h, made.id, acctId, out.date, reason, accounts, t)
+    }
+    return placeCard(h, card.id, acctId, out.date, reason, accounts, t)
   }
-
   if (act === 'direction' && out.direction?.text?.trim()) {
     const dr = out.direction
     const branch: BranchId | null = dr.branch === 'wfh' || dr.branch === 'joyful_media' ? dr.branch : null
@@ -131,6 +115,33 @@ DIRECTION BOOK NOW:\n${book.map(d => `- ${d.text}${d.until ? ` (through ${d.unti
   if (act === 'done') return completeHandoff(h.id, 'cap', `Already covered. ${reason}`.trim())
   if (act === 'outdated') return completeHandoff(h.id, 'cap', `Closed as outdated. ${reason}`.trim())
   return failHandoff(h.id, `Cap’s answer didn’t fit (${act || 'no action'}${act === 'place' && !card ? ', and there is no card to place' : ''}). Retry.`)
+}
+
+function placeCard(h: Handoff, cardId: number, acctId: string, date: string | undefined, reason: string, accounts: { id: string; handle: string }[], t: string) {
+  const onCal = (readDb().calendar_items ?? []).find(i => i.content_id === cardId)
+  const card = readDb().content.find(x => x.id === cardId)!
+  if (onCal) return completeHandoff(h.id, 'cap', `Already on the calendar for ${onCal.date}. ${reason}`.trim(), [{ type: 'card', id: card.id, label: card.title }])
+  const d = readDb()
+  const c = d.content.find(x => x.id === cardId)!
+  c.account_id = acctId
+  if (c.status === 'archived' || c.status === 'held') c.status = 'idea'
+  const from = date && /^\d{4}-\d{2}-\d{2}$/.test(date) && date >= t ? date : t
+  // Take an empty planned slot for that account (Cap's placeholder: no script, no footage), earliest from that date.
+  const byId = new Map(d.content.map(x => [x.id, x]))
+  const slot = (d.calendar_items ?? []).filter(i => i.account_id === acctId && i.slot === 'post' && i.date >= from && i.date <= addDays(from, 21))
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .find(i => { const x = byId.get(i.content_id); return x && x.river_source === 'cap-plan' && !x.script && !x.media_url && !(x.media_urls ?? []).length && (x.status === 'idea' || x.status === 'in_progress') })
+  let where: string
+  if (slot) {
+    const blank = byId.get(slot.content_id)!
+    blank.status = 'archived'; blank.notes = `${blank.notes ?? ''}\nCap gave this slot to Mandi's card #${c.id} (“${c.title}”).`.trim()
+    slot.content_id = c.id
+    c.scheduled_at = null
+    where = `on ${slot.date}, in place of an empty planned slot`
+  } else where = `the next open ${accounts.find(a => a.id === acctId)?.handle ?? acctId} slot (the next calendar fill uses it first)`
+  writeDb(d)
+  logActivity({ type: 'plan', title: `Cap placed “${cut(c.title, 60)}”`, detail: `${where}. ${reason}`, icon: '🗓️', source: 'cap', account_id: acctId, content_id: c.id })
+  return completeHandoff(h.id, 'cap', `Placed “${cut(c.title, 60)}” for ${accounts.find(a => a.id === acctId)?.handle ?? acctId}: ${where}. ${reason}`.trim(), [{ type: 'card', id: c.id, label: c.title }])
 }
 
 /** Every open piece for Cap, oldest first (the daily safety net and the backlog run). */
