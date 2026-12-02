@@ -7,6 +7,8 @@
 // says what changed, how it got better, and EXACTLY where it tangled. "Review" = Ed's full read + an improved
 // revision of HER revision. "Send to Cap" = Cap places + schedules it. Post it / Send to Cap teach every
 // writer from her edit (voice lessons). Nothing here moves the page while she types.
+// Dec 2: several photos at once (up to 10, a carousel): pick or drop them together, add more, remove any.
+// Ed reads them all, in order; it's one card. A video stays one at a time (it gets transcribed).
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { UploadCloud, X, Copy, CheckCircle2, Loader2, Send, Sparkles, CalendarPlus, AlertTriangle } from 'lucide-react'
 import { uploadBig } from '@/lib/uploadBig'
@@ -19,6 +21,8 @@ const CHIPS: { k: keyof Wants; label: string }[] = [
   { k: 'caption', label: 'Caption' }, { k: 'hashtags', label: 'Hashtags' }, { k: 'onscreen', label: 'On-screen text' }, { k: 'cta', label: 'CTA' }, { k: 'sound', label: 'Sound' },
 ]
 const WANTS_KEY = 'rise-qc-wants'
+const MAX_IMGS = 10
+type Img = { key: string; name: string; preview: string; url: string; pct: number | null; err?: boolean }
 type Acct = { id: string; handle: string; status: string; mirrors_account_id?: string | null }
 type Result = { card: ContentPiece; account: { id: string; handle: string; why: string }; cta_basis: string; note_id?: number | null }
 type Fields = { onscreen_text: string; description: string }
@@ -45,6 +49,8 @@ export default function QuickCaption() {
   const [pct, setPct] = useState<number | null>(null)
   const [frames, setFrames] = useState<string[]>([])
   const [handoff, setHandoff] = useState<{ name: string; type: string } | null>(null)   // media sent from the Media library
+  const [imgs, setImgs] = useState<Img[]>([])   // photos (one or many); a video uses file/mediaUrl above
+  const moreRef = useRef<HTMLInputElement>(null)
   const [context, setContext] = useState('')
   const [wants, setWants] = useState<Wants>({ caption: true, hashtags: true, onscreen: true, cta: true, sound: false })
   const [accounts, setAccounts] = useState<Acct[]>([])
@@ -89,7 +95,8 @@ export default function QuickCaption() {
         const h = JSON.parse(raw) as { url: string; name: string; type: string }
         if (!h.url) return
         setFile(null); setRes(null); setPosted(false); setFrames([])
-        setMediaUrl(h.url); setPreview(h.url); setHandoff({ name: h.name || 'From your Media library', type: h.type === 'video' ? 'video/mp4' : h.type === 'image' ? 'image/jpeg' : '' })
+        if (h.type === 'image') { setHandoff(null); setMediaUrl(''); setPreview(''); setImgs(v => [...v, { key: `h${Date.now()}`, name: h.name || 'From your Media library', preview: h.url, url: h.url, pct: null }].slice(0, MAX_IMGS)); return }
+        setImgs([]); setMediaUrl(h.url); setPreview(h.url); setHandoff({ name: h.name || 'From your Media library', type: h.type === 'video' ? 'video/mp4' : '' })
       } catch { /* no handoff */ }
     }
     load()
@@ -103,19 +110,42 @@ export default function QuickCaption() {
   useEffect(() => { grow(onRef.current, 200) }, [ed.onscreen_text, res])
   useEffect(() => { grow(capRef.current, 520) }, [ed.description, res])
 
+  // Several files at once: photos are added (up to 10); a video replaces everything (one video per post).
+  const acceptMany = (list: FileList | File[] | null | undefined) => {
+    const all = Array.from(list ?? [])
+    if (!all.length) return
+    const video = all.find(f => f.type.startsWith('video'))
+    if (video) { if (all.length > 1) setError('A video goes on its own, so I took just the video. For a carousel, pick photos only.'); void accept(video); return }
+    const photos = all.filter(f => f.type.startsWith('image'))
+    if (!photos.length) { setError('That isn’t a photo or video.'); return }
+    setFile(null); setHandoff(null); setPreview(''); setMediaUrl(''); setFrames([]); setRes(null); setPosted(false); setError('')
+    const room = MAX_IMGS - imgs.length
+    if (room <= 0) { setError(`That’s the most for one post (${MAX_IMGS} photos).`); return }
+    if (photos.length > room) setError(`One post holds up to ${MAX_IMGS} photos, so I added the first ${room}.`)
+    const added: Img[] = photos.slice(0, room).map((f, i) => ({ key: `${Date.now()}-${i}-${f.name}`, name: f.name, preview: URL.createObjectURL(f), url: '', pct: 0 }))
+    setImgs(v => [...v, ...added])
+    added.forEach((it, i) => {
+      const f = photos[i]
+      uploadBig(f, 'media', p => setImgs(v => v.map(x => x.key === it.key ? { ...x, pct: p.pct } : x)))
+        .then(({ publicUrl }) => setImgs(v => v.map(x => x.key === it.key ? { ...x, url: publicUrl, pct: null } : x)))
+        .catch(() => setImgs(v => v.map(x => x.key === it.key ? { ...x, pct: null, err: true } : x)))
+    })
+  }
+  const removeImg = (key: string) => setImgs(v => v.filter(x => x.key !== key))
   const accept = async (f: File) => {
-    setFile(f); setHandoff(null); setPreview(URL.createObjectURL(f)); setMediaUrl(''); setFrames([]); setError(''); setRes(null); setPosted(false)
+    setImgs([]); setFile(f); setHandoff(null); setPreview(URL.createObjectURL(f)); setMediaUrl(''); setFrames([]); setError(''); setRes(null); setPosted(false)
     if (f.type.startsWith('video')) extractFrames(f).then(fr => setFrames(fr.slice(0, 8))).catch(() => {})
     setPct(0)
     try { const { publicUrl } = await uploadBig(f, 'media', p => setPct(p.pct)); setMediaUrl(publicUrl) }
     catch (e) { setError(`Upload didn’t finish: ${e instanceof Error ? e.message : 'failed'}. You can still write from your context.`) }
     finally { setPct(null) }
   }
-  const clearMedia = () => { setFile(null); setHandoff(null); setPreview(''); setMediaUrl(''); setFrames([]); if (inputRef.current) inputRef.current.value = '' }
+  const clearMedia = () => { setImgs([]); setFile(null); setHandoff(null); setPreview(''); setMediaUrl(''); setFrames([]); if (inputRef.current) inputRef.current.value = '' }
   const clearEdit = () => { setOrig(null); setCheck(null); setReview(null); setSent(false); lastChecked.current = ''; seq.current++ }
   const reset = () => { clearMedia(); setContext(''); setRes(null); setError(''); setPosted(false); setStep(''); clearEdit() }
 
-  const mType = file?.type || handoff?.type || ''
+  const imgUrls = imgs.filter(x => x.url).map(x => x.url)
+  const mType = imgs.length ? 'image/jpeg' : file?.type || handoff?.type || ''
   const run = async () => {
     setError(''); setRes(null); setPosted(false); clearEdit()
     try {
@@ -127,7 +157,7 @@ export default function QuickCaption() {
       }
       setStep('Cap checks the plan, Ed writes…')
       const r = await fetch('/api/quick-caption', { method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ context, wants, mediaUrl: mediaUrl || undefined, mediaType: mType || undefined, frames: frames.length ? frames : undefined, transcript: transcript || undefined, accountId: accountId || undefined }) })
+        body: JSON.stringify({ context, wants, mediaUrl: (imgs.length ? imgUrls[0] : mediaUrl) || undefined, mediaUrls: imgUrls.length ? imgUrls : undefined, mediaType: mType || undefined, frames: frames.length ? frames : undefined, transcript: transcript || undefined, accountId: accountId || undefined }) })
       const d = await r.json()
       if (!r.ok || d?.error) setError(d?.error || 'That didn’t work. Try again.')
       else { const f = fieldsOf(d.card); clearEdit(); setOrig(f); setEd(f); setMine(f); setRes(d); window.dispatchEvent(new Event('rise-data-changed')) }
@@ -220,7 +250,8 @@ export default function QuickCaption() {
   }
 
   const busy = !!step
-  const ready = (!!context.trim() || !!file || !!mediaUrl) && Object.values(wants).some(Boolean) && pct === null && !busy
+  const uploading = imgs.some(x => x.pct !== null)
+  const ready = (!!context.trim() || !!file || !!mediaUrl || imgUrls.length > 0) && Object.values(wants).some(Boolean) && pct === null && !uploading && !busy
   const isVideo = mType.startsWith('video')
 
   return (
@@ -233,12 +264,33 @@ export default function QuickCaption() {
       {!res && (
         <>
           {/* 1. Media */}
-          {!file && !handoff ? (
-            <label className="qc-drop" onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); const f = e.dataTransfer.files?.[0]; if (f) accept(f) }}>
+          {imgs.length > 0 ? (
+            <div className="qc-imgs" onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); acceptMany(e.dataTransfer.files) }}>
+              <p className="qc-sub">{imgs.length} photo{imgs.length === 1 ? '' : 's'}{imgs.length > 1 ? ' · one carousel post, in this order' : ''}{uploading ? ' · uploading…' : ''}</p>
+              <div className="qc-grid">
+                {imgs.map((x, i) => (
+                  <div key={x.key} className={`qc-thumb${x.err ? ' bad' : ''}`}>
+                    <img src={x.preview} alt={`Photo ${i + 1}`} />
+                    <span className="qc-n">{i + 1}</span>
+                    {x.pct !== null && <span className="qc-bar"><span style={{ width: `${x.pct}%` }} /></span>}
+                    {x.err && <span className="qc-terr">Didn’t upload</span>}
+                    <button type="button" className="qc-tx" aria-label={`Remove photo ${i + 1}`} onClick={() => removeImg(x.key)}><X size={14} /></button>
+                  </div>
+                ))}
+                {imgs.length < MAX_IMGS && (
+                  <label className="qc-thumb qc-add">
+                    <UploadCloud size={20} aria-hidden /><span>Add more</span>
+                    <input ref={moreRef} type="file" accept="image/*" multiple hidden onChange={e => { acceptMany(e.target.files); e.target.value = '' }} />
+                  </label>
+                )}
+              </div>
+            </div>
+          ) : !file && !handoff ? (
+            <label className="qc-drop" onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); acceptMany(e.dataTransfer.files) }}>
               <UploadCloud size={26} aria-hidden />
-              <span className="qc-drop-main">Add your photo or video</span>
-              <span className="qc-drop-sub">Tap to pick or record · drop it here on a computer · a video gets transcribed</span>
-              <input ref={inputRef} type="file" accept="image/*,video/*" hidden onChange={e => { const f = e.target.files?.[0]; if (f) accept(f) }} />
+              <span className="qc-drop-main">Add your photos or video</span>
+              <span className="qc-drop-sub">Tap to pick or record · pick up to {MAX_IMGS} photos at once for a carousel · a video gets transcribed</span>
+              <input ref={inputRef} type="file" accept="image/*,video/*" multiple hidden onChange={e => { acceptMany(e.target.files); e.target.value = '' }} />
             </label>
           ) : (
             <div className="qc-media">

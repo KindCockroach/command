@@ -19,6 +19,6 @@ export async function POST(req: NextRequest) {
     return 'error' in r ? NextResponse.json(r, { status: 400 }) : NextResponse.json(r)
   }
   const r = await quickCaption({ context: String(b?.context ?? ''), wants: { caption: !!b?.wants?.caption, hashtags: !!b?.wants?.hashtags, onscreen: !!b?.wants?.onscreen, cta: !!b?.wants?.cta, sound: !!b?.wants?.sound },
-    mediaUrl: b?.mediaUrl || undefined, mediaType: b?.mediaType || undefined, frames: Array.isArray(b?.frames) ? b.frames : undefined, transcript: b?.transcript || undefined, accountId: b?.accountId || undefined })
+    mediaUrl: b?.mediaUrl || undefined, mediaUrls: Array.isArray(b?.mediaUrls) ? b.mediaUrls.filter((u: unknown) => typeof u === 'string' && u).slice(0, 10) : undefined, mediaType: b?.mediaType || undefined, frames: Array.isArray(b?.frames) ? b.frames : undefined, transcript: b?.transcript || undefined, accountId: b?.accountId || undefined })
   return 'error' in r ? NextResponse.json(r, { status: 400 }) : NextResponse.json(r)
 }

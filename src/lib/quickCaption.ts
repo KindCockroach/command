@@ -19,7 +19,7 @@ import { weekStart } from './capacity'
 import { withHashtags } from './hashtags'
 
 export type QuickWants = { caption: boolean; hashtags: boolean; onscreen: boolean; cta: boolean; sound: boolean }
-export type QuickInput = { context: string; wants: QuickWants; mediaUrl?: string; mediaType?: string; frames?: string[]; transcript?: string; accountId?: string }
+export type QuickInput = { context: string; wants: QuickWants; mediaUrl?: string; mediaUrls?: string[]; mediaType?: string; frames?: string[]; transcript?: string; accountId?: string }
 export type QuickResult = { card: ContentPiece; account: { id: string; handle: string; why: string }; cta_basis: string; note_id: number | null }
 
 const todayCT = () => new Date(Date.now() - 6 * 3600000).toISOString().slice(0, 10)
@@ -46,7 +46,7 @@ const addDays = (d: string, n: number) => new Date(Date.parse(d + 'T00:00:00Z') 
 export async function quickCaption(inp: QuickInput): Promise<QuickResult | { error: string }> {
   const context = (inp.context ?? '').trim()
   const w = inp.wants
-  if (!context && !inp.transcript?.trim() && !inp.mediaUrl) return { error: 'Add the media or a line of context first.' }
+  if (!context && !inp.transcript?.trim() && !inp.mediaUrl && !inp.mediaUrls?.length) return { error: 'Add the media or a line of context first.' }
   if (!w.caption && !w.hashtags && !w.onscreen && !w.cta && !w.sound) return { error: 'Tick at least one thing you need.' }
 
   // Her raw context is ALWAYS banked in Notes first (Dec 2), even if the writing fails after.
@@ -56,7 +56,10 @@ export async function quickCaption(inp: QuickInput): Promise<QuickResult | { err
   const live = (db.brand_accounts ?? []).filter(a => a.status === 'active' && !a.mirrors_account_id)
   const fixed = inp.accountId ? live.find(a => a.id === inp.accountId) ?? (db.brand_accounts ?? []).find(a => a.id === inp.accountId) : null
   const isVideo = (inp.mediaType ?? '').startsWith('video')
-  const isImage = (inp.mediaType ?? '').startsWith('image') && !!inp.mediaUrl
+  // Dec 2: one photo or several (a carousel, in her order).
+  const photos = (inp.mediaUrls?.length ? inp.mediaUrls : inp.mediaUrl ? [inp.mediaUrl] : []).filter(Boolean).slice(0, 10)
+  const isImage = (inp.mediaType ?? '').startsWith('image') && photos.length > 0
+  const isCarousel = isImage && photos.length > 1
   const frames = Array.isArray(inp.frames) ? inp.frames.slice(0, 8) : []
 
   // Step 1 (Cap, only when she didn't choose): the one account this belongs on. Cheap, text only.
@@ -83,7 +86,7 @@ export async function quickCaption(inp: QuickInput): Promise<QuickResult | { err
   let out: { onscreen_text?: string; caption?: string; cta?: string; hashtags?: string } = {}
   if (fields.length) {
     try {
-      const raw = await fableText({ job: 'write_short', useClaude: true, json: true, maxTokens: 1500, imageUrls: [...(isImage ? [inp.mediaUrl!] : []), ...frames],
+      const raw = await fableText({ job: 'write_short', useClaude: true, json: true, maxTokens: 1500, imageUrls: [...(isImage ? photos : []), ...frames],
         instructions: `You are Ed. ${ROLE_LINES.ed}
 Mandi made this herself (a one-off from her own brain). Write ONLY what she asked for. Keep her words where she gave them; don't invent a story she didn't tell.
 ${craftFor(acct.id)}
@@ -92,7 +95,7 @@ CAP'S PLAN (the CTA falls in line with this, even for a one-off):
 ${plan}
 ${NO_CROSS_PROMOTION}
 Reply ONLY with JSON containing exactly these keys: {${fields.join(', ')}}`,
-        input: `ACCOUNT: ${acct.handle} (${acct.platform})\nHER CONTEXT: ${context || '(none, read the media)'}\n${inp.transcript ? `\nWHAT SHE SAYS IN THE VIDEO (transcript):\n${cut(inp.transcript, 4000)}` : ''}${frames.length ? `\n\nThe ${frames.length} images are frames from her video, in order.` : ''}` })
+        input: `ACCOUNT: ${acct.handle} (${acct.platform})\nHER CONTEXT: ${context || '(none, read the media)'}\n${inp.transcript ? `\nWHAT SHE SAYS IN THE VIDEO (transcript):\n${cut(inp.transcript, 4000)}` : ''}${frames.length ? `\n\nThe ${frames.length} images are frames from her video, in order.` : ''}${isCarousel ? `\n\nThis is a CAROUSEL: the ${photos.length} images are its slides, in her order. Write for the whole set (the on-screen text is for slide 1).` : ''}` })
       out = JSON.parse(extractJsonObject(raw))
     } catch (e) { return { error: `Ed couldn’t write it: ${e instanceof Error ? e.message : 'no answer'}. Try again.` } }
   }
@@ -102,13 +105,13 @@ Reply ONLY with JSON containing exactly these keys: {${fields.join(', ')}}`,
     title: cut((out.onscreen_text || context || 'Quick caption').split('\n')[0], 70),
     description: hashtags ? withHashtags(caption, hashtags) : caption,
     status: 'ready',
-    type: isVideo ? 'video' : isImage ? 'image' : 'post',
+    type: isVideo ? 'video' : isCarousel ? 'carousel' : isImage ? 'image' : 'post',
     platforms: [acct.platform].filter(Boolean),
     account_id: acct.id,
     onscreen_text: (out.onscreen_text ?? '').trim(),
     hashtags,
     transcript: inp.transcript ?? '',
-    ...(inp.mediaUrl ? { media_url: inp.mediaUrl, media_urls: [inp.mediaUrl] } : {}),
+    ...(isImage ? { media_url: photos[0], media_urls: photos } : inp.mediaUrl ? { media_url: inp.mediaUrl, media_urls: [inp.mediaUrl] } : {}),
     river_source: 'quick-caption',
     source_context: cut(context, 1200),
     notes: `Quick Caption.${noteId ? ` Her raw context: Note #${noteId}.` : ''} Asked for: ${Object.entries(w).filter(([, v]) => v).map(([k]) => k).join(', ')}.${out.cta ? ` CTA: ${out.cta.trim()}` : ''}\nCap's plan used: ${plan.replace(/\n/g, ' ')}`,
