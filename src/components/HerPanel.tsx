@@ -14,7 +14,7 @@ import { loadShared, saveShared, onReturn } from '@/lib/chatSync'
 
 type Turn = { role: 'mandi' | 'her'; text: string; at: string; handoff_ids?: string[]; spoken?: boolean }
 type Outcome = { id: string; kind: string; from: string; to: string; what: string; state: HandoffRow['state']; receipt: string | null; error: string | null; can_retry: boolean; content_id: number | null; created_at: string; updated_at: string; attempts?: number }
-type Thread = { id: string; title: string; turns: Turn[]; questions: { id: string; text: string; answered?: boolean }[]; updated_at: string; outcome: Outcome[] }
+type Thread = { id: string; title: string; turns: Turn[]; questions: { id: string; text: string; answered?: boolean; retired?: boolean; snooze_until?: string | null }[]; updated_at: string; outcome: Outcome[] }
 
 const KEY = 'rise-her-thread'
 
@@ -79,7 +79,7 @@ export default function HerPanel() {
   }
   const fresh = () => { setCur(null); pick(null); try { localStorage.removeItem(KEY) } catch { /* private mode */ } }
 
-  const openQs = cur?.questions.filter(q => !q.answered) ?? []
+  const openQs = cur?.questions.filter(q => !q.answered && !q.retired && !(q.snooze_until && q.snooze_until > new Date().toISOString())) ?? []
   // Receipts never show in the chat (11-29): what needs Mandi is in Home's "Needs you" panel,
   // everything else in Agents › Activity.
 
@@ -102,7 +102,7 @@ export default function HerPanel() {
           <p className="her-h">Pick up where you left off</p>
           {threads.slice(0, 5).map(t => {
             const bad = t.outcome.filter(o => o.state === 'failed' || o.state === 'stuck').length
-            const q = t.questions.filter(x => !x.answered).length
+            const q = t.questions.filter(x => !x.answered && !x.retired && !(x.snooze_until && x.snooze_until > new Date().toISOString())).length
             return (
               <button key={t.id} type="button" className="her-th" onClick={() => { open(t.id); pick(t.id) }}>
                 <b>{t.title}</b>

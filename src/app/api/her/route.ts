@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse, after } from 'next/server'
-import { herSay, getThreads, getThread } from '@/lib/her'
+import { herSay, getThreads, getThread, setQuestion } from '@/lib/her'
 import { runHandoff } from '@/lib/agentRun'
 
 export const dynamic = 'force-dynamic'
@@ -20,4 +20,13 @@ export async function POST(req: NextRequest) {
   // Commander reads the note after Her answers, so she isn't kept waiting.
   if (r.handoff && (r.handoff.kind === 'her_note' || r.handoff.kind === 'film_now')) { const id = r.handoff.id; after(async () => { await runHandoff(id) }) }
   return NextResponse.json(r)
+}
+
+// PATCH { question_id, action: 'retire' | 'snooze' | 'to_cap' } → close a question, ask again in a week, or hand it to Cap.
+export async function PATCH(req: NextRequest) {
+  const b = await req.json().catch(() => ({}))
+  const action = b.action === 'retire' || b.action === 'snooze' || b.action === 'to_cap' ? b.action : null
+  if (!b.question_id || !action) return NextResponse.json({ error: 'question_id and action (retire, snooze, to_cap) required' }, { status: 400 })
+  const r = setQuestion(String(b.question_id), action)
+  return 'error' in r ? NextResponse.json(r, { status: 400 }) : NextResponse.json(r)
 }

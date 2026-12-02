@@ -158,8 +158,8 @@ const stuck: Check = ({ db, today }, f) => {
   if (empty.length) f.push({ key: 'stuck:calendar-empty', area: 'stuck', level: 'agents', count: empty.length, title: `${empty.length} calendar item${empty.length > 1 ? 's passed their dates' : ' passed its date'} with no footage`, detail: empty.slice(0, 5).map(i => `${i.date}: ${titles.get(i.content_id) ?? `card ${i.content_id}`}`).join(' · '), fix: 'Cap re-dates or drops them at the next plan fill (his call). Film any you still want.' })
 
   // Questions Commander sent back that she never answered.
-  const qs = (db.her_threads ?? []).flatMap(t => t.questions.filter(q => !q.answered).map(q => ({ q, t }))).filter(x => ago(x.t.updated_at) > 3 * DAY)
-  if (qs.length) f.push({ key: 'stuck:questions', area: 'stuck', level: 'needs_you', count: qs.length, title: `${qs.length} question${qs.length > 1 ? 's' : ''} from Man still waiting on you`, detail: qs.slice(0, 3).map(x => cut(x.q.text, 80)).join(' · '), fix: 'Answer in Her (Home), or say “skip it” and she closes it.' })
+  const qs = (db.her_threads ?? []).flatMap(t => t.questions.filter(q => !q.answered && !q.retired && !(q.snooze_until && q.snooze_until > new Date().toISOString())).map(q => ({ q, t }))).filter(x => ago(x.t.updated_at) > 3 * DAY)
+  if (qs.length) f.push({ key: 'stuck:questions', area: 'stuck', level: 'needs_you', count: qs.length, title: `${qs.length} question${qs.length > 1 ? 's' : ''} from Man still waiting on you`, detail: qs.slice(0, 3).map(x => cut(x.q.text, 80)).join(' · '), fix: 'Answer in Her (Home), or in Approve press Cap’s call, Ask me next week, or Retire.' })
 }
 
 // ── Stale direction: goals, promotions, plans, the Brain, the database ──────

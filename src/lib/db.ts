@@ -224,7 +224,7 @@ export type HerThread = {
   id: string
   title: string
   turns: HerTurn[]
-  questions: { id: string; text: string; from: HandoffAgent; handoff_id?: string | null; answered?: boolean }[]
+  questions: { id: string; text: string; from: HandoffAgent; handoff_id?: string | null; answered?: boolean; retired?: boolean; snooze_until?: string | null; to_cap?: boolean }[]   // retired: she said don't ask. snooze_until: 'ask me again next week'. to_cap: she said it's Cap's call
   status: 'open' | 'closed'
   created_at: string
   updated_at: string

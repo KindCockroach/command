@@ -19,6 +19,7 @@ import { skillPrompt, noSkill } from './skills'
 import { addIdeas, ideaAsk } from './ideas'
 import { ROLE_LINES } from './roles'
 import { estimateWeek } from './capacity'
+import { cut } from './jsonkit'
 
 const nowIso = () => new Date().toISOString()
 const newId = (p: string) => `${p}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
@@ -119,7 +120,7 @@ export async function herSay(input: { text: string; thread_id?: string | null; s
 
   const goals = (db.goals ?? []).filter(g => g.active).slice(0, 8).map(g => `- ${g.title}`).join('\n')
   const history = t.turns.slice(-12, -1).map(x => `${x.role === 'mandi' ? 'MANDI' : 'HER'}: ${x.text.slice(0, 700)}`).join('\n')
-  const openQs = t.questions.filter(q => !q.answered).map(q => `- [${q.id}] from ${AGENT_LABEL[q.from]}: ${q.text}`).join('\n')
+  const openQs = t.questions.filter(isOpenQuestion).map(q => `- [${q.id}] from ${AGENT_LABEL[q.from]}: ${q.text}`).join('\n')
   const accts = db.brand_accounts.filter(a => a.status === 'active').map(a => `${a.handle} (${a.id})`).join(', ')
   const ctx = `ACTIVE GOALS:\n${goals || '(none)'}\n\nACCOUNTS: ${accts}\n\nDUE IN THE NEXT 3 DAYS AND NOT FILMED YET:\n${dueUnfilmed() || '(nothing)'}\n\nTHIS WEEK'S LOAD (your capacity estimate):\n${weekLoadLine()}\n\nTHE THREAD SO FAR:\n${history || '(new conversation)'}\n\nWHAT HAPPENED TO WHAT SHE HANDED OVER (live receipts):\n${outcomeText(threadId)}\n\nOPEN QUESTIONS FOR HER:\n${openQs || '(none)'}\n\nWHAT SHE JUST SAID${input.spoken ? ' (spoken, transcribed)' : ''}:\n${text}`
 
@@ -173,6 +174,29 @@ export async function herSay(input: { text: string; thread_id?: string | null; s
   return { thread: getThread(threadId), handoff, note_id: noteId }
 }
 
+// ── Questions for Mandi: open, snoozed ("ask me next week"), retired, or handed to Cap ──
+export const isOpenQuestion = (q: HerThread['questions'][number]) => !q.answered && !q.retired && !(q.snooze_until && q.snooze_until > nowIso())
+// Strategy and craft calls (hooks, angles, messaging fit, formats, scheduling) belong to Cap, never to her.
+export const isCapsCall = (q: string) => /\b(hooks?|messaging|strategy|strategic|align(s|ed|ment)?|captions?|angles?|headlines?|ctas?|best fits?|fits best|on[- ]brand|which (post|account|format|version|draft|script)|format|schedul\w*|calendar|post(ing)? time)\b/i.test(q)
+
+export function setQuestion(id: string, action: 'retire' | 'snooze' | 'to_cap'): { ok: true; handoff_id?: string } | { error: string } {
+  const db = readDb()
+  for (const t of db.her_threads ?? []) {
+    const q = t.questions.find(x => x.id === id)
+    if (!q) continue
+    if (q.answered || q.retired) return { error: 'That question is already closed.' }
+    if (action === 'retire') q.retired = true
+    else if (action === 'snooze') q.snooze_until = new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString()
+    t.updated_at = nowIso()
+    if (action !== 'to_cap') { writeDb(db); return { ok: true } }
+    q.answered = true; q.to_cap = true
+    writeDb(db)
+    const h = openHandoff({ kind: 'piece', from: 'commander', to: 'cap', what: cut(`Your call, not Mandi's: ${q.text}`, 280), parent_id: q.handoff_id ?? null, thread_id: t.id, note: `Man asked Mandi this; she says it's Cap's call. Decide it from the map and the messaging strategy and carry on. Ask her only for a fact only she has.` })
+    return { ok: true, handoff_id: h.id }
+  }
+  return { error: 'No such question.' }
+}
+
 // ── Commander 1 · Read a note three ways, shred it, hand each piece on ──
 type Piece = { to: 'cap' | 'biz' | 'notes' | 'her'; text: string; why: string; from_line: string; reading: 'said' | 'between_lines' | 'meta' }
 
@@ -180,7 +204,7 @@ const COMMANDER_RULES = `You are Commander (Man). ${ROLE_LINES.commander} Her ha
 - "cap": anything about content, posts, captions, the plan, the calendar or an account.
 - "biz": business priorities, offers, prices, launches, money.
 - "notes": not worth acting on now; it is stored with the reason (never deleted).
-- "her": something only Mandi can answer; write it as one short question to her. Never hand her own question back to her: if what she said is itself a question, answer it as a piece (for Cap, Biz or notes), and ask her only for what's truly missing.
+- "her": something only Mandi can answer, meaning a fact only she has (what happened, how she feels, her kids, her schedule, her own preference) or a yes/no on spending money. Write it as one short question to her. Strategy and craft are NEVER hers to answer: which hook, angle, caption, format, account, CTA or post fits best; what aligns with the messaging strategy or the map; when something runs. Those go to "cap" (or "biz" for offers, prices, launches) as a piece for them to decide. Never hand her own question back to her: if what she said is itself a question, answer it as a piece (for Cap, Biz or notes), and ask her only for what's truly missing.
 For each piece give: text (what the piece IS, in one line), why (one line), from_line (the exact words of hers it came from), reading ("said", "between_lines" or "meta"; anything not said outright is YOUR reading, never presented as her words).
 You never write the piece and never decide if or when it runs; that is Cap's or Biz's call. Keep the branches separate: Joyful Media (mindfulness: the Reset, @mandijoybeck) and WFH (the AI Mom podcast; AI services are paused). Never invent a fact.
 Reply ONLY with JSON: {"pieces":[{"to":"","text":"","why":"","from_line":"","reading":""}],"summary":"one line: what the note became","ideas":[{"text":"","why":""}]}`
@@ -204,6 +228,8 @@ export async function runCommanderPickup(h: Handoff) {
   const said = wordsOf(words)
   const echo = (q: string) => { const w = [...wordsOf(q)]; return w.length > 0 && w.filter(x => said.has(x)).length / w.length >= 0.7 }
   const pieces = (out.pieces ?? []).filter(p => p && p.text && ['cap', 'biz', 'notes', 'her'].includes(p.to) && !(p.to === 'her' && echo(p.text))).slice(0, 8)
+  // A strategy/craft question is Cap's call, not hers: send it to Cap instead of asking her.
+  for (const p of pieces) if (p.to === 'her' && isCapsCall(p.text)) { p.to = 'cap'; p.why = `${p.why} (Strategy question: Cap decides it, Mandi isn't asked.)` }
   if (!pieces.length && (out.pieces ?? []).some(p => p?.to === 'her')) return completeHandoff(h.id, 'commander', 'That was a question from Mandi, not a task. Her answers questions herself; nothing to hand on.', [])
   if (!pieces.length) return failHandoff(h.id, 'Commander came back with no pieces. Retry, or say it another way.')
 

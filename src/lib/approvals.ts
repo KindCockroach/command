@@ -6,6 +6,7 @@
 import { brainAuditPending, brainAuditSummary, brainAuditDetail } from './brainAudit'
 import { readDb, getAllBrandAccounts } from './db'
 import { AGENT_LABEL } from './handoffs'
+import { isOpenQuestion, isCapsCall } from './her'
 import { cut } from './jsonkit'
 import { healthActions } from './healthActions'
 import { reviewBody, kindsText } from './noteIdeas'
@@ -136,9 +137,17 @@ export function getApprovals(): { items: Approval[]; counts: Record<string, numb
   }
 
   // Questions Man sent back that only she can answer.
-  for (const t of db.her_threads ?? []) for (const q of t.questions.filter(q => !q.answered)) {
+  for (const t of db.her_threads ?? []) for (const q of t.questions.filter(isOpenQuestion)) {
+    const caps = isCapsCall(q.text)
+    const q_ = (action: string) => ({ url: '/api/her', method: 'PATCH' as const, body: { question_id: q.id, action } })
     items.push({ id: `question:${q.id}`, source: 'question', from: AGENT_LABEL[q.from] ?? q.from, view: 'command', at: t.updated_at,
-      title: q.text, detail: `From the conversation “${t.title}”. Answer it in Her.`, actions: [{ label: 'Answer in Her', kind: 'open', view: 'command' }] })
+      title: q.text, detail: `From the conversation “${t.title}”. Answer it in Her.${caps ? ' This looks like a strategy call: Cap can decide it.' : ''}`,
+      actions: [
+        { label: 'Answer in Her', kind: 'open', view: 'command' },
+        { label: 'Cap’s call', kind: 'post', ...q_('to_cap'), primary: caps },
+        { label: 'Ask me next week', kind: 'post', ...q_('snooze') },
+        { label: 'Retire', kind: 'post', ...q_('retire') },
+      ] })
   }
 
   // Phase 8 A2: the Brain audit, one item until Mandi approves or declines it.
