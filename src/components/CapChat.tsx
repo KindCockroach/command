@@ -23,7 +23,8 @@ export default function CapChat() {
     fetch(`/api/approvals?chat=${encodeURIComponent(ID)}`).then(r => r.json()).then(d => { if (live) setTurns(d?.turns ?? []) }).catch(() => { if (live) setTurns([]) })
     return () => { live = false }
   }, [])
-  useEffect(() => { end.current?.scrollIntoView({ block: 'nearest' }) }, [turns?.length])
+  // Scroll ONLY inside the message list, never the page (scrollIntoView yanked Home up and down).
+  useEffect(() => { const log = end.current?.parentElement; if (log) log.scrollTop = log.scrollHeight }, [turns?.length])
 
   const send = async () => {
     const t = text.trim(); if (!t || busy) return

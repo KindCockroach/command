@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { quickCaption, postIt } from '@/lib/quickCaption'
+import { quickCaption, postIt, sendQuickToCap, learnFromHerEdit } from '@/lib/quickCaption'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 300
@@ -8,7 +8,13 @@ export const maxDuration = 300
 // → a ready card with only what she ticked. POST {action:'post', id} → "Post it" (published + today's calendar).
 export async function POST(req: NextRequest) {
   const b = await req.json().catch(() => ({}))
+  // Dec 2: Post it and Send to Cap both learn from her edit (original vs her own words) first.
+  if (b?.action === 'send') {
+    const r = sendQuickToCap(Number(b.id), { original: b?.original, mine: b?.mine, note_id: b?.note_id ? Number(b.note_id) : null, feedback: typeof b?.feedback === 'string' ? b.feedback : undefined })
+    return 'error' in r ? NextResponse.json(r, { status: 400 }) : NextResponse.json(r)
+  }
   if (b?.action === 'post') {
+    learnFromHerEdit(Number(b.id), b?.original, b?.mine, b?.note_id ? Number(b.note_id) : null)
     const r = postIt(Number(b.id))
     return 'error' in r ? NextResponse.json(r, { status: 400 }) : NextResponse.json(r)
   }

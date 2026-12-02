@@ -7,7 +7,9 @@
 // Sound = a song only when ticked, from the A8 music field ("trending" only with the scout's source + date).
 // Always creates a normal card (status ready). "Post it" marks it published AND puts it on today's
 // calendar for that account, so Cap counts it toward the week and assesses it with the winners.
-import { readDb, writeDb, createContent, updateContent, branchOfAccount, type ContentPiece, type BranchId } from './db'
+import { readDb, writeDb, createContent, updateContent, branchOfAccount, createNote, updateNote, type ContentPiece, type BranchId } from './db'
+import { openHandoff } from './handoffs'
+import { learnFromEdits } from './learn'
 import { fableText } from './fable'
 import { extractJsonObject, cut } from './jsonkit'
 import { craftFor, NO_CROSS_PROMOTION } from './craft'
@@ -18,7 +20,7 @@ import { withHashtags } from './hashtags'
 
 export type QuickWants = { caption: boolean; hashtags: boolean; onscreen: boolean; cta: boolean; sound: boolean }
 export type QuickInput = { context: string; wants: QuickWants; mediaUrl?: string; mediaType?: string; frames?: string[]; transcript?: string; accountId?: string }
-export type QuickResult = { card: ContentPiece; account: { id: string; handle: string; why: string }; cta_basis: string }
+export type QuickResult = { card: ContentPiece; account: { id: string; handle: string; why: string }; cta_basis: string; note_id: number | null }
 
 const todayCT = () => new Date(Date.now() - 6 * 3600000).toISOString().slice(0, 10)
 
@@ -46,6 +48,9 @@ export async function quickCaption(inp: QuickInput): Promise<QuickResult | { err
   const w = inp.wants
   if (!context && !inp.transcript?.trim() && !inp.mediaUrl) return { error: 'Add the media or a line of context first.' }
   if (!w.caption && !w.hashtags && !w.onscreen && !w.cta && !w.sound) return { error: 'Tick at least one thing you need.' }
+
+  // Her raw context is ALWAYS banked in Notes first (Dec 2), even if the writing fails after.
+  const noteId = saveRawContext(context, inp.transcript)
 
   const db = readDb()
   const live = (db.brand_accounts ?? []).filter(a => a.status === 'active' && !a.mirrors_account_id)
@@ -106,12 +111,13 @@ Reply ONLY with JSON containing exactly these keys: {${fields.join(', ')}}`,
     ...(inp.mediaUrl ? { media_url: inp.mediaUrl, media_urls: [inp.mediaUrl] } : {}),
     river_source: 'quick-caption',
     source_context: cut(context, 1200),
-    notes: `Quick Caption. Asked for: ${Object.entries(w).filter(([, v]) => v).map(([k]) => k).join(', ')}.${out.cta ? ` CTA: ${out.cta.trim()}` : ''}\nCap's plan used: ${plan.replace(/\n/g, ' ')}`,
+    notes: `Quick Caption.${noteId ? ` Her raw context: Note #${noteId}.` : ''} Asked for: ${Object.entries(w).filter(([, v]) => v).map(([k]) => k).join(', ')}.${out.cta ? ` CTA: ${out.cta.trim()}` : ''}\nCap's plan used: ${plan.replace(/\n/g, ' ')}`,
     tags: ['quick-caption', acct.id],
   })
   if (w.sound) await (await import('./music')).fillMusic(card.id, { force: true }).catch(() => null)
   const fresh = readDb().content.find(c => c.id === card.id) ?? card
-  return { card: fresh, account: { id: acct.id, handle: acct.handle, why }, cta_basis: plan.split('\n')[0] }
+  if (noteId) { try { updateNote(noteId, { tags: ['quick-caption', 'raw-context', acct.id], body: `${rawBody(context, inp.transcript)}\n\n(For ${acct.handle} · card #${card.id})` }) } catch { /* banked already */ } }
+  return { card: fresh, account: { id: acct.id, handle: acct.handle, why }, cta_basis: plan.split('\n')[0], note_id: noteId }
 }
 
 /** "Post it": published now + on today's calendar for that account (counted by Cap, assessed with the winners). */
@@ -133,4 +139,122 @@ export function postIt(id: number): { card: ContentPiece; calendar_id: string } 
   writeDb(db)
   const card = updateContent(id, { status: 'published', published_at: new Date().toISOString(), notes: `${c.notes ?? ''}\nPosted by Mandi ${today} (Quick Caption → today's calendar).`.trim() })!
   return { card, calendar_id: item.id }
+}
+
+// ── Dec 2: her raw context → Notes; her edits → live check, Review, learning, Send to Cap ──────
+
+const rawBody = (context: string, transcript?: string) =>
+  [context.trim(), transcript?.trim() ? `What I say in the video:\n${transcript.trim()}` : ''].filter(Boolean).join('\n\n')
+
+/** Bank her raw words (context + what she says on camera) as her own note. Returns the note id. */
+export function saveRawContext(context: string, transcript?: string): number | null {
+  const body = rawBody(context, transcript)
+  if (!body) return null
+  try {
+    const first = (context.trim() || transcript?.trim() || 'Quick Caption').split('\n')[0]
+    return createNote({ title: `✍️ ${cut(first, 70)}`, body, category: 'idea', source: 'mine', tags: ['quick-caption', 'raw-context'] }).id
+  } catch { return null }
+}
+
+export type Fields = { onscreen_text?: string; description?: string }
+export type Tangle = { field: 'onscreen_text' | 'description'; quote: string; why: string }
+export type EditCheck = { tangled: boolean; changed: string; better: string; tangles: Tangle[] }
+
+const LABEL: Record<keyof Fields, string> = { onscreen_text: 'ON-SCREEN TEXT', description: 'CAPTION' }
+const changedFields = (before: Fields, after: Fields) =>
+  (Object.keys(LABEL) as (keyof Fields)[]).filter(k => (after[k] ?? '').trim() !== (before[k] ?? '').trim())
+const diffText = (before: Fields, after: Fields, keys: (keyof Fields)[]) =>
+  keys.map(k => `### ${LABEL[k]} (field "${k}")\nRISE WROTE:\n${before[k] ?? ''}\n\nMANDI CHANGED IT TO:\n${after[k] ?? ''}`).join('\n\n')
+
+/** The live check while she types (cheap): what changed, how it got better, and exactly where it got tangled. */
+export async function checkEdit(id: number, before: Fields, after: Fields): Promise<EditCheck | { error: string }> {
+  const c = readDb().content.find(x => x.id === id)
+  if (!c) return { error: 'That card isn’t in RISE any more.' }
+  const keys = changedFields(before, after)
+  if (!keys.length) return { tangled: false, changed: '', better: '', tangles: [] }
+  try {
+    const raw = await fableText({ job: 'verify', cheap: true, json: true, maxTokens: 500,
+      instructions: `Mandi is editing a caption RISE wrote for her. Her edits are creative direction: never judge her taste, her slang, her humor or her voice. Read her version and report three things, short and plain, talking TO her ("you"):
+- "changed": one line on what she changed.
+- "better": one line on how her change made it better (be specific; "" if it didn't).
+- "tangles": ONLY places a reader would trip: a sentence that loses its subject, two ideas knotted into one line, a broken or half-finished thought, a word repeated by accident, a line that contradicts another, a hook that no longer lands. Each one: "field" ("onscreen_text" or "description"), "quote" = the EXACT words copied from her version (5–15 words, so she can find them), "why" = one plain line on what trips the reader. Fragments, run-ons on purpose, emojis and casual grammar that sound like her are NOT tangles. If it reads clean, "tangles" is [].
+Reply ONLY with JSON: {"changed":"","better":"","tangles":[{"field":"","quote":"","why":""}]}`,
+      input: diffText(before, after, keys) })
+    const p = JSON.parse(extractJsonObject(raw)) as Partial<EditCheck>
+    const text = (k: string) => k === 'onscreen_text' ? after.onscreen_text ?? '' : after.description ?? ''
+    // Keep only tangles she can actually find: the quote must be in her version.
+    const tangles = (Array.isArray(p.tangles) ? p.tangles : [])
+      .map(t => ({ field: (t?.field === 'onscreen_text' ? 'onscreen_text' : 'description') as Tangle['field'], quote: String(t?.quote ?? '').trim(), why: String(t?.why ?? '').trim() }))
+      .filter(t => t.quote && t.why && text(t.field).toLowerCase().includes(t.quote.toLowerCase()))
+      .slice(0, 3)
+    return { tangled: tangles.length > 0, changed: String(p.changed ?? '').trim(), better: String(p.better ?? '').trim(), tangles }
+  } catch (e) { return { error: `The check didn’t finish: ${e instanceof Error ? e.message : 'no answer'}.` } }
+}
+
+export type EditReview = { changed: string; better: string; tangles: Tangle[]; revision: Fields; why_revision: string }
+
+/** "Review": the full read on her edit + an improved revision OF HER revision (her words kept). */
+export async function reviewEdit(id: number, before: Fields, after: Fields): Promise<EditReview | { error: string }> {
+  const c = readDb().content.find(x => x.id === id)
+  if (!c) return { error: 'That card isn’t in RISE any more.' }
+  const keys = (Object.keys(LABEL) as (keyof Fields)[]).filter(k => (after[k] ?? '').trim())
+  if (!keys.length) return { error: 'There’s nothing to review yet.' }
+  const edited = changedFields(before, after)
+  try {
+    const raw = await fableText({ job: 'write_short', useClaude: true, json: true, maxTokens: 2000,
+      instructions: `You are Ed, Mandi's editor. ${ROLE_LINES.ed}
+Mandi edited a caption RISE wrote. Her edits are CREATIVE DIRECTION: every idea, phrase, word choice and joke she added stays. Talk TO her ("you"), plain and short.
+1. "changed": what she changed (one or two lines).
+2. "better": how her edit improved it, specifically (or "" if it didn't).
+3. "tangles": exactly where it got tangled, if anywhere: "field" ("onscreen_text" or "description"), "quote" = the EXACT words from her version (5–15 words), "why" = one line on what trips the reader. [] if it reads clean. Her casual grammar, fragments and humor are not tangles.
+4. "revision": an improved version OF HER VERSION, same keys as she has (${keys.map(k => `"${k}"`).join(', ')}). Untangle the knots, tighten, keep her rhythm, her words and her order wherever they work. Polish around her edits, never over them. Don't add a story she didn't tell. Keep any hashtags she kept.
+5. "why_revision": one line on what you did in the revision.
+${craftFor(c.account_id)}
+Reply ONLY with JSON: {"changed":"","better":"","tangles":[{"field":"","quote":"","why":""}],"revision":{${keys.map(k => `"${k}":""`).join(',')}},"why_revision":""}`,
+      input: `ACCOUNT: ${c.account_id ?? '(none)'}\n\n${edited.length ? diffText(before, after, edited) : 'She hasn’t changed anything yet; review what is there.'}\n\nHER FULL VERSION NOW:\n${keys.map(k => `### ${LABEL[k]}\n${after[k]}`).join('\n\n')}` })
+    const p = JSON.parse(extractJsonObject(raw)) as Partial<EditReview>
+    const text = (k: string) => k === 'onscreen_text' ? after.onscreen_text ?? '' : after.description ?? ''
+    const tangles = (Array.isArray(p.tangles) ? p.tangles : [])
+      .map(t => ({ field: (t?.field === 'onscreen_text' ? 'onscreen_text' : 'description') as Tangle['field'], quote: String(t?.quote ?? '').trim(), why: String(t?.why ?? '').trim() }))
+      .filter(t => t.quote && t.why && text(t.field).toLowerCase().includes(t.quote.toLowerCase()))
+    const revision: Fields = {}
+    for (const k of keys) { const v = String((p.revision as Fields | undefined)?.[k] ?? '').trim(); if (v) revision[k] = v }
+    return { changed: String(p.changed ?? '').trim(), better: String(p.better ?? '').trim(), tangles, revision, why_revision: String(p.why_revision ?? '').trim() }
+  } catch (e) { return { error: `Ed couldn’t finish the review: ${e instanceof Error ? e.message : 'no answer'}. Try again.` } }
+}
+
+/** Her edits teach every writer (voice lessons → craftFor), and her final words join her raw-context note. */
+export function learnFromHerEdit(id: number, original: Fields | undefined, mine: Fields | undefined, noteId?: number | null) {
+  const c = readDb().content.find(x => x.id === id)
+  if (!c || !original || !mine) return
+  const keys = changedFields(original, mine)
+  if (!keys.length) return
+  void learnFromEdits({ title: c.title, accountId: c.account_id, before: original, after: mine }).catch(() => [])
+  if (noteId) {
+    try {
+      const n = (readDb().notes ?? []).find(x => x.id === noteId)
+      const marker = '\n\n— My edit —\n'
+      if (n) updateNote(noteId, { body: `${n.body.split(marker)[0]}${marker}${keys.map(k => `${k === 'onscreen_text' ? 'On-screen' : 'Caption'}: ${mine[k]}`).join('\n\n')}` })
+    } catch { /* best effort */ }
+  }
+}
+
+/** "Send to Cap": Cap places it on the map and calendar (he schedules it; RISE never posts). */
+export function sendQuickToCap(id: number, opts: { original?: Fields; mine?: Fields; note_id?: number | null; feedback?: string } = {}): { ok: true; handoff_id: string } | { error: string } {
+  const c = readDb().content.find(x => x.id === id)
+  if (!c) return { error: 'That card isn’t in RISE any more.' }
+  const edited = opts.original && opts.mine ? changedFields(opts.original, opts.mine).length > 0 : false
+  learnFromHerEdit(id, opts.original, opts.mine, opts.note_id)
+  const h = openHandoff({ kind: 'piece', from: 'mandi', to: 'cap', content_id: id, account_id: c.account_id ?? null,
+    what: cut(`Quick Caption card #${id}: “${c.title}”. Place it on the map and schedule it${c.account_id ? ` for ${c.account_id}` : ''}.`, 300),
+    ref: { type: 'card', id, label: c.title },
+    note: [
+      edited ? 'Mandi edited this caption herself. Her words stand: schedule it as it is, don’t rewrite it.' : 'Mandi kept this caption as RISE wrote it.',
+      opts.note_id ? `Her raw context is Note #${opts.note_id}.` : '',
+      opts.feedback ? `Ed’s read on her edit: ${cut(opts.feedback, 400)}` : '',
+      `On-screen: ${cut(c.onscreen_text ?? '', 200)}`,
+      `Caption: ${cut(c.description ?? '', 600)}`,
+    ].filter(Boolean).join('\n') })
+  updateContent(id, { notes: `${c.notes ?? ''}\nSent to Cap from Quick Caption (${todayCT()}).`.trim() })
+  return { ok: true, handoff_id: h.id }
 }

@@ -33,7 +33,15 @@ export default function HomeReceipts() {
     .then(() => window.dispatchEvent(new Event('rise-data-changed'))).catch(() => {})
   const retry = (id: string) => fetch('/api/handoffs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'retry', id }) })
     .then(() => window.dispatchEvent(new Event('rise-data-changed'))).catch(() => {})
-  if (!list || list.length === 0) return null   // nothing needs her: no panel
+  // Dec 2: on a wide screen the column always holds its place (it popping in/out made the chat jump
+  // sideways); when nothing needs her it says so. On a phone an empty one stays hidden (CSS).
+  if (!list || list.length === 0) return (
+    <aside className="rp-card hr hr-empty" aria-label="Needs you">
+      <p className="hr-h">Needs you</p>
+      <p className="hr-s">{list ? 'Nothing right now.' : 'Checking…'}</p>
+      <button type="button" className="rp-pill rp-quiet" onClick={() => go('activity')}>All activity →</button>
+    </aside>
+  )
   return (
     <aside className="rp-card hr" aria-label="Needs you">
       <p className="hr-h">Needs you</p>

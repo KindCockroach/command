@@ -57,7 +57,8 @@ export default function HerPanel() {
     void sync(true)
     return onReturn(() => { void sync(false) })
   }, [loadList, open])
-  useEffect(() => { end.current?.scrollIntoView({ block: 'nearest' }) }, [cur?.turns.length])
+  // Scroll ONLY inside the message list, never the page (scrollIntoView yanked Home up and down).
+  useEffect(() => { const log = end.current?.parentElement; if (log) log.scrollTop = log.scrollHeight }, [cur?.turns.length])
   // Commander reads a handed-over note after Her answers; keep the thread fresh until he's done.
   const working = cur?.outcome.some(o => o.state === 'open')
   useEffect(() => {

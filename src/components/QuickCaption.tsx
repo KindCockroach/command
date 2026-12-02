@@ -3,8 +3,12 @@
 // Media drop (a video is transcribed + a few frames) → ONE context box → five checkboxes for what she
 // needs (caption, hashtags, on-screen text, CTA, sound) → "Write it". The result shows in the same card,
 // already saved as a ready card; she can edit it, copy it, and "Post it" (published + today's calendar).
-import { useEffect, useRef, useState } from 'react'
-import { UploadCloud, X, Copy, CheckCircle2, Loader2, Send } from 'lucide-react'
+// Dec 2: her raw context is banked in Notes on every run. While she edits, a live check (after each pause)
+// says what changed, how it got better, and EXACTLY where it tangled. "Review" = Ed's full read + an improved
+// revision of HER revision. "Send to Cap" = Cap places + schedules it. Post it / Send to Cap teach every
+// writer from her edit (voice lessons). Nothing here moves the page while she types.
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { UploadCloud, X, Copy, CheckCircle2, Loader2, Send, Sparkles, CalendarPlus, AlertTriangle } from 'lucide-react'
 import { uploadBig } from '@/lib/uploadBig'
 import { extractFrames } from '@/lib/videoFrames'
 import MusicLine from './MusicLine'
@@ -16,7 +20,23 @@ const CHIPS: { k: keyof Wants; label: string }[] = [
 ]
 const WANTS_KEY = 'rise-qc-wants'
 type Acct = { id: string; handle: string; status: string; mirrors_account_id?: string | null }
-type Result = { card: ContentPiece; account: { id: string; handle: string; why: string }; cta_basis: string }
+type Result = { card: ContentPiece; account: { id: string; handle: string; why: string }; cta_basis: string; note_id?: number | null }
+type Fields = { onscreen_text: string; description: string }
+type FieldKey = keyof Fields
+type Tangle = { field: FieldKey; quote: string; why: string }
+type Check = { tangled: boolean; changed: string; better: string; tangles: Tangle[] }
+type Review = { changed: string; better: string; tangles: Tangle[]; revision: Partial<Fields>; why_revision: string }
+const fieldsOf = (c: ContentPiece): Fields => ({ onscreen_text: c.onscreen_text ?? '', description: c.description ?? '' })
+const same = (a: Fields, b: Fields) => a.onscreen_text.trim() === b.onscreen_text.trim() && a.description.trim() === b.description.trim()
+// Grow a text box to fit without moving the page: setting height to 'auto' for a moment shrinks the
+// document, and phones (and desktop) then clamp the scroll position. Put the scroll back after.
+function grow(t: HTMLTextAreaElement | null, max = 480) {
+  if (!t) return
+  const y = window.scrollY
+  t.style.height = 'auto'
+  t.style.height = `${Math.min(t.scrollHeight + 2, max)}px`
+  if (window.scrollY !== y) window.scrollTo({ top: y })
+}
 
 export default function QuickCaption() {
   const [file, setFile] = useState<File | null>(null)
@@ -36,6 +56,21 @@ export default function QuickCaption() {
   const [posted, setPosted] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
   const taRef = useRef<HTMLTextAreaElement>(null)
+  // Her edit: what RISE wrote (orig), what's in the boxes now (ed), and her OWN typing (mine: a revision she
+  // accepts from Ed isn't her writing, so it never teaches the writers).
+  const [orig, setOrig] = useState<Fields | null>(null)
+  const [ed, setEd] = useState<Fields>({ onscreen_text: '', description: '' })
+  const [mine, setMine] = useState<Fields>({ onscreen_text: '', description: '' })
+  const [check, setCheck] = useState<Check | null>(null)
+  const [checking, setChecking] = useState(false)
+  const [review, setReview] = useState<Review | null>(null)
+  const [reviewing, setReviewing] = useState(false)
+  const [sent, setSent] = useState(false)
+  const [sending, setSending] = useState(false)
+  const lastChecked = useRef('')
+  const seq = useRef(0)
+  const onRef = useRef<HTMLTextAreaElement>(null)
+  const capRef = useRef<HTMLTextAreaElement>(null)
 
   useEffect(() => {
     try { const s = localStorage.getItem(WANTS_KEY); if (s) setWants(w => ({ ...w, ...JSON.parse(s) })) } catch { /* defaults */ }
@@ -64,7 +99,9 @@ export default function QuickCaption() {
   }, [])
   useEffect(() => { try { localStorage.setItem(WANTS_KEY, JSON.stringify(wants)) } catch { /* fine */ } }, [wants])
   // The context box grows with what she types.
-  useEffect(() => { const t = taRef.current; if (t) { t.style.height = 'auto'; t.style.height = `${Math.min(t.scrollHeight, 320)}px` } }, [context])
+  useEffect(() => { grow(taRef.current, 320) }, [context])
+  useEffect(() => { grow(onRef.current, 200) }, [ed.onscreen_text, res])
+  useEffect(() => { grow(capRef.current, 520) }, [ed.description, res])
 
   const accept = async (f: File) => {
     setFile(f); setHandoff(null); setPreview(URL.createObjectURL(f)); setMediaUrl(''); setFrames([]); setError(''); setRes(null); setPosted(false)
@@ -75,11 +112,12 @@ export default function QuickCaption() {
     finally { setPct(null) }
   }
   const clearMedia = () => { setFile(null); setHandoff(null); setPreview(''); setMediaUrl(''); setFrames([]); if (inputRef.current) inputRef.current.value = '' }
-  const reset = () => { clearMedia(); setContext(''); setRes(null); setError(''); setPosted(false); setStep('') }
+  const clearEdit = () => { setOrig(null); setCheck(null); setReview(null); setSent(false); lastChecked.current = ''; seq.current++ }
+  const reset = () => { clearMedia(); setContext(''); setRes(null); setError(''); setPosted(false); setStep(''); clearEdit() }
 
   const mType = file?.type || handoff?.type || ''
   const run = async () => {
-    setError(''); setRes(null); setPosted(false)
+    setError(''); setRes(null); setPosted(false); clearEdit()
     try {
       let transcript = ''
       if (mType.startsWith('video') && mediaUrl) {
@@ -92,7 +130,7 @@ export default function QuickCaption() {
         body: JSON.stringify({ context, wants, mediaUrl: mediaUrl || undefined, mediaType: mType || undefined, frames: frames.length ? frames : undefined, transcript: transcript || undefined, accountId: accountId || undefined }) })
       const d = await r.json()
       if (!r.ok || d?.error) setError(d?.error || 'That didn’t work. Try again.')
-      else { setRes(d); window.dispatchEvent(new Event('rise-data-changed')) }
+      else { const f = fieldsOf(d.card); clearEdit(); setOrig(f); setEd(f); setMine(f); setRes(d); window.dispatchEvent(new Event('rise-data-changed')) }
     } catch { setError('That didn’t work. Try again.') }
     finally { setStep('') }
   }
@@ -102,15 +140,83 @@ export default function QuickCaption() {
     const r = await fetch('/api/content', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: res.card.id, ...body }) }).then(x => x.json()).catch(() => null)
     if (r && !r.error) setRes(v => v ? { ...v, card: r } : v)
   }
+  // Save whatever is in the boxes that the card doesn't have yet (on blur, and before Post / Send).
+  const flush = async () => {
+    if (!res) return
+    const body: Partial<ContentPiece> = {}
+    if (ed.onscreen_text !== (res.card.onscreen_text ?? '')) body.onscreen_text = ed.onscreen_text
+    if (ed.description !== (res.card.description ?? '')) body.description = ed.description
+    if (Object.keys(body).length) await patch(body)
+  }
+  const type = (k: FieldKey, v: string) => { setEd(x => ({ ...x, [k]: v })); setMine(x => ({ ...x, [k]: v })) }
+
+  // The live check: after she pauses (2.5s), read her edit. Only the newest answer shows.
+  useEffect(() => {
+    if (!res || !orig) return
+    if (same(ed, orig)) { setCheck(null); setChecking(false); return }
+    const key = JSON.stringify(ed)
+    if (key === lastChecked.current) return
+    const t = setTimeout(async () => {
+      const my = ++seq.current
+      setChecking(true)
+      const r = await fetch('/api/quick-caption/check', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: res.card.id, before: orig, after: ed }) }).then(x => x.json()).catch(() => null)
+      if (my !== seq.current) return
+      setChecking(false)
+      if (r && !r.error) { lastChecked.current = key; setCheck(r) }
+    }, 2500)
+    return () => clearTimeout(t)
+  }, [ed, orig, res])
+
+  // "Show me": put the cursor on the exact tangled words.
+  const showMe = (t: Tangle) => {
+    const el = t.field === 'onscreen_text' ? onRef.current : capRef.current
+    if (!el) return
+    const i = el.value.toLowerCase().indexOf(t.quote.toLowerCase())
+    if (i < 0) return
+    el.focus({ preventScroll: true }); el.setSelectionRange(i, i + t.quote.length)
+    const r = el.getBoundingClientRect()
+    if (r.top < 70 || r.bottom > window.innerHeight - 90) el.scrollIntoView({ block: 'center' })
+  }
+
+  const runReview = async () => {
+    if (!res) return
+    setReviewing(true); setReview(null); setError('')
+    const r = await fetch('/api/quick-caption/check', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'review', id: res.card.id, before: orig ?? ed, after: ed }) }).then(x => x.json()).catch(() => null)
+    setReviewing(false)
+    if (r && !r.error) setReview(r)
+    else setError(r?.error || 'The review didn’t finish. Try again.')
+  }
+  const useRevision = async () => {
+    if (!review) return
+    const next: Fields = { onscreen_text: review.revision.onscreen_text ?? ed.onscreen_text, description: review.revision.description ?? ed.description }
+    setEd(next); setReview(null); setCheck(null); lastChecked.current = JSON.stringify(next)
+    await patch({ onscreen_text: next.onscreen_text, description: next.description })
+  }
+  const feedbackLine = useCallback(() => {
+    const src = review ?? check
+    if (!src) return ''
+    return [src.changed && `Changed: ${src.changed}`, src.better && `Better: ${src.better}`, ...src.tangles.map(t => `Tangled at "${t.quote}": ${t.why}`)].filter(Boolean).join(' ')
+  }, [review, check])
+
   const copy = async () => {
     if (!res) return
-    try { await navigator.clipboard.writeText(res.card.description ?? ''); setCopied(true); setTimeout(() => setCopied(false), 1600) } catch { /* no clipboard */ }
+    try { await navigator.clipboard.writeText(ed.description); setCopied(true); setTimeout(() => setCopied(false), 1600) } catch { /* no clipboard */ }
   }
   const postIt = async () => {
     if (!res) return
-    const r = await fetch('/api/quick-caption', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'post', id: res.card.id }) }).then(x => x.json()).catch(() => null)
+    await flush()
+    const r = await fetch('/api/quick-caption', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'post', id: res.card.id, original: orig, mine, note_id: res.note_id }) }).then(x => x.json()).catch(() => null)
     if (r?.card) { setRes(v => v ? { ...v, card: r.card } : v); setPosted(true); window.dispatchEvent(new Event('rise-data-changed')) }
     else setError(r?.error || 'Couldn’t mark it posted. Try again.')
+  }
+  const sendToCap = async () => {
+    if (!res) return
+    setSending(true); setError('')
+    await flush()
+    const r = await fetch('/api/quick-caption', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'send', id: res.card.id, original: orig, mine, note_id: res.note_id, feedback: feedbackLine() }) }).then(x => x.json()).catch(() => null)
+    setSending(false)
+    if (r?.ok) setSent(true)
+    else setError(r?.error || 'Couldn’t send it to Cap. Try again.')
   }
 
   const busy = !!step
@@ -181,20 +287,69 @@ export default function QuickCaption() {
         <div className="qc-result">
           <p className="qc-sub">For <b>{res.account.handle}</b>{res.account.why ? ` · ${res.account.why}` : ''}</p>
           {wants.cta && <p className="qc-sub">CTA follows Cap’s plan: {res.cta_basis}</p>}
-          {(res.card.onscreen_text ?? '') !== '' && (
+          {(orig?.onscreen_text ?? '') !== '' && (
             <div><p className="qc-label">On-screen text</p>
-              <textarea className="qc-input qc-strong" defaultValue={res.card.onscreen_text} onBlur={e => e.target.value !== res.card.onscreen_text && patch({ onscreen_text: e.target.value })} rows={2} /></div>
+              <textarea ref={onRef} className="qc-input qc-strong" value={ed.onscreen_text} rows={2}
+                onChange={e => type('onscreen_text', e.target.value)} onBlur={() => { void flush() }} /></div>
           )}
-          {(res.card.description ?? '') !== '' && (
+          {(orig?.description ?? '') !== '' && (
             <div><p className="qc-label">Caption{res.card.hashtags ? ' + hashtags' : ''}</p>
-              <textarea className="qc-input" defaultValue={res.card.description} onBlur={e => e.target.value !== res.card.description && patch({ description: e.target.value })} rows={6} /></div>
+              <textarea ref={capRef} className="qc-input" value={ed.description} rows={6}
+                onChange={e => type('description', e.target.value)} onBlur={() => { void flush() }} /></div>
           )}
+
+          {/* Live read of her edit. Its space is held so nothing above it moves. */}
+          <div className={`qc-live${check?.tangled ? ' bad' : check ? ' ok' : ''}`} aria-live="polite">
+            {!orig || same(ed, orig) ? <span className="qc-sub">Edit anything above. When you pause, RISE tells you what changed, what got better, and anywhere it tangles.</span>
+              : checking && !check ? <span className="qc-sub"><Loader2 size={13} className="qc-spin" /> Reading your edit…</span>
+              : check ? (
+                <>
+                  {check.tangled
+                    ? <p className="qc-live-h"><AlertTriangle size={14} /> Tangled in {check.tangles.length === 1 ? 'one spot' : `${check.tangles.length} spots`}{checking ? ' · rechecking…' : ''}</p>
+                    : <p className="qc-live-h"><CheckCircle2 size={14} /> Reads clean{checking ? ' · rechecking…' : ''}</p>}
+                  {check.tangles.map((t, i) => (
+                    <div key={i} className="qc-tangle">
+                      <span><b>“{t.quote}”</b> {t.why}</span>
+                      <button type="button" className="rp-pill rp-quiet" onClick={() => showMe(t)}>Show me</button>
+                    </div>
+                  ))}
+                  {check.changed && <p className="qc-sub">Changed: {check.changed}</p>}
+                  {check.better && <p className="qc-sub">Better: {check.better}</p>}
+                </>
+              ) : <span className="qc-sub">RISE reads your edit when you pause.</span>}
+          </div>
+
+          {review && (
+            <div className="qc-review">
+              <p className="qc-label">Ed’s review</p>
+              {review.changed && <p className="qc-p"><b>What changed.</b> {review.changed}</p>}
+              {review.better && <p className="qc-p"><b>How it got better.</b> {review.better}</p>}
+              {review.tangles.length > 0
+                ? review.tangles.map((t, i) => <div key={i} className="qc-tangle"><span><b>Tangled at “{t.quote}”</b> {t.why}</span><button type="button" className="rp-pill rp-quiet" onClick={() => showMe(t)}>Show me</button></div>)
+                : <p className="qc-p"><b>Tangles.</b> None. It reads clean.</p>}
+              {(review.revision.onscreen_text || review.revision.description) && (
+                <>
+                  <p className="qc-label" style={{ marginTop: 6 }}>Your revision, improved</p>
+                  {review.why_revision && <p className="qc-sub">{review.why_revision}</p>}
+                  {review.revision.onscreen_text && <p className="qc-rev qc-strong">{review.revision.onscreen_text}</p>}
+                  {review.revision.description && <p className="qc-rev">{review.revision.description}</p>}
+                  <div className="qc-actions">
+                    <button type="button" className="rp-pill rp-primary" onClick={useRevision}>Use this</button>
+                    <button type="button" className="rp-pill rp-quiet" onClick={() => setReview(null)}>Keep mine</button>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+
           {wants.sound && <MusicLine p={res.card} onSaved={c => setRes(v => v ? { ...v, card: c } : v)} />}
           <div className="qc-actions">
-            {(res.card.description ?? '') !== '' && <button type="button" className="rp-pill rp-secondary" onClick={copy}>{copied ? <CheckCircle2 size={14} /> : <Copy size={14} />} {copied ? 'Copied' : 'Copy caption'}</button>}
-            <button type="button" className="qc-go qc-post" disabled={posted} onClick={postIt}>{posted ? <><CheckCircle2 size={16} /> Posted · on today’s calendar</> : <><Send size={16} /> Post it</>}</button>
+            {ed.description !== '' && <button type="button" className="rp-pill rp-secondary" onClick={copy}>{copied ? <CheckCircle2 size={14} /> : <Copy size={14} />} {copied ? 'Copied' : 'Copy caption'}</button>}
+            <button type="button" className="rp-pill rp-secondary" disabled={reviewing} onClick={runReview}>{reviewing ? <><Loader2 size={14} className="qc-spin" /> Reviewing…</> : <><Sparkles size={14} /> Review</>}</button>
+            <button type="button" className="rp-pill rp-secondary" disabled={sent || sending || posted} onClick={sendToCap}>{sent ? <><CheckCircle2 size={14} /> Sent to Cap</> : sending ? <><Loader2 size={14} className="qc-spin" /> Sending…</> : <><CalendarPlus size={14} /> Send to Cap</>}</button>
           </div>
-          <p className="qc-sub">Saved as a ready card (#{res.card.id}). “Post it” marks it published and puts it on today’s calendar, so Cap counts it and checks how it does.</p>
+          <button type="button" className="qc-go" disabled={posted} onClick={postIt}>{posted ? <><CheckCircle2 size={16} /> Posted · on today’s calendar</> : <><Send size={16} /> Post it</>}</button>
+          <p className="qc-sub">Saved as a ready card (#{res.card.id}){res.note_id ? ` · your words saved to Note #${res.note_id}` : ''}. <b>Review</b>: Ed’s read on your edit plus an improved version of yours. <b>Send to Cap</b>: he places and schedules it. <b>Post it</b>: you posted it now; it goes on today’s calendar. Both teach the writers from your edits.</p>
         </div>
       )}
     </section>

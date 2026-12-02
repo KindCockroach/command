@@ -3,7 +3,7 @@
 // After any successful POST/PUT/PATCH/DELETE to our own /api/*, fire 'rise-data-changed'
 // so every open panel (useDataChanged) reloads. Chat sync, uploads, transcription and other
 // high-frequency or media-only calls are skipped so panels don't churn.
-const SKIP = ['/api/chat-state', '/api/transcribe', '/api/upload', '/api/usage', '/api/elevenlabs', '/api/mem0', '/api/heygen', '/api/higgsfield']
+const SKIP = ['/api/chat-state', '/api/transcribe', '/api/upload', '/api/usage', '/api/elevenlabs', '/api/mem0', '/api/heygen', '/api/higgsfield', '/api/quick-caption/check']
 
 let installed = false
 let timer: ReturnType<typeof setTimeout> | null = null

@@ -99,17 +99,14 @@ export default function HomeChat() {
         <button type="button" className="rp-pill rp-quiet" aria-expanded={!hide} onClick={() => toggleHide(!hide)} title="Show or hide the agents' replies (remembered on this device)">
           {hide ? 'Show replies' : 'Hide replies'}
         </button>
-        {items.length > 0 && (
-          <button type="button" className="rp-pill rp-secondary rp-needs-line" onClick={() => go('approve')}>
-            {items.length} thing{items.length === 1 ? '' : 's'} need{items.length === 1 ? 's' : ''} you →
-          </button>
-        )}
-        {items.length > 0 && (
-          <div className="rp-subtabs rp-needs-full" aria-label="Needs you">
-            {rest > 0 && <button type="button" className="rp-pill rp-secondary" onClick={() => go('approve')}>Waiting on your yes <span className="rp-count">{rest}</span></button>}
-            {health > 0 && <button type="button" className="rp-pill rp-secondary" onClick={() => go('approve')}>Health check <span className="rp-count">{health}</span></button>}
-          </div>
-        )}
+        {/* Dec 2: these always hold their space (hidden when 0) so the row never reflows after loading. */}
+        <button type="button" className="rp-pill rp-secondary rp-needs-line" onClick={() => go('approve')} style={{ visibility: items.length ? 'visible' : 'hidden' }} aria-hidden={!items.length} tabIndex={items.length ? 0 : -1}>
+          {items.length} thing{items.length === 1 ? '' : 's'} need{items.length === 1 ? 's' : ''} you →
+        </button>
+        <div className="rp-subtabs rp-needs-full" aria-label="Needs you" style={{ visibility: items.length ? 'visible' : 'hidden' }} aria-hidden={!items.length}>
+          {(rest > 0 || !items.length) && <button type="button" className="rp-pill rp-secondary" tabIndex={items.length ? 0 : -1} onClick={() => go('approve')}>Waiting on your yes <span className="rp-count">{rest}</span></button>}
+          {health > 0 && <button type="button" className="rp-pill rp-secondary" onClick={() => go('approve')}>Health check <span className="rp-count">{health}</span></button>}
+        </div>
       </div>
       {hide && unseen > 0 && (
         <button type="button" className="rp-pill rp-secondary" style={{ alignSelf: 'flex-start' }} onClick={() => toggleHide(false)}>{me.name} replied · show</button>

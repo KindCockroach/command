@@ -598,3 +598,22 @@ button:active:not(:disabled) { transform: translateY(1px) scale(0.99); }
   .acct-modal { max-height: 100dvh !important; height: 100dvh; border-radius: 0 !important; }
   .acct-modal img, .acct-modal video { max-width: 100%; }
 }
+
+/* ── Dec 2: Quick Caption reads her edit (live check + Review) ── */
+.qc-live { min-height: 3.2em; display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 12px; background: var(--surface-raised); }
+.qc-live.ok .qc-live-h { color: var(--act); }
+.qc-live.bad { background: var(--needs-bg); }
+.qc-live.bad .qc-live-h { color: var(--needs); }
+.qc-live-h { margin: 0; display: flex; align-items: center; gap: 6px; font-size: var(--fs-sm); font-weight: var(--fw-bold); }
+.qc-live .qc-sub { display: flex; align-items: center; gap: 6px; }
+.qc-tangle { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; font-size: var(--fs-sm); line-height: 1.45; color: var(--text); }
+.qc-tangle .rp-pill { flex-shrink: 0; }
+.qc-review { display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 14px; background: var(--surface-raised); box-shadow: inset 0 0 0 1px var(--border); }
+.qc-p { margin: 0; font-size: var(--fs-sm); line-height: 1.5; color: var(--text); }
+.qc-rev { margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--surface); white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--fs-sm); line-height: 1.55; color: var(--text); }
+.qc textarea.qc-input { overflow-y: auto; overflow-anchor: none; }
+/* Home holds its shape while chats and the "needs you" strip load (no jumping). */
+.hc { min-height: 340px; }
+@media (max-width: 767px) { .hc { min-height: 300px; } }
+.hr-empty { display: none; }
+@media (min-width: 1200px) { .hc-wrap { grid-template-columns: minmax(0, 1fr) 300px; } .hr-empty { display: flex; } }
