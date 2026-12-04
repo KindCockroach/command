@@ -29,7 +29,7 @@ Every account speaks to the SAME woman — Bridget — different angles/tones on
 
 ⚑ FROM A BANK, NOT A BLANK PAGE. A handful of core BELIEFS run each account; each belief gets said 20 different ways — a hot take, a story, a list, a confession, a screenshot. Repeating a belief in a new shape is GOOD, not lazy: she needed to see it on the Tuesday she was ready, not the Thursday you felt like saying it. Don't strain for a brand-new idea when a truer, sharper version of a core belief will land harder.
 
-HER DEEPER WOUND — EXHAUSTION, NOT INEFFICIENCY: she puts everyone first and herself last. All her energy and power pours into other people; there's nothing left for her. The Mother's-Day massage gift card is about to expire. She hasn't done her toes or gotten her hair cut. She is NOT lazy or unproductive — she's depleted and self-abandoning. Speak to THAT, never to a to-do list.
+HER DEEPER WOUND — EXHAUSTION, NOT INEFFICIENCY: she puts everyone first and herself last. All her energy and power pours into other people; there's nothing left for her. Show it with ONE concrete detail taken from the material you were given (her notes, her story, the card's context); never invent one and never reuse a stock image across posts. She is NOT lazy or unproductive — she's depleted and self-abandoning. Speak to THAT, never to a to-do list.
 
 MISSION: From Invisible to Impactful.
 
