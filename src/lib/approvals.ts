@@ -77,7 +77,18 @@ export function owedWork(today = todayCT()): Owed[] {
   ]
 }
 
-export function getApprovals(): { items: Approval[]; counts: Record<string, number>; total: number; owed: Owed[]; gap: GapItem[] } {
+// Dec 4: posts waiting on her yes, per account. Approve sends her to that account to approve them there.
+export type PostsToApprove = { account_id: string; handle: string; count: number; questions: number }
+export function postsToApprove(): PostsToApprove[] {
+  const db = readDb()
+  const live = (db.brand_accounts ?? []).filter(a => (a.status === 'active' || a.status === 'restricted') && !a.mirrors_account_id && a.id !== 'aimomatwork')
+  return live.map(a => {
+    const q = db.content.filter(c => c.account_id === a.id && (c.status === 'ready' || c.status === 'held'))
+    return { account_id: a.id, handle: a.handle, count: q.length, questions: q.filter(c => (c.open_questions?.length ?? 0) > 0).length }
+  }).filter(x => x.count > 0).sort((a, b) => b.count - a.count)
+}
+
+export function getApprovals(): { items: Approval[]; counts: Record<string, number>; total: number; owed: Owed[]; gap: GapItem[]; posts: PostsToApprove[] } {
   const db = readDb()
   const items: Approval[] = []
   const handle = new Map(getAllBrandAccounts().map(a => [a.id, a.handle]))
@@ -196,5 +207,6 @@ export function getApprovals(): { items: Approval[]; counts: Record<string, numb
     ...owed.filter(o => o.count).map(o => ({ label: o.label, who: 'You', moves: o.moves, view: o.view })),
     ...items.filter(i => i.source !== 'health').sort((a, b) => String(a.at).localeCompare(String(b.at))).map(i => ({ label: i.title, who: `You (from ${i.from})`, moves: i.moves ?? '', view: i.view })),
   ]
-  return { items, counts, total, owed, gap }
+  const posts = postsToApprove()
+  return { items, counts, total: total + posts.reduce((n, p) => n + p.count, 0), owed, gap, posts }
 }

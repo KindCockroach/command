@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Copy, Check, Loader2, Clapperboard, PenLine } from 'lucide-react'
 import SwipeRow from './SwipeRow'
+import CardMedia from './CardMedia'
 import type { ContentPiece, BrandAccount } from '@/lib/db'
 import MusicLine from './MusicLine'
 import { hasVideo } from '@/lib/shootList'
@@ -32,6 +33,7 @@ type Props = {
   onlyIds?: Set<number> | null                       // opened from Approve: only these cards
   onHold: (p: ContentPiece, kind: 'decline' | 'rewrite') => void   // swipe left → Decline / Rewrite
   holding?: number | null
+  onStatus: (p: ContentPiece, status: 'scheduled' | 'published') => void   // Dec 4: Scheduled / Posted
 }
 
 const hasCopy = (p: ContentPiece) => !!captionOf(p)
@@ -41,7 +43,7 @@ const missingOf = (p: ContentPiece) => [
   !p.post_job && 'objective',
 ].filter(Boolean) as string[]
 
-export default function MakeView({ posts, accounts, dates, resetIds, openId, onOpened, onSaved, onReload, onFilm, canFilm, q, onClearSearch, onlyIds, onHold, holding }: Props) {
+export default function MakeView({ posts, accounts, dates, resetIds, openId, onOpened, onSaved, onReload, onFilm, canFilm, q, onClearSearch, onlyIds, onHold, holding, onStatus }: Props) {
   const [fmt, setFmt] = useState<MakeFormat | 'all'>(() => { try { return (localStorage.getItem('rise-make-format') as MakeFormat) || 'all' } catch { return 'all' } })
   const [acctF, setAcctF] = useState('')
   const [onlyReset, setOnlyReset] = useState(false)
@@ -153,6 +155,9 @@ export default function MakeView({ posts, accounts, dates, resetIds, openId, onO
           )) : (p.description ?? '').trim() ? <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}><p style={{ whiteSpace: 'pre-wrap' }}>{p.description}</p><CopyBtn t={p.description} k={`d${p.id}`} /></div> : none}
           {(p.hashtags ?? '').trim() && <p style={{ fontSize: '13px', color: 'var(--purple)', marginTop: 4 }}>{p.hashtags}</p>}
         </Section>
+        {/* Dec 4: upload here. It attaches to this same card (Accounts and the calendar show it too). */}
+        <Section k="Upload">{hasVideo(p) ? <span style={{ color: '#2E8B60', fontWeight: 700 }}>Footage is on the card ✓</span> : <span style={{ color: 'var(--text-muted)' }}>Drop your footage or photos below.</span>}</Section>
+        <CardMedia contentId={p.id} onChanged={onReload} />
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
           {canFilm(p) && <button style={{ ...btn, border: 0, background: 'var(--purple)', color: '#fff' }} onClick={() => onFilm(p)}><Clapperboard size={13} /> Film it (director’s chair)</button>}
           {miss.includes('caption') && (
@@ -161,6 +166,8 @@ export default function MakeView({ posts, accounts, dates, resetIds, openId, onO
             </button>
           )}
           {(p.script ?? '').trim() && !p.film_hold && <button style={btn} disabled={holding === p.id} onClick={() => onHold(p, 'rewrite')}>Rewrite</button>}
+          <button style={btn} disabled={holding === p.id || p.status === 'scheduled'} onClick={() => onStatus(p, 'scheduled')}>{p.status === 'scheduled' ? 'Scheduled ✓' : 'Scheduled'}</button>
+          <button style={{ ...btn, color: '#2E8B60' }} disabled={holding === p.id} onClick={() => onStatus(p, 'published')}>Posted</button>
           <button style={{ ...btn, color: 'var(--needs, #B3125A)' }} disabled={holding === p.id} onClick={() => onHold(p, 'decline')}>Decline</button>
           <span style={{ fontFamily: MONO, fontSize: '11px', color: 'var(--text-subtle)' }}>card #{p.id} · {p.status}{p.film_hold?.kind === 'rewrite' ? ' · out for a rewrite' : ''}</span>
         </div>

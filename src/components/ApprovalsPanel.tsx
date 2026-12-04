@@ -11,10 +11,17 @@ import GrowBox from './GrowBox'
 type Action = { label: string; kind: 'post'; url: string; method?: 'POST' | 'PATCH'; body: Record<string, unknown>; reason?: string; reasonField?: string; primary?: boolean; resolve?: string } | { label: string; kind: 'open'; view: string }
 type Item = { id: string; source: string; from: string; title: string; detail?: string; body?: string; at: string; view: string; actions: Action[]; chat?: number; moves?: string }
 type Owed = { kind: 'filming' | 'uploads'; count: number; label: string; moves: string; view: string; cards: { id: number; title: string; date?: string }[]; ids?: number[] }
-type Data = { items: Item[]; counts: Record<string, number>; total: number; labels: Record<string, string>; owed?: Owed[] }
+type Posts = { account_id: string; handle: string; count: number; questions: number }
+type Data = { items: Item[]; counts: Record<string, number>; total: number; labels: Record<string, string>; owed?: Owed[]; posts?: Posts[] }
 
 const ORDER = ['plan', 'notes', 'email', 'story', 'substack', 'send', 'idea', 'question', 'brain', 'health']
 const go = (view: string) => window.dispatchEvent(new CustomEvent('station:navigate', { detail: { view } }))
+// Dec 4: a post is approved in its account. Open that account on its To review list.
+const openAccountReview = (accountId: string) => {
+  try { localStorage.setItem('station-flip-account', accountId); localStorage.setItem('station-flip-bucket', 'review') } catch { /* ok */ }
+  window.dispatchEvent(new CustomEvent('rise:account-open', { detail: { account: accountId, bucket: 'review' } }))
+  go('accounts')
+}
 // Dec 4: open Content Day showing ONLY the cards this ask is about (not every post).
 const openFocus = (o: Owed) => {
   const focus = { kind: o.kind, label: o.label, ids: o.ids ?? o.cards.map(c => c.id) }
@@ -61,6 +68,21 @@ export default function ApprovalsPanel() {
         <button type="button" className="ap-ghost" onClick={load}><RefreshCw size={13} /> Refresh</button>
       </div>
       {msg && <p className="ap-msg">{msg}</p>}
+
+      {/* Dec 4: posts to approve → their account (approve there; approved posts go to Content Day) */}
+      {(d.posts ?? []).length > 0 && (
+        <div className="ap-g">
+          <p className="ap-gh">Posts to approve · {(d.posts ?? []).reduce((n, p) => n + p.count, 0)}</p>
+          {(d.posts ?? []).map(p => (
+            <div key={p.account_id} className="ap-i">
+              <span className="ap-from">{p.handle}</span>
+              <b>{p.count} post{p.count === 1 ? '' : 's'} waiting for your approval{p.questions ? ` (${p.questions} with a question for you)` : ''}</b>
+              <span className="ap-wait">Approve them in the account. Once approved, they go to Content Day to film, upload and schedule.</span>
+              <div className="ap-row"><button type="button" className="ap-p" onClick={() => openAccountReview(p.account_id)}>Review in {p.handle}</button></div>
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* B2: where you're the gap — work only you can do that isn't a yes. */}
       {(d.owed ?? []).some(o => o.count) && (

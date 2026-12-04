@@ -8,7 +8,7 @@ import { parseScript, isChildCharacter, type ScriptLine } from '@/lib/characters
 import { RefreshCw, Camera, Clapperboard, Loader2, ChevronLeft, ChevronRight, Check, X, Plus, Send, Search } from 'lucide-react'
 import CardMedia from './CardMedia'
 import { ink } from '@/lib/ink'
-import { isFaceless, hasVideo } from '@/lib/shootList' // shared with Her's Brief
+import { isFaceless, hasVideo, inContentDay } from '@/lib/shootList' // shared with Her's Brief
 import { OPEN_CARD_KEY, OPEN_CARD_EVENT, openInAccount } from '@/lib/openCard'
 import { setFocusCard } from '@/lib/focusCard'
 
@@ -35,6 +35,9 @@ import { setFocusCard } from '@/lib/focusCard'
 // Dec 4: ONE search bar at the top searches Shoot and Make. Opened from Approve ("Film these" /
 // "Upload these"), Content Day shows ONLY that list until she taps Show everything. Cards on a dead
 // (paused) account never show. In Make, swipe a card left for Decline (or Rewrite).
+// Dec 4 (her flow): a post is approved in its ACCOUNT first; only approved (and scheduled) cards come
+// here. Then: search, decline, film, upload (it lands on the same card in Accounts and the calendar),
+// then Scheduled or Posted.
 
 const MONO = 'ui-monospace, "IBM Plex Mono", Menlo, monospace'
 const UNTAGGED = '__untagged'
@@ -183,14 +186,14 @@ export default function ContentDay() {
 
   // The shoot list: scripted, not faceless, no video yet, not filmed (unless filmed just now).
   const shootAll = useMemo(() => live.filter(p =>
-    !['published', 'archived'].includes(p.status) && (p.script ?? '').trim() && !isFaceless(p)
+    p.status === 'approved' && (p.script ?? '').trim() && !isFaceless(p)
     && ((!p.filmed_at && !hasVideo(p)) || filmedNow.includes(p.id)) && !p.film_hold   // B4: declined / out for a rewrite = off the deck
   ), [live, filmedNow])
   // What the deck shows: the Approve list when she came from there, then her search.
   const shoot = useMemo(() => shootAll.filter(p => (!focusIds || focusIds.has(p.id)) && matches(p)), [shootAll, focusIds, matches])
   // Finish: filmed or has footage, not posted, not held. Same Approve list and search as the deck.
   const finish = useMemo(() => live.filter(p =>
-    !['published', 'archived'].includes(p.status) && !p.film_hold && (!!p.filmed_at || hasVideo(p))
+    inContentDay(p) && !p.film_hold && (!!p.filmed_at || hasVideo(p))
     && (!focusIds || focusIds.has(p.id)) && matches(p)
   ), [live, focusIds, matches])
 
@@ -255,6 +258,8 @@ export default function ContentDay() {
     const name = `“${(p.title || `Card #${p.id}`).slice(0, 70)}”`
     if (['published', 'archived'].includes(p.status)) { setNote(`${name} is already ${p.status}.`); return }
     setNote('')
+    // Not approved yet: it's approved in its account first (then it comes here).
+    if (!inContentDay(p) && p.account_id) { openInAccount(p.id, p.account_id); return }
     if (focusIds && !focusIds.has(p.id)) setFocus(null)
     if (!matches(p)) setQ('')
     // Filmed or footage in (and not just now): it's in Finish. No script yet, b-roll, carousel: Make.
@@ -391,6 +396,17 @@ export default function ContentDay() {
     const at = new Date().toISOString()
     setPosts(ps => ps.map(x => x.id === p.id ? { ...x, film_hold: { kind: kind === 'rewrite' ? 'rewrite' : 'declined', at, handoff_id: r.handoff_id }, ...(kind === 'decline' ? { status: 'archived' as const } : {}) } : x))
     setNote(kind === 'rewrite' ? `#${p.id} went to Cap for a new script. It comes back on its same date.` : `#${p.id} declined (kept in the archive). Cap fills the gap from the plan.`)
+  }
+  // Dec 4: the end of the line here. Scheduled = she scheduled it on the platform (stays until Posted);
+  // Posted = it's live (published, Cap counts it).
+  const setStatus = async (p: ContentPiece, status: 'scheduled' | 'published') => {
+    setHolding(p.id); setErr('')
+    const body: Partial<ContentPiece> = status === 'published' ? { status, published_at: new Date().toISOString() } : { status, ...(dates[p.id] && !p.scheduled_at ? { scheduled_at: dates[p.id] } : {}) }
+    const r = await patch(p.id, body)
+    setHolding(null)
+    if (!r || r.error) { setErr('Couldn’t save that. Try again.'); return }
+    setPosts(ps => ps.map(x => x.id === p.id ? r : x))
+    setNote(status === 'published' ? `#${p.id} marked posted. Cap counts it and checks how it does.` : `#${p.id} marked scheduled. Tap Posted once it’s live.`)
   }
   const retireDead = async () => {
     const ids = Array.from(new Set(deadOpen.map(p => p.account_id!)))
@@ -737,20 +753,20 @@ export default function ContentDay() {
             </div>
           )}
           {loading && !posts.length ? <p style={{ fontSize: '12px', color: 'var(--text-muted)', padding: '14px', textAlign: 'center' }}>Laying out the cards…</p> : (
-            <MakeView posts={live.filter(matches)} accounts={accounts} dates={dates} resetIds={resetIds}
+            <MakeView posts={live.filter(p => inContentDay(p) && matches(p))} accounts={accounts} dates={dates} resetIds={resetIds}
               openId={makeOpen} onOpened={() => setMakeOpen(null)}
               onSaved={r => setPosts(ps => ps.map(x => x.id === r.id ? r : x))} onReload={load}
               canFilm={p => shootAll.some(x => x.id === p.id)}
               onFilm={p => setWant(p.id)}
               q={q} onClearSearch={() => setQ('')} onlyIds={focusIds}
-              onHold={quickHold} holding={holding} />
+              onHold={quickHold} holding={holding} onStatus={setStatus} />
           )}
         </div>
       ) : (
       <div style={{ padding: '14px' }} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
         {loading && !posts.length && <p style={{ fontSize: '12px', color: 'var(--text-muted)', padding: '14px', textAlign: 'center' }}>Setting up the chair…</p>}
         {!loading && !shoot.length && (
-          <p style={{ fontSize: '13px', color: 'var(--text-subtle)', padding: '28px 14px', textAlign: 'center', lineHeight: 1.6 }}>{q ? <>Nothing on the shoot list matches “{q}”.</> : focus ? <>All done: nothing left to film from Approve’s list. 🎬</> : <>Nothing left to film. 🎬<br />Cards with a script and no video show up here.</>}</p>
+          <p style={{ fontSize: '13px', color: 'var(--text-subtle)', padding: '28px 14px', textAlign: 'center', lineHeight: 1.6 }}>{q ? <>Nothing on the shoot list matches “{q}”.</> : focus ? <>All done: nothing left to film from Approve’s list. 🎬</> : <>Nothing left to film. 🎬<br />Approved cards with a script and no video show up here. Approve posts in their account first.</>}</p>
         )}
         {Notices()}
 
@@ -817,6 +833,7 @@ export default function ContentDay() {
                 <button onClick={() => setAsk(a => a?.kind === 'rewrite' ? null : { kind: 'rewrite', text: '' })} aria-expanded={ask?.kind === 'rewrite'} title="Cap has Ed write a new script; it comes back here" style={{ ...btn, padding: '10px 14px' }}>Rewrite…</button>
                 <button onClick={() => setAsk(a => a?.kind === 'decline' ? null : { kind: 'decline', text: '' })} aria-expanded={ask?.kind === 'decline'} title="Take it off the deck; Cap fills the gap" style={{ ...btn, padding: '10px 14px', color: 'var(--needs, #B3125A)' }}>Decline…</button>
               </>}
+              <button onClick={() => setStatus(cur, 'scheduled')} disabled={holding === cur.id || cur.status === 'scheduled'} title="You scheduled it on the platform" style={{ ...btn, padding: '10px 14px' }}>{cur.status === 'scheduled' ? 'Scheduled ✓' : 'Scheduled'}</button>
               <button onClick={() => markPosted(cur)} disabled={posting === cur.id} title="You already posted it. Every platform goes to Posted." style={{ ...btn, padding: '10px 14px', color: '#2E8B60' }}>
                 {posting === cur.id ? <Loader2 size={13} style={{ animation: 'spin 1s linear infinite' }} /> : <Send size={13} />} Already posted
               </button>

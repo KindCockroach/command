@@ -17,7 +17,11 @@ export function isFaceless(p: ContentPiece): boolean {
   return /no[- ]?face|faceless|trend(ing)? clip|text[- ]on[- ]screen|b[- ]?roll only|voice[- ]?over only|no talking|don'?t show your face|do not show your face|on[- ]screen only|stock (clip|footage)|\bcapcut\b/.test(blob)
 }
 
-/** On the shoot list (ignoring "filmed just now" UI state). */
+// Dec 4 (Mandi): a post is approved in its account FIRST; only then does it come to Content Day
+// (search, decline, film, upload, then Scheduled / Posted). Scheduled cards stay until Posted.
+export const inContentDay = (p: ContentPiece) => p.status === 'approved' || p.status === 'scheduled'
+
+/** On the shoot list (ignoring "filmed just now" UI state). Approved, scripted, no video, not filmed. */
 export function needsFilming(p: ContentPiece): boolean {
-  return !['published', 'archived'].includes(p.status) && !!(p.script ?? '').trim() && !isFaceless(p) && !hasVideo(p) && !p.filmed_at && !p.film_hold
+  return p.status === 'approved' && !!(p.script ?? '').trim() && !isFaceless(p) && !hasVideo(p) && !p.filmed_at && !p.film_hold
 }
