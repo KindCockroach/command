@@ -10,9 +10,16 @@ export const hasVideo = (p: ContentPiece) => isVideoUrl(p.media_url) || (p.media
 // @aimomatwork is retired outright (Phase 8 A1).
 export const NO_FILM_ACCOUNTS = new Set(['sage', 'aimomatwork'])
 
+// Dec 4 (Mandi): Content Day is ONLY for image-based social media. Newsletters (Substack) and
+// long-form (Medium) never show there and never get social-post cards from Cap's calendar fill:
+// they're written in Create › Story / the Substack desk instead.
+export const LONGFORM_PLATFORMS = /substack|medium|newsletter|blog/i
+export const isLongformAccount = (a?: { id?: string | null; platform?: string | null } | null) =>
+  !!a && (LONGFORM_PLATFORMS.test(a.platform ?? '') || a.id === 'substack' || a.id === 'medium')
+
 // Faceless posts (trend clips, text on screen, b-roll, voiceover only) aren't filmed by Mandi.
 export function isFaceless(p: ContentPiece): boolean {
-  if (p.account_id && NO_FILM_ACCOUNTS.has(p.account_id)) return true
+  if (p.account_id && (NO_FILM_ACCOUNTS.has(p.account_id) || p.account_id === 'substack' || p.account_id === 'medium')) return true
   const blob = `${p.script ?? ''} ${p.frame_plan ?? ''} ${p.notes ?? ''} ${p.post_job ?? ''}`.toLowerCase()
   return /no[- ]?face|faceless|trend(ing)? clip|text[- ]on[- ]screen|b[- ]?roll only|voice[- ]?over only|no talking|don'?t show your face|do not show your face|on[- ]screen only|stock (clip|footage)|\bcapcut\b/.test(blob)
 }

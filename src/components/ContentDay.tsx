@@ -8,7 +8,7 @@ import { parseScript, isChildCharacter, type ScriptLine } from '@/lib/characters
 import { RefreshCw, Camera, Clapperboard, Loader2, ChevronLeft, ChevronRight, Check, X, Plus, Search } from 'lucide-react'
 import CardMedia from './CardMedia'
 import { ink } from '@/lib/ink'
-import { isFaceless, hasVideo, inContentDay } from '@/lib/shootList' // shared with Her's Brief
+import { isFaceless, hasVideo, inContentDay, isLongformAccount } from '@/lib/shootList' // shared with Her's Brief
 import { OPEN_CARD_KEY, OPEN_CARD_EVENT, openInAccount } from '@/lib/openCard'
 
 // CONTENT DAY is EXCLUSIVELY for filming: the director's chair. The script, the emotion to hit,
@@ -165,7 +165,8 @@ export default function ContentDay() {
   const rosterDb = useMemo(() => ({ characters: roster.map(r => ({ ...r })) }) as unknown as Db, [roster])
   const acct = (id?: string | null) => accounts.find(a => a.id === id)
   // Dead accounts: paused ones, plus any Mandi named dead that isn't paused yet.
-  const dead = useMemo(() => new Set([...accounts.filter(a => a.status === 'paused').map(a => a.id), ...DEAD_ACCOUNTS]), [accounts])
+  // Plus Substack/Medium: Content Day is image-based social only, never newsletters or articles.
+  const dead = useMemo(() => new Set([...accounts.filter(a => a.status === 'paused' || isLongformAccount(a)).map(a => a.id), ...DEAD_ACCOUNTS, 'substack', 'medium']), [accounts])
   const live = useMemo(() => posts.filter(p => !p.account_id || !dead.has(p.account_id)), [posts, dead])
   const deadOpen = useMemo(() => posts.filter(p => p.account_id && DEAD_ACCOUNTS.includes(p.account_id) && acct(p.account_id)?.status !== 'paused' && !['published', 'archived'].includes(p.status)), [posts, accounts]) // eslint-disable-line react-hooks/exhaustive-deps
   const words = useMemo(() => q.toLowerCase().split(/\s+/).filter(Boolean), [q])

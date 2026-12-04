@@ -15,7 +15,7 @@ import {
 } from './db'
 import { protectedFor, isProtectedFormat } from './protectedFormats'
 import { formatMinutes, filmBudget, filmMinutes, latestHours, ADMIN_BASE_MINUTES } from './capacity'
-import { hasVideo, needsFilming } from './shootList'
+import { hasVideo, needsFilming, isLongformAccount } from './shootList'
 import { effectiveUpload } from './cardMedia'
 import { quoteFormatFor } from './quotes'
 
@@ -198,6 +198,7 @@ export function proposeWeekly(): { plans: Plan[]; skipped: string[] } {
   const { factor, basis } = capacityFactor((db.brand_accounts ?? []).filter(a => a.status === 'active' && !a.mirrors_account_id).map(a => ({ id: a.id, handle: a.handle })))
   for (const a of db.brand_accounts ?? []) {
     if (a.status !== 'active') continue
+    if (isLongformAccount(a)) { skipped.push(`${a.handle || a.id}: long-form (newsletter/article), written in Story, not planned as social posts`); continue }
     const b = branchOfAccount(a)
     if (!b) { skipped.push(`${a.handle || a.id}: not placed in a branch yet`); continue }
     const parent = db.plans.filter(p => p.level === 'monthly' && p.branch_id === b && p.status === 'approved').sort((x, y) => y.period_start.localeCompare(x.period_start))[0]
@@ -397,8 +398,10 @@ export function generateCalendar(from = todayStr(), days = 14): { created: numbe
     }
   }
   // Weekly cadence: spread each account's posts evenly across the week
+  const acctById = new Map((db0.brand_accounts ?? []).map(a => [a.id, a]))
   for (const p of plans.filter(x => x.level === 'weekly' && x.weekly)) {
     const w = p.weekly!
+    if (isLongformAccount(acctById.get(w.account_id) ?? { id: w.account_id })) continue   // Substack/Medium: no social-post cards
     const formats = w.channels.flatMap(c => Array.from({ length: c.per_week }, () => c.format))
     for (let d = from; d <= to; d = addDays(d, 1)) {
       const wi = Math.round((toMs(d) - toMs(from)) / DAY) % 7   // day index within the week
