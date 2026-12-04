@@ -32,6 +32,26 @@ export function declineFromDeck(id: number, reason?: string): { ok: true; handof
   return { ok: true, handoff_id: h.id, freed }
 }
 
+/** Dec 4: a dead account (Mandi: "@aimomatwork is a dead account"). The account is paused, every open
+ *  card on it is archived (kept, never deleted) and its future calendar slots are freed. Backed up first. */
+export function retireAccount(accountId: string): { ok: true; archived: number; freed: number; handle: string } | { error: string } {
+  const db = readDb()
+  const a = (db.brand_accounts ?? []).find(x => x.id === accountId)
+  if (!a) return { error: 'That account isn’t in RISE.' }
+  backupDb('retire-account')
+  const today = todayCT()
+  const open = db.content.filter(c => c.account_id === accountId && !['published', 'archived'].includes(c.status))
+  const ids = new Set(open.map(c => c.id))
+  const before = (db.calendar_items ?? []).length
+  db.calendar_items = (db.calendar_items ?? []).filter(i => !(ids.has(i.content_id) && i.date >= today))
+  const freed = before - db.calendar_items.length
+  a.status = 'paused'
+  a.notes = `${a.notes ?? ''}\nRetired ${today}: dead account (Mandi). Its open cards were archived.`.trim()
+  for (const c of open) { c.status = 'archived'; c.notes = `${c.notes ?? ''}\nArchived ${today}: ${a.handle} is a dead account.`.trim() }
+  writeDb(db)
+  return { ok: true, archived: open.length, freed, handle: a.handle }
+}
+
 export function rewriteFromDeck(id: number, note?: string): { ok: true; handoff_id: string } | { error: string } {
   const c = readDb().content.find(x => x.id === id)
   if (!c) return { error: 'That card isn’t in RISE any more.' }

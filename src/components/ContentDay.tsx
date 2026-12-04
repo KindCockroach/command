@@ -5,7 +5,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useDataChanged } from "@/lib/useDataChanged"
 import type { ContentPiece, BrandAccount, Character, Db } from '@/lib/db'
 import { parseScript, isChildCharacter, type ScriptLine } from '@/lib/characters'
-import { RefreshCw, Camera, Clapperboard, Loader2, ChevronLeft, ChevronRight, Check, X, Plus } from 'lucide-react'
+import { RefreshCw, Camera, Clapperboard, Loader2, ChevronLeft, ChevronRight, Check, X, Plus, Search } from 'lucide-react'
 import CardMedia from './CardMedia'
 import { ink } from '@/lib/ink'
 import { isFaceless, hasVideo } from '@/lib/shootList' // shared with Her's Brief
@@ -26,10 +26,17 @@ import { OPEN_CARD_KEY, OPEN_CARD_EVENT, openInAccount } from '@/lib/openCard'
 // • FILM view (default): the script big, her character's lines front and center, the director
 //   strip beside it. ← → (or swipe) moves to the next card.
 // • POST view: the card as it will publish (caption, hashtags, status, account). Toggle back.
+// Dec 4: ONE search bar at the top searches Shoot and Make. Opened from Approve ("Film these" /
+// "Upload these"), Content Day shows ONLY that list until she taps Show everything. Cards on a dead
+// (paused) account never show. In Make, swipe a card left for Decline (or Rewrite).
 
 const MONO = 'ui-monospace, "IBM Plex Mono", Menlo, monospace'
 const UNTAGGED = '__untagged'
 const ALL = '__all'   // the rail's first chip: every card, in due order
+// Accounts Mandi called dead that may not be paused yet: hidden now, one tap archives their cards.
+const DEAD_ACCOUNTS = ['aimomatwork']
+type Focus = { kind: 'filming' | 'uploads'; label: string; ids: number[] }
+const FOCUS_KEY = 'rise-cd-focus'
 
 const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 const shiftDay = (d: string, n: number) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}` }
@@ -93,6 +100,10 @@ export default function ContentDay() {
   const setMode = (m: 'shoot' | 'make') => { setModeRaw(m); try { localStorage.setItem('rise-contentday-mode', m) } catch { /* ok */ } }
   const [makeOpen, setMakeOpen] = useState<number | null>(null)
   const [resetIds, setResetIds] = useState<Set<number>>(new Set())
+  const [q, setQ] = useState('')
+  const [focus, setFocus] = useState<Focus | null>(null)
+  const [holding, setHolding] = useState<number | null>(null)
+  const [retiring, setRetiring] = useState(false)
 
   const load = useCallback((quiet?: boolean) => {
     if (!quiet) setLoading(true)
@@ -134,14 +145,41 @@ export default function ContentDay() {
     return () => window.removeEventListener(OPEN_CARD_EVENT, onOpen)
   }, [])
 
+  // Dec 4: opened from Approve → only those cards (Film these → Shoot, Upload these → Make).
+  useEffect(() => {
+    const apply = (f: Focus | null) => {
+      if (!f || !Array.isArray(f.ids)) return
+      setFocus(f); setQ(''); setCharacter(ALL); setIdx(0); setNote('')
+      setMode(f.kind === 'filming' ? 'shoot' : 'make')
+    }
+    try { const raw = sessionStorage.getItem(FOCUS_KEY); if (raw) { sessionStorage.removeItem(FOCUS_KEY); apply(JSON.parse(raw)) } } catch { /* none */ }
+    const on = (e: Event) => { try { sessionStorage.removeItem(FOCUS_KEY) } catch { /* ok */ } apply((e as CustomEvent).detail as Focus) }
+    window.addEventListener('rise-cd-focus', on)
+    return () => window.removeEventListener('rise-cd-focus', on)
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  const focusIds = useMemo(() => focus ? new Set(focus.ids) : null, [focus])
+
   const rosterDb = useMemo(() => ({ characters: roster.map(r => ({ ...r })) }) as unknown as Db, [roster])
   const acct = (id?: string | null) => accounts.find(a => a.id === id)
+  // Dead accounts: paused ones, plus any Mandi named dead that isn't paused yet.
+  const dead = useMemo(() => new Set([...accounts.filter(a => a.status === 'paused').map(a => a.id), ...DEAD_ACCOUNTS]), [accounts])
+  const live = useMemo(() => posts.filter(p => !p.account_id || !dead.has(p.account_id)), [posts, dead])
+  const deadOpen = useMemo(() => posts.filter(p => p.account_id && DEAD_ACCOUNTS.includes(p.account_id) && acct(p.account_id)?.status !== 'paused' && !['published', 'archived'].includes(p.status)), [posts, accounts]) // eslint-disable-line react-hooks/exhaustive-deps
+  const words = useMemo(() => q.toLowerCase().split(/\s+/).filter(Boolean), [q])
+  const matches = useCallback((p: ContentPiece) => {
+    if (!words.length) return true
+    if (words.length === 1 && /^#?\d+$/.test(words[0])) return p.id === Number(words[0].replace('#', ''))
+    const hay = `${p.title} ${p.onscreen_text ?? ''} ${p.script ?? ''} ${p.description ?? ''} ${(p.platform_posts ?? []).map(x => x.caption).join(' ')} ${p.post_job ?? ''} ${(p.tags ?? []).join(' ')} ${(p.characters ?? []).join(' ')} ${accounts.find(a => a.id === p.account_id)?.handle ?? ''} #${p.id}`.toLowerCase()
+    return words.every(w => hay.includes(w))
+  }, [words, accounts])
 
   // The shoot list: scripted, not faceless, no video yet, not filmed (unless filmed just now).
-  const shoot = useMemo(() => posts.filter(p =>
+  const shootAll = useMemo(() => live.filter(p =>
     !['published', 'archived'].includes(p.status) && (p.script ?? '').trim() && !isFaceless(p) && !hasVideo(p)
     && (!p.filmed_at || filmedNow.includes(p.id)) && !p.film_hold   // B4: declined / out for a rewrite = off the deck
-  ), [posts, filmedNow])
+  ), [live, filmedNow])
+  // What the deck shows: the Approve list when she came from there, then her search.
+  const shoot = useMemo(() => shootAll.filter(p => (!focusIds || focusIds.has(p.id)) && matches(p)), [shootAll, focusIds, matches])
 
   // Film View: a multi-character card is filmed one character at a time (each outfit is its own pass).
   const isMulti = (p: ContentPiece) => (p.characters?.length ?? 0) > 1
@@ -204,14 +242,16 @@ export default function ContentDay() {
     const name = `“${(p.title || `Card #${p.id}`).slice(0, 70)}”`
     if (['published', 'archived'].includes(p.status)) { setNote(`${name} is already ${p.status}.`); return }
     setNote('')
+    if (focusIds && !focusIds.has(p.id)) setFocus(null)
+    if (!matches(p)) setQ('')
     // Not on the shoot list (no script yet, a b-roll or carousel, already has video): open it in Make.
-    const filmable = (p.script ?? '').trim() && !hasVideo(p) && !(p.filmed_at && !filmedNow.includes(p.id)) && !isFaceless(p)
+    const filmable = (p.script ?? '').trim() && !hasVideo(p) && !(p.filmed_at && !filmedNow.includes(p.id)) && !isFaceless(p) && !p.film_hold
     if (!filmable) { setMode('make'); setMakeOpen(p.id); return }
     setMode('shoot')
     const cs = p.characters?.length ? p.characters : [UNTAGGED]
     setCharacter(c => c === ALL || cs.includes(c) ? c : ALL)
     setJumpTo(p.id)
-  }, [want, loading, posts, filmedNow])
+  }, [want, loading, posts, filmedNow]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (jumpTo == null) return
     const i = deck.findIndex(x => x.id === jumpTo)
@@ -285,6 +325,30 @@ export default function ContentDay() {
       ? `#${p.id} went to Cap for a new script. Ed writes it; it comes back to this deck on its same date.`
       : `#${p.id} is off the deck (kept in the archive). Cap is filling the gap from the plan.`)
     window.dispatchEvent(new Event('rise-data-changed'))
+  }
+
+  // Dec 4: Decline / Rewrite straight from a list card (swipe left in Make). No form: fast.
+  const quickHold = async (p: ContentPiece, kind: 'decline' | 'rewrite') => {
+    setHolding(p.id); setErr('')
+    const r = await fetch('/api/contentday', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: kind, id: p.id }) }).then(x => x.json()).catch(() => null)
+    setHolding(null)
+    if (!r || r.error) { setErr(r?.error ?? 'Couldn’t do that. Try again.'); return }
+    const at = new Date().toISOString()
+    setPosts(ps => ps.map(x => x.id === p.id ? { ...x, film_hold: { kind: kind === 'rewrite' ? 'rewrite' : 'declined', at, handoff_id: r.handoff_id }, ...(kind === 'decline' ? { status: 'archived' as const } : {}) } : x))
+    setNote(kind === 'rewrite' ? `#${p.id} went to Cap for a new script. It comes back on its same date.` : `#${p.id} declined (kept in the archive). Cap fills the gap from the plan.`)
+  }
+  const retireDead = async () => {
+    const ids = Array.from(new Set(deadOpen.map(p => p.account_id!)))
+    setRetiring(true); setErr('')
+    const done: string[] = []
+    for (const id of ids) {
+      const r = await fetch('/api/contentday', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'retire_account', account: id }) }).then(x => x.json()).catch(() => null)
+      if (r?.ok) done.push(`${r.handle}: ${r.archived} card${r.archived === 1 ? '' : 's'} archived`)
+      else setErr(r?.error ?? 'Couldn’t archive them. Try again.')
+    }
+    setRetiring(false)
+    if (done.length) { setNote(`${done.join(' · ')}. Kept in the archive, off the calendar.`); load(true) }
   }
 
   // Direction (emotion + camera per line) for a card that hasn't been directed yet.
@@ -459,6 +523,26 @@ export default function ContentDay() {
         </button>
       </div>
 
+      {/* Dec 4: one search for Shoot and Make */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '9px 14px', borderBottom: '1px solid var(--border)' }}>
+        <Search size={15} color="var(--text-muted)" aria-hidden />
+        <input value={q} onChange={e => { setQ(e.target.value); setIdx(0) }} placeholder="Search Content Day: a word, a hook, an account, #123" aria-label="Search Content Day"
+          style={{ flex: 1, minWidth: 0, border: 0, outline: 'none', background: 'transparent', color: 'var(--text)', fontSize: '16px', fontFamily: 'inherit' }} />
+        {q && <button onClick={() => setQ('')} style={{ border: 0, background: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: 12, fontFamily: 'inherit' }}>Clear</button>}
+      </div>
+      {focus && (
+        <div role="status" style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '10px 14px', borderBottom: '1px solid var(--border)', background: 'var(--purple-light)', fontSize: 13, color: 'var(--text)' }}>
+          <span style={{ flex: 1, minWidth: 180 }}><b>From Approve:</b> {focus.kind === 'filming' ? 'only the cards to film this week' : 'only the filmed cards waiting for footage'} ({mode === 'shoot' ? shoot.filter(p => !p.filmed_at).length : live.filter(p => focusIds!.has(p.id) && !['published', 'archived'].includes(p.status)).length} left).</span>
+          <button onClick={() => setFocus(null)} style={{ ...btn, padding: '6px 11px' }}>Show everything</button>
+        </div>
+      )}
+      {deadOpen.length > 0 && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '10px 14px', borderBottom: '1px solid var(--border)', fontSize: 13, color: 'var(--text)' }}>
+          <span style={{ flex: 1, minWidth: 180 }}>{deadOpen.length} open card{deadOpen.length === 1 ? '' : 's'} on {Array.from(new Set(deadOpen.map(p => acct(p.account_id)?.handle ?? p.account_id))).join(', ')} (a dead account) are hidden here.</span>
+          <button onClick={retireDead} disabled={retiring} style={{ ...btn, padding: '6px 11px', color: 'var(--needs, #B3125A)' }}>{retiring ? <Loader2 size={13} style={{ animation: 'spin 1s linear infinite' }} /> : null}Archive them</button>
+        </div>
+      )}
+
       {/* Character rail: batch size per outfit */}
       {mode === 'shoot' && rail.length > 0 && (
         <div style={{ display: 'flex', gap: '7px', overflowX: 'auto', padding: '11px 14px', borderBottom: '1px solid var(--border)', alignItems: 'center' }}>
@@ -483,19 +567,28 @@ export default function ContentDay() {
 
       {mode === 'make' ? (
         <div style={{ padding: '14px' }}>
+          {err && <p style={{ fontSize: '12px', color: '#C0392B', marginBottom: '8px' }}>{err}</p>}
+          {note && (
+            <div role="status" style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', fontSize: '13px', lineHeight: 1.5, color: 'var(--text)', background: 'var(--surface-raised, var(--surface))', border: '1px solid var(--border)', borderRadius: '10px', padding: '10px 12px', marginBottom: '10px' }}>
+              <span style={{ flex: 1 }}>{note}</span>
+              <button onClick={() => setNote('')} aria-label="Dismiss" style={{ background: 'none', border: 0, cursor: 'pointer', color: 'var(--text-muted)', padding: 0 }}><X size={14} /></button>
+            </div>
+          )}
           {loading && !posts.length ? <p style={{ fontSize: '12px', color: 'var(--text-muted)', padding: '14px', textAlign: 'center' }}>Laying out the cards…</p> : (
-            <MakeView posts={posts} accounts={accounts} dates={dates} resetIds={resetIds}
+            <MakeView posts={live.filter(matches)} accounts={accounts} dates={dates} resetIds={resetIds}
               openId={makeOpen} onOpened={() => setMakeOpen(null)}
               onSaved={r => setPosts(ps => ps.map(x => x.id === r.id ? r : x))} onReload={load}
-              canFilm={p => shoot.some(x => x.id === p.id)}
-              onFilm={p => setWant(p.id)} />
+              canFilm={p => shootAll.some(x => x.id === p.id)}
+              onFilm={p => setWant(p.id)}
+              q={q} onClearSearch={() => setQ('')} onlyIds={focusIds}
+              onHold={quickHold} holding={holding} />
           )}
         </div>
       ) : (
       <div style={{ padding: '14px' }} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
         {loading && !posts.length && <p style={{ fontSize: '12px', color: 'var(--text-muted)', padding: '14px', textAlign: 'center' }}>Setting up the chair…</p>}
         {!loading && !shoot.length && (
-          <p style={{ fontSize: '13px', color: 'var(--text-subtle)', padding: '28px 14px', textAlign: 'center', lineHeight: 1.6 }}>Nothing left to film. 🎬<br />Cards with a script and no video show up here.</p>
+          <p style={{ fontSize: '13px', color: 'var(--text-subtle)', padding: '28px 14px', textAlign: 'center', lineHeight: 1.6 }}>{q ? <>Nothing on the shoot list matches “{q}”.</> : focus ? <>All done: nothing left to film from Approve’s list. 🎬</> : <>Nothing left to film. 🎬<br />Cards with a script and no video show up here.</>}</p>
         )}
         {err && <p style={{ fontSize: '12px', color: '#C0392B', marginBottom: '8px' }}>{err}</p>}
         {note && (

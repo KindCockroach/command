@@ -10,11 +10,18 @@ import GrowBox from './GrowBox'
 
 type Action = { label: string; kind: 'post'; url: string; method?: 'POST' | 'PATCH'; body: Record<string, unknown>; reason?: string; reasonField?: string; primary?: boolean; resolve?: string } | { label: string; kind: 'open'; view: string }
 type Item = { id: string; source: string; from: string; title: string; detail?: string; body?: string; at: string; view: string; actions: Action[]; chat?: number; moves?: string }
-type Owed = { kind: 'filming' | 'uploads'; count: number; label: string; moves: string; view: string; cards: { id: number; title: string; date?: string }[] }
+type Owed = { kind: 'filming' | 'uploads'; count: number; label: string; moves: string; view: string; cards: { id: number; title: string; date?: string }[]; ids?: number[] }
 type Data = { items: Item[]; counts: Record<string, number>; total: number; labels: Record<string, string>; owed?: Owed[] }
 
 const ORDER = ['plan', 'notes', 'email', 'story', 'substack', 'send', 'idea', 'question', 'brain', 'health']
 const go = (view: string) => window.dispatchEvent(new CustomEvent('station:navigate', { detail: { view } }))
+// Dec 4: open Content Day showing ONLY the cards this ask is about (not every post).
+const openFocus = (o: Owed) => {
+  const focus = { kind: o.kind, label: o.label, ids: o.ids ?? o.cards.map(c => c.id) }
+  try { sessionStorage.setItem('rise-cd-focus', JSON.stringify(focus)) } catch { /* the event still carries it */ }
+  window.dispatchEvent(new CustomEvent('rise-cd-focus', { detail: focus }))
+  go(o.view)
+}
 
 export default function ApprovalsPanel() {
   const [d, setD] = useState<Data | null>(null)
@@ -65,7 +72,7 @@ export default function ApprovalsPanel() {
               <b>{o.label}</b>
               <span className="ap-wait">Waiting on you. {o.moves}</span>
               {o.cards.length > 0 && <span className="ap-d">{o.cards.slice(0, 5).map(c => `${c.title}${c.date ? ` (${c.date.slice(5)})` : ''}`).join(' · ')}{o.cards.length > 5 ? ` · +${o.count - 5} more` : ''}</span>}
-              <div className="ap-row"><button type="button" className="ap-p" onClick={() => go(o.view)}>Open Content Day</button></div>
+              <div className="ap-row"><button type="button" className="ap-p" onClick={() => openFocus(o)}>{o.kind === 'filming' ? 'Film these' : 'Upload these'} ({o.count})</button></div>
             </div>
           ))}
         </div>
