@@ -5,7 +5,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useDataChanged } from "@/lib/useDataChanged"
 import type { ContentPiece, BrandAccount, Character, Db } from '@/lib/db'
 import { parseScript, isChildCharacter, type ScriptLine } from '@/lib/characters'
-import { RefreshCw, Camera, Clapperboard, Loader2, ChevronLeft, ChevronRight, Check, X, Plus } from 'lucide-react'
+import { RefreshCw, Camera, Clapperboard, Loader2, ChevronLeft, ChevronRight, Check, X, Plus, Send } from 'lucide-react'
 import CardMedia from './CardMedia'
 import { ink } from '@/lib/ink'
 import { isFaceless, hasVideo } from '@/lib/shootList' // shared with Her's Brief
@@ -26,6 +26,11 @@ import { OPEN_CARD_KEY, OPEN_CARD_EVENT, openInAccount } from '@/lib/openCard'
 // • FILM view (default): the script big, her character's lines front and center, the director
 //   strip beside it. ← → (or swipe) moves to the next card.
 // • POST view: the card as it will publish (caption, hashtags, status, account). Toggle back.
+// • The final goes on the card right here (drop it under the script). A card with its final on it
+//   counts as filmed.
+// • FINISH (Dec 4): everything filmed or with footage that isn't posted yet. Drop the final, check
+//   the captions, then Posted ✓. Rewrite (captions, via Cap) and Decline live here too, so she
+//   rarely has to open an account.
 
 const MONO = 'ui-monospace, "IBM Plex Mono", Menlo, monospace'
 const UNTAGGED = '__untagged'
@@ -89,9 +94,11 @@ export default function ContentDay() {
   const [note, setNote] = useState('')
   // SHOOT = the director's chair (scripted cards to film) · MAKE = every open card, searchable and
   // filtered by what she wants to make (talking head, role play, b-roll, carousel).
-  const [mode, setModeRaw] = useState<'shoot' | 'make'>(() => { try { return localStorage.getItem('rise-contentday-mode') === 'make' ? 'make' : 'shoot' } catch { return 'shoot' } })
-  const setMode = (m: 'shoot' | 'make') => { setModeRaw(m); try { localStorage.setItem('rise-contentday-mode', m) } catch { /* ok */ } }
+  type Mode = 'shoot' | 'finish' | 'make'
+  const [mode, setModeRaw] = useState<Mode>(() => { try { const m = localStorage.getItem('rise-contentday-mode'); return m === 'make' || m === 'finish' ? m : 'shoot' } catch { return 'shoot' } })
+  const setMode = (m: Mode) => { setModeRaw(m); try { localStorage.setItem('rise-contentday-mode', m) } catch { /* ok */ } }
   const [makeOpen, setMakeOpen] = useState<number | null>(null)
+  const [finishOpen, setFinishOpen] = useState<number | null>(null)
   const [resetIds, setResetIds] = useState<Set<number>>(new Set())
 
   const load = useCallback((quiet?: boolean) => {
@@ -139,19 +146,23 @@ export default function ContentDay() {
 
   // The shoot list: scripted, not faceless, no video yet, not filmed (unless filmed just now).
   const shoot = useMemo(() => posts.filter(p =>
-    !['published', 'archived'].includes(p.status) && (p.script ?? '').trim() && !isFaceless(p) && !hasVideo(p)
-    && (!p.filmed_at || filmedNow.includes(p.id)) && !p.film_hold   // B4: declined / out for a rewrite = off the deck
+    !['published', 'archived'].includes(p.status) && (p.script ?? '').trim() && !isFaceless(p)
+    && ((!p.filmed_at && !hasVideo(p)) || filmedNow.includes(p.id)) && !p.film_hold   // B4: declined / out for a rewrite = off the deck
   ), [posts, filmedNow])
+  // Finish: filmed or has footage, not posted, not held. Due order.
+  const finish = useMemo(() => posts.filter(p =>
+    !['published', 'archived'].includes(p.status) && !p.film_hold && (!!p.filmed_at || hasVideo(p))
+  ), [posts])
 
   // Film View: a multi-character card is filmed one character at a time (each outfit is its own pass).
   const isMulti = (p: ContentPiece) => (p.characters?.length ?? 0) > 1
-  const doneFor = (p: ContentPiece, ch: string) => !!p.filmed_at || (isMulti(p) && (p.filmed_chars ?? []).includes(ch))
+  const doneFor = (p: ContentPiece, ch: string) => !!p.filmed_at || hasVideo(p) || (isMulti(p) && (p.filmed_chars ?? []).includes(ch))
 
   // Character rail: counts are UNFILMED cards for that character (the batch size for that outfit).
   const rail = useMemo(() => {
     const counts = new Map<string, number>()
     for (const p of shoot) {
-      if (p.filmed_at) continue
+      if (p.filmed_at || hasVideo(p)) continue
       const cs = p.characters?.length ? p.characters : [UNTAGGED]
       for (const c of cs) if (!doneFor(p, c)) counts.set(c, (counts.get(c) ?? 0) + 1)
     }
@@ -182,7 +193,7 @@ export default function ContentDay() {
     return open[0] ?? cs[0]
   }
   // Done for this deck: in due order, every take is filmed; with a filter, this character's take is.
-  const doneHere = (p: ContentPiece) => character === ALL ? !!p.filmed_at : doneFor(p, character)
+  const doneHere = (p: ContentPiece) => character === ALL ? (!!p.filmed_at || hasVideo(p)) : doneFor(p, character)
   const isAll = character === ALL
 
   // The deck: the order it goes out on the calendar (overdue first, undated last); filmed ones drop
@@ -192,7 +203,7 @@ export default function ContentDay() {
     .sort((a, b) => (doneHere(a) ? 1 : 0) - (doneHere(b) ? 1 : 0) || (dates[a.id] ?? '9999').localeCompare(dates[b.id] ?? '9999') || a.id - b.id)
   , [shoot, character, dates]) // eslint-disable-line react-hooks/exhaustive-deps
   const left = deck.filter(p => !doneHere(p)).length
-  const allLeft = shoot.filter(p => !p.filmed_at).length
+  const allLeft = shoot.filter(p => !p.filmed_at && !hasVideo(p)).length
 
   // Open the asked-for card: switch to its character, then land on it. If it isn't on the shoot
   // list, say why instead of showing some other card.
@@ -204,8 +215,9 @@ export default function ContentDay() {
     const name = `“${(p.title || `Card #${p.id}`).slice(0, 70)}”`
     if (['published', 'archived'].includes(p.status)) { setNote(`${name} is already ${p.status}.`); return }
     setNote('')
-    // Not on the shoot list (no script yet, a b-roll or carousel, already has video): open it in Make.
-    const filmable = (p.script ?? '').trim() && !hasVideo(p) && !(p.filmed_at && !filmedNow.includes(p.id)) && !isFaceless(p)
+    // Filmed or footage in (and not just now): it's in Finish. No script yet, b-roll, carousel: Make.
+    if (!filmedNow.includes(p.id) && !p.film_hold && (p.filmed_at || hasVideo(p))) { setMode('finish'); setFinishOpen(p.id); return }
+    const filmable = (p.script ?? '').trim() && !isFaceless(p)
     if (!filmable) { setMode('make'); setMakeOpen(p.id); return }
     setMode('shoot')
     const cs = p.characters?.length ? p.characters : [UNTAGGED]
@@ -284,6 +296,34 @@ export default function ContentDay() {
     setNote(kind === 'rewrite'
       ? `#${p.id} went to Cap for a new script. Ed writes it; it comes back to this deck on its same date.`
       : `#${p.id} is off the deck (kept in the archive). Cap is filling the gap from the plan.`)
+    window.dispatchEvent(new Event('rise-data-changed'))
+  }
+
+  // Posted ✓: she put it up herself. Every platform goes to Posted and the card leaves Content Day.
+  const [posting, setPosting] = useState<number | null>(null)
+  const markPosted = async (p: ContentPiece) => {
+    setPosting(p.id); setErr('')
+    const r = await fetch('/api/contentday', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'posted', id: p.id }) }).then(x => x.json()).catch(() => null)
+    setPosting(null)
+    if (!r || r.error) { setErr(r?.error ?? 'Couldn’t mark it posted. Try again.'); return }
+    setAsk(null)
+    setPosts(ps => ps.map(x => x.id === p.id ? { ...x, status: 'published' as const, published_at: new Date().toISOString(), film_hold: undefined } : x))
+    setFilmedNow(f => f.filter(x => x !== p.id))
+    if (mode === 'shoot') setIdx(i => Math.max(0, Math.min(i, deck.length - 2)))
+    setNote(`#${p.id} is marked posted${r.platforms?.length ? ` on ${r.platforms.join(', ')}` : ''}. It feeds the Winner Loop when the numbers come in.`)
+    window.dispatchEvent(new Event('rise-data-changed'))
+  }
+
+  // Finish · Rewrite: the footage is shot, so the words that change are the captions. Her note goes to
+  // Cap, who briefs Ed / Pod (footage_in, which has a runner); her own captions stay.
+  const rewriteCaptions = async (p: ContentPiece, text: string) => {
+    setActing(true); setErr('')
+    const r = await fetch('/api/content/media', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'cap_note', id: p.id, note: text || 'Rewrite the captions: make them truer and tighter.' }) }).then(x => x.json()).catch(() => null)
+    setActing(false)
+    if (!r || r.error) { setErr(r?.error ?? 'Couldn’t send that to Cap. Try again.'); return }
+    setAsk(null)
+    setNote(`#${p.id}: Cap has your note and is briefing the writers. The new captions land on this card.`)
     window.dispatchEvent(new Event('rise-data-changed'))
   }
 
@@ -429,6 +469,80 @@ export default function ContentDay() {
     )
   }
 
+  // ── FINISH: filmed / footage in, not posted. One card open at a time: the final, the captions, the buttons. ──
+  const finishSorted = useMemo(() => [...finish].sort((a, b) =>
+    (dates[a.id] ?? '9999').localeCompare(dates[b.id] ?? '9999') || a.id - b.id), [finish, dates])
+  const openFinish = finishSorted.some(p => p.id === finishOpen) ? finishOpen : finishSorted[0]?.id ?? null
+  const Notices = () => <>
+    {err && <p style={{ fontSize: '12px', color: '#C0392B', marginBottom: '8px' }}>{err}</p>}
+    {note && (
+      <div role="status" style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', fontSize: '13px', lineHeight: 1.5, color: 'var(--text)', background: 'var(--surface-raised, var(--surface))', border: '1px solid var(--border)', borderRadius: '10px', padding: '10px 12px', marginBottom: '10px' }}>
+        <span style={{ flex: 1 }}>{note}</span>
+        <button onClick={() => setNote('')} aria-label="Dismiss" style={{ background: 'none', border: 0, cursor: 'pointer', color: 'var(--text-muted)', padding: 0 }}><X size={14} /></button>
+      </div>
+    )}
+  </>
+  const FinishLane = () => (
+    <div style={{ padding: '14px' }}>
+      {Notices()}
+      {loading && !posts.length && <p style={{ fontSize: '12px', color: 'var(--text-muted)', padding: '14px', textAlign: 'center' }}>Gathering what’s filmed…</p>}
+      {!loading && !finishSorted.length && (
+        <p style={{ fontSize: '13px', color: 'var(--text-subtle)', padding: '28px 14px', textAlign: 'center', lineHeight: 1.6 }}>Nothing waiting to post. 📤<br />Cards you mark Filmed ✓, or drop footage on, land here.</p>
+      )}
+      <ol style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: '8px' }}>
+        {finishSorted.map(p => {
+          const open = p.id === openFinish
+          const a = acct(p.account_id)
+          const due = dueLabel(dates[p.id])
+          const final = hasVideo(p) || !!(p.media_url || p.media_urls?.length)
+          return (
+            <li key={p.id} style={{ borderRadius: '12px', border: `1px solid ${open ? 'var(--purple)' : 'var(--border)'}`, background: 'var(--surface)', overflow: 'hidden' }}>
+              <button onClick={() => { setFinishOpen(open ? -1 : p.id); setAsk(null) }} aria-expanded={open}
+                style={{ width: '100%', display: 'flex', alignItems: 'baseline', gap: '10px', padding: '10px 12px', border: 0, background: open ? 'var(--purple-light)' : 'transparent', cursor: 'pointer', textAlign: 'left', fontFamily: 'inherit', color: 'var(--text)', flexWrap: 'wrap' }}>
+                <span style={{ fontFamily: MONO, fontSize: '11px', minWidth: '96px', color: due.late ? '#C0392B' : 'var(--text-subtle)' }}>{dates[p.id] ? due.text.replace(/^Due /, '').replace(/^./, ch => ch.toUpperCase()) : 'No date'}</span>
+                <span style={{ flex: '1 1 180px', minWidth: 0, fontSize: '13.5px', fontWeight: 800 }}><span style={{ color: 'var(--purple)', marginRight: 5 }}>#{p.id}</span>{p.title || 'Untitled'}</span>
+                {a && <span style={{ fontSize: '12px', fontWeight: 700, color: ink(a.color) || 'var(--text-muted)' }}>{a.emoji ? `${a.emoji} ` : ''}{a.handle}</span>}
+                <span style={{ fontSize: '11.5px', fontWeight: 800, padding: '2px 9px', borderRadius: '99px', background: final ? 'rgba(46,139,96,0.12)' : 'rgba(242,166,90,0.18)', color: final ? '#2E8B60' : '#B96A1E' }}>{final ? 'Final is on' : 'Needs the final'}</span>
+              </button>
+              {open && (
+                <div style={{ padding: '4px 12px 12px' }}>
+                  {(p.onscreen_text ?? '').trim() && <p style={{ fontSize: '13px', fontWeight: 700, margin: '6px 0 0' }}><span style={label}>On-screen </span>{p.onscreen_text}</p>}
+                  <CardMedia key={p.id} contentId={p.id} onChanged={() => load(true)} />
+                  <div style={{ display: 'flex', gap: '8px', marginTop: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
+                    <button onClick={() => markPosted(p)} disabled={posting === p.id}
+                      style={{ ...btn, padding: '11px 18px', fontSize: '14px', border: 0, background: '#2E8B60', color: '#fff' }}>
+                      {posting === p.id ? <Loader2 size={15} style={{ animation: 'spin 1s linear infinite' }} /> : <Check size={15} />} Posted ✓
+                    </button>
+                    <button onClick={() => setAsk(x => x?.kind === 'rewrite' ? null : { kind: 'rewrite', text: '' })} aria-expanded={ask?.kind === 'rewrite'} title="Cap has the writers redo the captions" style={{ ...btn, padding: '10px 14px' }}>Rewrite…</button>
+                    <button onClick={() => setAsk(x => x?.kind === 'decline' ? null : { kind: 'decline', text: '' })} aria-expanded={ask?.kind === 'decline'} title="Don’t post it; Cap fills the gap" style={{ ...btn, padding: '10px 14px', color: 'var(--needs, #B3125A)' }}>Decline…</button>
+                    {p.account_id && <button onClick={() => openInAccount(p.id, p.account_id!)} style={{ ...btn, padding: '10px 12px', border: 0, background: 'transparent', color: 'var(--text-subtle)', fontWeight: 700 }}>Open in account</button>}
+                  </div>
+                  {ask && (
+                    <form onSubmit={e => { e.preventDefault(); const t = ask.text.trim(); if (ask.kind === 'rewrite') rewriteCaptions(p, t); else holdCard(p, 'decline', t) }}
+                      style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '10px', padding: '12px', borderRadius: '12px', border: '1px solid var(--border)', background: 'var(--surface-raised, var(--surface))' }}>
+                      <label style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-muted)' }}>
+                        {ask.kind === 'rewrite' ? 'What should the captions do differently? (optional: Cap briefs the writers)' : 'Why not this one? (kept on the card)'}
+                      </label>
+                      <textarea autoFocus rows={2} value={ask.text} onChange={e => setAsk({ ...ask, text: e.target.value })}
+                        placeholder={ask.kind === 'rewrite' ? 'e.g. I changed the ending; the hook is now the second line.' : 'e.g. The take didn’t land.'}
+                        style={{ width: '100%', boxSizing: 'border-box', fontFamily: 'inherit', fontSize: '16px', padding: '9px 11px', borderRadius: '10px', border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--text)', resize: 'vertical' }} />
+                      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                        <button type="submit" disabled={acting} style={{ ...btn, border: 0, padding: '9px 16px', background: ask.kind === 'rewrite' ? 'var(--purple)' : 'var(--needs, #B3125A)', color: '#fff' }}>
+                          {acting ? <Loader2 size={13} style={{ animation: 'spin 1s linear infinite' }} /> : null}{ask.kind === 'rewrite' ? 'Send to Cap' : 'Decline it'}
+                        </button>
+                        <button type="button" onClick={() => setAsk(null)} style={{ ...btn, padding: '9px 14px' }}>Cancel</button>
+                      </div>
+                    </form>
+                  )}
+                </div>
+              )}
+            </li>
+          )
+        })}
+      </ol>
+    </div>
+  )
+
   return (
     <div className="rise-float" style={{ borderRadius: '16px', border: '1px solid var(--border)', background: 'var(--surface)', overflow: 'hidden' }}>
       {/* Header + view toggle */}
@@ -439,10 +553,10 @@ export default function ContentDay() {
           <p style={{ fontSize: '17px', fontWeight: 900, color: 'var(--text)', letterSpacing: '-0.015em', lineHeight: 1.1 }}>Content Day</p>
         </div>
         <div role="group" aria-label="Mode" style={{ display: 'flex', border: '1px solid var(--border)', borderRadius: '10px', overflow: 'hidden' }}>
-          {(['shoot', 'make'] as const).map(m => (
-            <button key={m} onClick={() => setMode(m)} aria-pressed={mode === m}
+          {(['shoot', 'finish', 'make'] as const).map(m => (
+            <button key={m} onClick={() => { setMode(m); setAsk(null) }} aria-pressed={mode === m}
               style={{ padding: '7px 11px', border: 0, background: mode === m ? 'var(--purple)' : 'var(--surface)', color: mode === m ? '#fff' : 'var(--text-muted)', fontWeight: 800, fontSize: '12px', cursor: 'pointer', fontFamily: 'inherit' }}>
-              {m === 'shoot' ? '🎬 Shoot list' : '🧰 Make'}
+              {m === 'shoot' ? '🎬 Shoot list' : m === 'finish' ? `📤 Finish${finish.length ? ` (${finish.length})` : ''}` : '🧰 Make'}
             </button>
           ))}
         </div>
@@ -481,7 +595,7 @@ export default function ContentDay() {
         </div>
       )}
 
-      {mode === 'make' ? (
+      {mode === 'finish' ? FinishLane() : mode === 'make' ? (
         <div style={{ padding: '14px' }}>
           {loading && !posts.length ? <p style={{ fontSize: '12px', color: 'var(--text-muted)', padding: '14px', textAlign: 'center' }}>Laying out the cards…</p> : (
             <MakeView posts={posts} accounts={accounts} dates={dates} resetIds={resetIds}
@@ -497,13 +611,7 @@ export default function ContentDay() {
         {!loading && !shoot.length && (
           <p style={{ fontSize: '13px', color: 'var(--text-subtle)', padding: '28px 14px', textAlign: 'center', lineHeight: 1.6 }}>Nothing left to film. 🎬<br />Cards with a script and no video show up here.</p>
         )}
-        {err && <p style={{ fontSize: '12px', color: '#C0392B', marginBottom: '8px' }}>{err}</p>}
-        {note && (
-          <div role="status" style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', fontSize: '13px', lineHeight: 1.5, color: 'var(--text)', background: 'var(--surface-raised, var(--surface))', border: '1px solid var(--border)', borderRadius: '10px', padding: '10px 12px', marginBottom: '10px' }}>
-            <span style={{ flex: 1 }}>{note}</span>
-            <button onClick={() => setNote('')} aria-label="Dismiss" style={{ background: 'none', border: 0, cursor: 'pointer', color: 'var(--text-muted)', padding: 0 }}><X size={14} /></button>
-          </div>
-        )}
+        {Notices()}
 
         {cur && (
           <>
@@ -554,6 +662,14 @@ export default function ContentDay() {
               ) : PostView({ p: cur })}
             </div>
 
+            {view === 'film' && (
+              <div style={{ marginTop: '14px' }}>
+                <p style={label}>The final</p>
+                <CardMedia key={cur.id} contentId={cur.id} showPlatforms={false}
+                  onChanged={() => { setFilmedNow(f => f.includes(cur.id) ? f : [...f, cur.id]); load(true) }} />
+              </div>
+            )}
+
             <div style={{ display: 'flex', gap: '8px', marginTop: '16px', alignItems: 'center', flexWrap: 'wrap' }}>
               <button onClick={() => markFilmed(cur)}
                 style={{ ...btn, padding: '11px 18px', fontSize: '14px', border: 0, background: doneFor(cur, activeChar(cur)) ? '#2E8B60' : 'var(--purple)', color: '#fff' }}>
@@ -564,7 +680,10 @@ export default function ContentDay() {
                 <button onClick={() => setAsk(a => a?.kind === 'rewrite' ? null : { kind: 'rewrite', text: '' })} aria-expanded={ask?.kind === 'rewrite'} title="Cap has Ed write a new script; it comes back here" style={{ ...btn, padding: '10px 14px' }}>Rewrite…</button>
                 <button onClick={() => setAsk(a => a?.kind === 'decline' ? null : { kind: 'decline', text: '' })} aria-expanded={ask?.kind === 'decline'} title="Take it off the deck; Cap fills the gap" style={{ ...btn, padding: '10px 14px', color: 'var(--needs, #B3125A)' }}>Decline…</button>
               </>}
-              {doneHere(cur) && <span style={{ fontSize: '12px', color: 'var(--text-subtle)' }}>{cur.filmed_at ? 'Moved to the bottom. It leaves Content Day next time you open it.' : `Moved to the bottom of ${charName(character)}. Its other takes are still waiting in due order.`}</span>}
+              <button onClick={() => markPosted(cur)} disabled={posting === cur.id} title="You already posted it. Every platform goes to Posted." style={{ ...btn, padding: '10px 14px', color: '#2E8B60' }}>
+                {posting === cur.id ? <Loader2 size={13} style={{ animation: 'spin 1s linear infinite' }} /> : <Send size={13} />} Already posted
+              </button>
+              {doneHere(cur) && <span style={{ fontSize: '12px', color: 'var(--text-subtle)' }}>{cur.filmed_at || hasVideo(cur) ? 'Moved to the bottom. It’s in Finish now: drop the final there, then Posted ✓.' : `Moved to the bottom of ${charName(character)}. Its other takes are still waiting in due order.`}</span>}
             </div>
             {ask && !doneHere(cur) && (
               <form onSubmit={e => { e.preventDefault(); holdCard(cur, ask.kind, ask.text.trim()) }} style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '10px', padding: '12px', borderRadius: '12px', border: '1px solid var(--border)', background: 'var(--surface-raised, var(--surface))' }}>

@@ -4,8 +4,11 @@
 //   and Cap refills the gap from the plan (fill_gap). Nothing is deleted.
 // - Rewrite: the card leaves the deck until it comes back. Her optional note goes to Cap, Cap briefs
 //   Ed, Ed writes a new script (script_rewrite). Then the card returns to the deck on its same date.
+// - Posted: she already put it up herself. Every platform it goes to is marked Posted, the card is
+//   published and any open handoff on it closes. No handoff opens, so there is nothing to run.
 // No reschedule button (Mandi, Nov 25): dates are Cap's.
-import { readDb, writeDb, updateContent, backupDb, type Handoff } from './db'
+import { readDb, writeDb, updateContent, backupDb, logActivity, type Handoff } from './db'
+import { ownPlatforms } from './cardMedia'
 import { openHandoff, startAttempt, completeHandoff, failHandoff } from './handoffs'
 import { fableText } from './fable'
 import { craftFor } from './craft'
@@ -30,6 +33,35 @@ export function declineFromDeck(id: number, reason?: string): { ok: true; handof
   updateContent(id, { status: 'archived', film_hold: { kind: 'declined', at: new Date().toISOString(), note: why || undefined, handoff_id: h.id },
     notes: `${c.notes ?? ''}\nDeclined on Content Day ${today}${why ? `: ${why}` : ''}.`.trim() })
   return { ok: true, handoff_id: h.id, freed }
+}
+
+export function markPostedFromDeck(id: number, url?: string): { ok: true; platforms: string[] } | { error: string } {
+  const link = (url ?? '').trim()
+  if (link && !/^https?:\/\//.test(link)) return { error: 'The post link should start with https://' }
+  const db = readDb()
+  const c = db.content.find(x => x.id === id)
+  if (!c) return { error: 'That card isn’t in RISE any more.' }
+  if (c.status === 'published') return { error: 'It’s already marked posted.' }
+  backupDb('contentday-posted')
+  const now = new Date().toISOString()
+  const acct = (db.brand_accounts ?? []).find(a => a.id === c.account_id)
+  const plats = ownPlatforms(db, c, acct)
+  c.platform_posts ??= []
+  for (const name of plats) {
+    let pp = c.platform_posts.find(p => p.platform === name)
+    if (!pp) { pp = { platform: name, caption: '', status: 'draft', updated_at: now }; c.platform_posts.push(pp) }
+    pp.status = 'posted'; pp.posted_at ??= now; pp.updated_at = now
+    if (link && plats.length === 1) pp.posted_url = link
+  }
+  c.status = 'published'; c.published_at ??= now; c.updated_at = now
+  delete c.film_hold
+  c.notes = `${c.notes ?? ''}\nMarked posted on Content Day ${todayCT()}${link ? ` (${link})` : ''}.`.trim()
+  // Posted → nothing left for Cap, Ed or Pod on this card.
+  for (const h of db.handoffs ?? []) if (h.content_id === id && h.status === 'open') { h.status = 'done'; h.done_at = now; h.done_by = 'posted'; h.receipt ??= 'You posted it yourself, so nothing is left to hand over.'; h.updated_at = now }
+  writeDb(db)
+  logActivity({ type: 'posted', icon: '✅', source: 'mandi', account_id: c.account_id ?? null, content_id: id,
+    title: `Posted${plats.length ? ` on ${plats.join(', ')}` : ''}: ${c.title}`.slice(0, 140), detail: link || undefined })
+  return { ok: true, platforms: plats }
 }
 
 export function rewriteFromDeck(id: number, note?: string): { ok: true; handoff_id: string } | { error: string } {
