@@ -1746,10 +1746,10 @@ export default function AccountsPanel() {
 
   useEffect(() => {
     const onOpen = (e: Event) => {
-      const d = (e as CustomEvent<{ id: number; account: string }>).detail
+      const d = (e as CustomEvent<{ id?: number; account: string; bucket?: string }>).detail
       if (!d?.account) return
-      try { localStorage.removeItem('station-flip-account'); localStorage.removeItem('station-flip-search') } catch { /* ok */ }
-      setFlipped(d.account); setShowArchive(false); setQueueFilter('all'); setPurposeFilter('all'); setPostSearch(`#${d.id}`)
+      try { localStorage.removeItem('station-flip-account'); localStorage.removeItem('station-flip-search'); localStorage.removeItem('station-flip-bucket') } catch { /* ok */ }
+      setFlipped(d.account); setShowArchive(false); setQueueFilter((d.bucket ?? 'all') as typeof queueFilter); setPurposeFilter('all'); setPostSearch(d.id ? `#${d.id}` : '')
     }
     window.addEventListener(OPEN_IN_ACCOUNT_EVENT, onOpen)
     return () => window.removeEventListener(OPEN_IN_ACCOUNT_EVENT, onOpen)
@@ -1760,7 +1760,9 @@ export default function AccountsPanel() {
     const handoff = localStorage.getItem('station-flip-account')
     if (handoff !== null) {
       localStorage.removeItem('station-flip-account')
-      if (handoff) { setFlipped(handoff); setQueueFilter('all') }
+      const bucket = localStorage.getItem('station-flip-bucket')   // Dec 4: from Approve → its To review list
+      localStorage.removeItem('station-flip-bucket')
+      if (handoff) { setFlipped(handoff); setQueueFilter((bucket || 'all') as typeof queueFilter) }
     }
     // Arrived from a card's number in Content Day? Show just that card.
     const want = localStorage.getItem('station-flip-search')
@@ -1786,7 +1788,7 @@ export default function AccountsPanel() {
         body: JSON.stringify({ id: post.id, status: 'approved' }),
       }).catch(() => null)
       const msg = res?.ok
-        ? '✓ Approved — post it, then tap Posted.'
+        ? '✓ Approved. It’s on Content Day now: film, upload, then Scheduled or Posted.'
         : `⚠ Couldn't save the approval${res ? ` (error ${res.status})` : ' (network error)'}. Try again.`
       setApproveNotes(n => ({ ...n, [post.id]: msg }))
       loadContent()
