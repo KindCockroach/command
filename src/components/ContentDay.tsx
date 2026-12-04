@@ -467,7 +467,7 @@ export default function ContentDay() {
   }
   const AccountPick = ({ p }: { p: ContentPiece }) => {
     const a = acct(p.account_id)
-    const list = accounts.filter(x => x.id === p.account_id || !['retired', 'archived'].includes(String((x as { status?: string }).status ?? '')))
+    const list = accounts.filter(x => x.id === p.account_id || !dead.has(x.id))
     return (
       <select aria-label={`Account for #${p.id}`} value={p.account_id ?? ''} disabled={movingAcct === p.id} onClick={e => e.stopPropagation()}
         onChange={e => changeAccount(p, e.target.value)} title="Move this card to another account (word for word)"
