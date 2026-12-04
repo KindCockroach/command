@@ -9,17 +9,25 @@ import GrowBox from './GrowBox'
 // this gathers them, lets you read the draft right here, and approve (or say no with a reason).
 
 type Action = { label: string; kind: 'post'; url: string; method?: 'POST' | 'PATCH'; body: Record<string, unknown>; reason?: string; reasonField?: string; primary?: boolean; resolve?: string } | { label: string; kind: 'open'; view: string }
-type Item = { id: string; source: string; from: string; title: string; detail?: string; body?: string; at: string; view: string; actions: Action[]; chat?: number; moves?: string }
+type GoLink = { label: string; account: string; card?: number }
+type Item = { id: string; source: string; from: string; title: string; detail?: string; body?: string; at: string; view: string; actions: Action[]; chat?: number; moves?: string; links?: GoLink[] }
 type Owed = { kind: 'filming' | 'uploads'; count: number; label: string; moves: string; view: string; cards: { id: number; title: string; date?: string }[]; ids?: number[] }
-type Posts = { account_id: string; handle: string; count: number; questions: number }
+type Posts = { account_id: string; handle: string; count: number; questions: number; posts?: { id: number; title: string; question: boolean }[] }
 type Data = { items: Item[]; counts: Record<string, number>; total: number; labels: Record<string, string>; owed?: Owed[]; posts?: Posts[] }
 
-const ORDER = ['plan', 'notes', 'email', 'story', 'substack', 'send', 'idea', 'question', 'brain', 'health']
+const ORDER = ['ask', 'plan', 'notes', 'email', 'story', 'substack', 'send', 'idea', 'question', 'brain', 'health']
 const go = (view: string) => window.dispatchEvent(new CustomEvent('station:navigate', { detail: { view } }))
+// Dec 4: straight to one post inside its account (the account opens with just that card showing).
+const openPost = (id: number, accountId: string) => {
+  try { localStorage.setItem('station-flip-account', accountId); localStorage.setItem('station-flip-search', `#${id}`) } catch { /* ok */ }
+  window.dispatchEvent(new CustomEvent('rise:account-open', { detail: { id, account: accountId } }))
+  go('accounts')
+}
+const goLink = (l: GoLink) => l.card ? openPost(l.card, l.account) : openAccountReview(l.account, 'all')
 // Dec 4: a post is approved in its account. Open that account on its To review list.
-const openAccountReview = (accountId: string) => {
-  try { localStorage.setItem('station-flip-account', accountId); localStorage.setItem('station-flip-bucket', 'review') } catch { /* ok */ }
-  window.dispatchEvent(new CustomEvent('rise:account-open', { detail: { account: accountId, bucket: 'review' } }))
+function openAccountReview(accountId: string, bucket = 'review') {
+  try { localStorage.setItem('station-flip-account', accountId); localStorage.setItem('station-flip-bucket', bucket) } catch { /* ok */ }
+  window.dispatchEvent(new CustomEvent('rise:account-open', { detail: { account: accountId, bucket } }))
   go('accounts')
 }
 // Dec 4: open Content Day showing ONLY the cards this ask is about (not every post).
@@ -78,7 +86,17 @@ export default function ApprovalsPanel() {
               <span className="ap-from">{p.handle}</span>
               <b>{p.count} post{p.count === 1 ? '' : 's'} waiting for your approval{p.questions ? ` (${p.questions} with a question for you)` : ''}</b>
               <span className="ap-wait">Approve them in the account. Once approved, they go to Content Day to film, upload and schedule.</span>
-              <div className="ap-row"><button type="button" className="ap-p" onClick={() => openAccountReview(p.account_id)}>Review in {p.handle}</button></div>
+              {(p.posts ?? []).length > 0 && (
+                <div className="ap-row">
+                  {(p.posts ?? []).slice(0, 8).map(x => (
+                    <button key={x.id} type="button" className="ap-ghost" title="Open this exact post in its account" onClick={() => openPost(x.id, p.account_id)}>
+                      #{x.id} {x.title.length > 38 ? x.title.slice(0, 38) + '…' : x.title}{x.question ? ' ❓' : ''}
+                    </button>
+                  ))}
+                  {(p.posts ?? []).length > 8 && <span className="ap-d">+{(p.posts ?? []).length - 8} more</span>}
+                </div>
+              )}
+              <div className="ap-row"><button type="button" className="ap-p" onClick={() => openAccountReview(p.account_id)}>Review all in {p.handle}</button></div>
             </div>
           ))}
         </div>
@@ -127,6 +145,11 @@ export default function ApprovalsPanel() {
           <button type="button" className="ap-link" onClick={() => setOpen(o => ({ ...o, [it.id]: !o[it.id] }))}>{open[it.id] ? 'Hide' : 'Read it here'}</button>
           {open[it.id] && <div className="ap-body">{it.body}</div>}
         </>}
+        {(it.links ?? []).length > 0 && (
+          <div className="ap-row">
+            {(it.links ?? []).map(l => <button key={l.label} type="button" className="ap-p" onClick={() => goLink(l)}>{l.label} →</button>)}
+          </div>
+        )}
         <div className="ap-row">
           <TalkToCapButton id={it.id} count={it.chat} open={chatOpen === it.id} onToggle={id => setChatOpen(c => c === id ? null : id)} who={it.source === 'health' ? 'Man' : 'Cap'} />
           {it.actions.map((a, k) => (

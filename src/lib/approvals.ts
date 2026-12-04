@@ -16,10 +16,14 @@ export type ApprovalAction =
   | { label: string; kind: 'post'; url: string; method?: 'POST' | 'PATCH'; body: Record<string, unknown>; reason?: string; reasonField?: string; primary?: boolean; resolve?: string }
   | { label: string; kind: 'open'; view: string }
 
+// Dec 4: where Her (or any agent) wants her to go: one exact post, or one account.
+export type GoLink = { label: string; account: string; card?: number }
+
 export type Approval = {
   chat?: number           // turns in the Talk-to-Cap thread
   id: string
-  source: 'plan' | 'email' | 'story' | 'substack' | 'send' | 'idea' | 'question' | 'health' | 'brain' | 'notes'
+  source: 'plan' | 'email' | 'story' | 'substack' | 'send' | 'idea' | 'question' | 'health' | 'brain' | 'notes' | 'ask'
+  links?: GoLink[]        // Dec 4: buttons to the exact post (in its account) or the account itself
   from: string            // who it's from ("Cap", "Ed", "Cora"...)
   title: string
   detail?: string
@@ -30,11 +34,12 @@ export type Approval = {
   actions: ApprovalAction[]
 }
 
-const SOURCE_LABEL: Record<Approval['source'], string> = { plan: 'Plans', email: 'Campaign emails', story: 'Story desk', substack: 'Substack', send: 'Ready to send', idea: 'Agents’ ideas', question: 'Questions for you', health: 'Needs you (health check)', brain: 'Brain audit', notes: 'Ideas from your notes' }
+const SOURCE_LABEL: Record<Approval['source'], string> = { plan: 'Plans', email: 'Campaign emails', story: 'Story desk', substack: 'Substack', send: 'Ready to send', idea: 'Agents’ ideas', question: 'Questions for you', ask: 'Asks from Her and the agents', health: 'Needs you (health check)', brain: 'Brain audit', notes: 'Ideas from your notes' }
 export { SOURCE_LABEL }
 
 // B2: everything here waits on Mandi; this says what moves each kind along.
 const MOVES: Record<Approval['source'], string> = {
+  ask: 'Go where it points (the button), do the thing, then tap Done.',
   plan: 'Your Approve or Decline. Then Cap places the posts on the calendar.',
   notes: 'Pick the ones worth writing. Then Ed writes them.',
   email: 'Your approval. Sending stays off until you turn the sequence on.',
@@ -78,13 +83,14 @@ export function owedWork(today = todayCT()): Owed[] {
 }
 
 // Dec 4: posts waiting on her yes, per account. Approve sends her to that account to approve them there.
-export type PostsToApprove = { account_id: string; handle: string; count: number; questions: number }
+export type PostsToApprove = { account_id: string; handle: string; count: number; questions: number; posts: { id: number; title: string; question: boolean }[] }
 export function postsToApprove(): PostsToApprove[] {
   const db = readDb()
   const live = (db.brand_accounts ?? []).filter(a => (a.status === 'active' || a.status === 'restricted') && !a.mirrors_account_id && a.id !== 'aimomatwork')
   return live.map(a => {
     const q = db.content.filter(c => c.account_id === a.id && (c.status === 'ready' || c.status === 'held'))
-    return { account_id: a.id, handle: a.handle, count: q.length, questions: q.filter(c => (c.open_questions?.length ?? 0) > 0).length }
+    return { account_id: a.id, handle: a.handle, count: q.length, questions: q.filter(c => (c.open_questions?.length ?? 0) > 0).length,
+      posts: q.sort((x, y) => x.id - y.id).map(c => ({ id: c.id, title: c.title || 'Untitled', question: (c.open_questions?.length ?? 0) > 0 })) }
   }).filter(x => x.count > 0).sort((a, b) => b.count - a.count)
 }
 
@@ -191,6 +197,33 @@ export function getApprovals(): { items: Approval[]; counts: Record<string, numb
       title: p.headlines[0] ?? p.title, detail: `${p.take} · ${p.form === 'medium' ? 'Medium' : 'Teleprompter'} · ${p.branch === 'wfh' ? 'WFH' : 'Joyful Media'}${p.risks.length ? ` · Careful: ${p.risks.join('; ')}` : ''}`,
       body: `HEADLINE OPTIONS\n${p.headlines.map((h, k) => `${k + 1}. ${h}`).join('\n')}\n\nTHE STORY: ${p.take}\nWHY NOW: ${p.why_now}\nIT HOLDS BECAUSE: ${p.holds_because}\n\nYOUR OWN WORDS IT'S BUILT FROM\n${p.her_lines.map(l => `“${l.line}” (${l.date})`).join('\n')}`,
       actions: [{ label: 'Write this one', kind: 'post', url: '/api/stories', method: 'PATCH', body: { id: p.id, action: 'pick' }, primary: true }, { label: 'Pass…', kind: 'post', url: '/api/stories', method: 'PATCH', body: { id: p.id, action: 'pass' }, reason: 'Why not this one? (goes to Notes with it)' }] })
+  }
+
+  // Dec 4: what Her and the agents handed to Mandi (open handoffs to her), with a button to the spot.
+  for (const h of (db.handoffs ?? []).filter(x => x.to === 'mandi' && x.status === 'open')) {
+    const c = h.content_id ? db.content.find(x => x.id === h.content_id) : null
+    const acctId = c?.account_id ?? h.account_id ?? null
+    const links: GoLink[] = []
+    if (c && acctId) links.push({ label: `Open post #${c.id}`, account: acctId, card: c.id })
+    else if (acctId) links.push({ label: `Open ${handle.get(acctId) ?? acctId}`, account: acctId })
+    items.push({ id: `ask:${h.id}`, source: 'ask', from: AGENT_LABEL[h.from as keyof typeof AGENT_LABEL] ?? h.from, view: 'command', at: h.updated_at ?? h.created_at,
+      title: h.what || 'Something for you', detail: h.note ? cut(h.note, 300) : undefined, links,
+      actions: [{ label: 'Done', kind: 'post', url: '/api/handoffs', body: { action: 'done', id: h.id, receipt: 'Mandi did it (from Approve).' }, primary: true }, { label: 'Not now', kind: 'post', url: '/api/handoffs', body: { action: 'dismiss', id: h.id } }] })
+  }
+
+  // Dec 4: every ask that names a post (#123) or an account (@handle) gets a button straight there.
+  const accts = getAllBrandAccounts()
+  const byCard = new Map(db.content.map(c => [c.id, c]))
+  for (const i of items) {
+    if (i.source === 'health') continue
+    const text = `${i.title} ${i.detail ?? ''}`
+    const links = [...(i.links ?? [])]
+    for (const m of text.matchAll(/(?:card\s*|post\s*)?#(\d{1,6})\b/gi)) {
+      const c = byCard.get(Number(m[1]))
+      if (c?.account_id && !links.some(l => l.card === c.id)) links.push({ label: `Open post #${c.id}`, account: c.account_id, card: c.id })
+    }
+    for (const a of accts) if (a.handle && text.toLowerCase().includes(a.handle.toLowerCase()) && !links.some(l => l.account === a.id)) links.push({ label: `Open ${a.handle}`, account: a.id })
+    if (links.length) i.links = links.slice(0, 4)
   }
 
   const chats = db.approval_chats ?? {}
