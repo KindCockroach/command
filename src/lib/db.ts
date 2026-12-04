@@ -70,6 +70,8 @@ export type ContentPiece = {
   // Content Day (Phase 4 addition): who she plays on camera, so she can film in batches by outfit.
   characters?: string[]            // roster names (db.characters), open and extensible; a dialogue card has several
   characters_by?: 'auto' | 'cap' | 'mandi' | null  // 'mandi' = she set them by hand; auto-tagging never overwrites hers
+  series?: { name: string; part?: number | null } | null   // Dec 4: a run of posts she groups together (Accounts / Cap)
+  transcript_of?: string | null    // Dec 4: which media file c.transcript was heard from (realign re-listens when the final changes)
   filmed_at?: string | null        // she tapped Filmed ✓ in Content Day (it leaves the shoot list, like an uploaded video)
   filmed_chars?: string[]          // Film View: on a multi-character card, the characters she has filmed so far; filmed_at is set once all are done
   // Phase 8 A7: a quote card. The words on it and where they came from, always labeled.
@@ -189,6 +191,7 @@ export type HandoffKind =
   | 'notes_mine'      // Phase 8 A7: Cap reads her Notes for quotes, lines and skits → the idea bank
   | 'capacity_trim'   // Phase 8 A4: Her → Cap: Mandi's hours this week are short; move the overflow to next week
   | 'trend_pick'      // Phase 8 A6: Ten → Cap: the weekly trend digest; keep/reject each, keepers go on the calendar
+  | 'realign'         // Dec 4: Mandi changed things ad hoc while making it → Cap hears the final, Ed matches the on-screen text + captions to it
 export type HandoffRef = { type: 'card' | 'note' | 'thread' | 'results' | 'review' | 'build_log' | 'email' | 'story' | 'substack' | 'reuse' | 'interview'; id: string | number; label?: string }
 // Cap's direction book: what Mandi (via Man) told Cap to do across posts ("push the new episode this week",
 // "Reset promo the week of 12/6"). Cap's writers read the active ones on every card. until = last day it applies.

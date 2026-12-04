@@ -5,6 +5,7 @@ import { withRecordLinks } from './RecordText'
 import DictateButton from './DictateButton'
 import GrowBox from './GrowBox'
 import { HER_CSS } from './HerPanel'
+import { getFocusCard } from '@/lib/focusCard'
 
 // Cap on Home: the same chat as Her's (11-29: "match Cap's chat to Her's"): same bubbles, text
 // size, box, Send pill and mic, same keys (Enter = new line, Cmd/Ctrl+Enter = send). It talks to
@@ -18,6 +19,12 @@ export default function CapChat() {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const end = useRef<HTMLDivElement>(null)
+  // The card she has open, shown so she knows what "this one" means to Cap. Re-read on focus/typing.
+  const [focusNow, setFocusNow] = useState<ReturnType<typeof getFocusCard>>(null)
+  useEffect(() => {
+    const read = () => setFocusNow(getFocusCard())
+    read(); const t = setInterval(read, 3000); return () => clearInterval(t)
+  }, [])
   useEffect(() => {
     let live = true
     fetch(`/api/approvals?chat=${encodeURIComponent(ID)}`).then(r => r.json()).then(d => { if (live) setTurns(d?.turns ?? []) }).catch(() => { if (live) setTurns([]) })
@@ -30,7 +37,7 @@ export default function CapChat() {
     const t = text.trim(); if (!t || busy) return
     setBusy(true); setErr(''); setText('')
     setTurns(x => [...(x ?? []), { role: 'mandi', text: t, at: new Date().toISOString() }])
-    const d = await fetch('/api/approvals', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: ID, text: t }) }).then(r => r.json()).catch(() => ({ error: 'Connection hiccup. Your words are still here; send again.' }))
+    const d = await fetch('/api/approvals', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: ID, text: t, focus: getFocusCard() }) }).then(r => r.json()).catch(() => ({ error: 'Connection hiccup. Your words are still here; send again.' }))
     setBusy(false)
     if (d?.turns) setTurns(d.turns)
     else { setErr(d?.error ?? 'Cap didn’t answer.'); setText(t) }
@@ -42,7 +49,8 @@ export default function CapChat() {
       <div className="her-head">
         <div>
           <p className="her-t">Cap</p>
-          <p className="her-s">Your plans, the calendar and your campaigns. Ask what’s coming up, what’s waiting on you, or where an idea should go.</p>
+          <p className="her-s">Your plans, the calendar, series and campaigns. Tell me what to move, group, change or fix and I’ll do it. Say “this one” and I’ll use the card you have open.</p>
+          {focusNow && <p className="her-s" style={{ marginTop: 4, fontWeight: 700 }}>Looking at: card #{focusNow.id} ({focusNow.where})</p>}
         </div>
       </div>
 

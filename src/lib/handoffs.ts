@@ -12,7 +12,7 @@ const nowIso = () => new Date().toISOString()
 
 // Handoffs an agent picks up by itself. If one of these is still open after this long,
 // the run died (a restart, a timeout) and it shows as stuck with a retry.
-export const AUTO_KINDS: HandoffKind[] = ['footage_in', 'write', 'review', 'ed_check', 'rewrite', 'her_note', 'winners_in', 'film_now', 'email_write', 'email_review', 'email_rewrite', 'sweep', 'story', 'longform_write', 'longform_check', 'substack_series', 'substack_outline', 'story_find', 'interview_prep', 'interview_shape', 'card_fix', 'notes_mine', 'capacity_trim', 'trend_pick', 'script_rewrite', 'fill_gap']
+export const AUTO_KINDS: HandoffKind[] = ['footage_in', 'write', 'review', 'ed_check', 'rewrite', 'her_note', 'winners_in', 'film_now', 'email_write', 'email_review', 'email_rewrite', 'sweep', 'story', 'longform_write', 'longform_check', 'substack_series', 'substack_outline', 'story_find', 'interview_prep', 'interview_shape', 'card_fix', 'notes_mine', 'capacity_trim', 'trend_pick', 'script_rewrite', 'fill_gap', 'realign']
 // Does code actually run this handoff? The ONLY honest answer to "who picks it up". A kind/agent pair
 // with no runner is a gap: the health check flags it within a day, by name, instead of promising a pickup.
 export const hasRunner = (h: Pick<Handoff, 'kind' | 'to'>) => AUTO_KINDS.includes(h.kind) || (h.kind === 'piece' && h.to === 'cap')

@@ -9,7 +9,8 @@
 
 import { readDb, writeDb, type Handoff, type ContentPiece } from './db'
 import { makeFormat, MAKE_FORMATS } from './cardFormat'
-import { fableText } from './fable'
+import { fableText, commanderAgent } from './fable'
+import { capToolDefinitions, capToolList, runCapTool } from './capTools'
 import { openHandoff } from './handoffs'
 import { askAboutPlan } from './plan'
 import { getApprovals } from './approvals'
@@ -47,10 +48,10 @@ const LINK_NOTE = 'Links: Mandi can add a link anywhere in an email. Written as 
 
 const PREHEADER_NOTE = 'In an email, the line shown first in parentheses in the Approve window is the inbox preview line (the grey text next to the subject in Gmail). It is not part of the body.'
 
-export async function talkToCap(itemId: string, text: string): Promise<{ turns: ChatTurn[]; rewriting?: string | null } | { error: string }> {
+export async function talkToCap(itemId: string, text: string, focus?: { id: number; where?: string } | null): Promise<{ turns: ChatTurn[]; rewriting?: string | null } | { error: string }> {
   const said = (text ?? '').trim()
   if (!said) return { error: 'Say something to Cap first.' }
-  if (itemId === CAP_GENERAL) return talkToCapGeneral(said)
+  if (itemId === CAP_GENERAL) return talkToCapGeneral(said, focus)
   if (itemId.startsWith('agent:')) return talkToAgent(itemId.slice('agent:'.length), said)
   const item =getApprovals().items.find(i => i.id === itemId) ?? emailItem(itemId)
   if (!item) return { error: 'That item isn’t waiting on you any more.' }
@@ -151,7 +152,10 @@ function cardKind(p: ContentPiece): string {
   return ` · ${fmt}${missing.length ? ' · missing: ' + missing.join(', ') : ' · copy ready'}`
 }
 
-async function talkToCapGeneral(said: string): Promise<{ turns: ChatTurn[] } | { error: string }> {
+// Dec 4: Cap has hands here (Home chat and the floating bubble): he reschedules, moves cards between
+// accounts, groups series, matches a card to its final, changes frequency, edits campaigns and fills the
+// calendar (lib/capTools.ts). `focus` = the card she has open right now, so "this one" means that card.
+async function talkToCapGeneral(said: string, focus?: { id: number; where?: string } | null): Promise<{ turns: ChatTurn[] } | { error: string }> {
   push(CAP_GENERAL, { role: 'mandi', text: cut(said, 2000), at: nowIso() })
   const db = readDb()
   const today = nowIso().slice(0, 10)
@@ -177,16 +181,39 @@ async function talkToCapGeneral(said: string): Promise<{ turns: ChatTurn[] } | {
     .filter(x => x.n > 0).sort((a, b) => b.n - a.n).slice(0, 8)
     .map(({ p }) => `- card #${p.id} · ${acctOf.get(p.account_id ?? '') ?? p.account_id ?? ''} · ${cut(p.title ?? '', 90)} · ${p.status}${cardKind(p)} · ${scheduled.has(p.id) ? 'on the calendar ' + scheduled.get(p.id) : 'not on the calendar'}`) : []
   const waiting = getApprovals().items.map(i => `- ${i.title} (from ${i.from})`).slice(0, 25)
-  const history = getChat(CAP_GENERAL).slice(-12).map(t => `${t.role === 'mandi' ? 'MANDI' : 'CAP'}: ${t.text}`).join('\n')
+  const fc = focus?.id ? content.get(Number(focus.id)) : undefined
+  const focusLine = fc ? `- card #${fc.id} · ${acctOf.get(fc.account_id ?? '') ?? fc.account_id ?? 'no account'} · ${cut(fc.title ?? '', 90)} · ${fc.status}${cardKind(fc)} · ${scheduled.has(fc.id) ? 'on the calendar ' + scheduled.get(fc.id) : 'not on the calendar'}${fc.series?.name ? ` · series “${fc.series.name}” part ${fc.series.part ?? '?'}` : ''}${focus?.where ? ` · open in ${focus.where}` : ''}\n  On-screen: ${cut(fc.onscreen_text ?? '', 160) || '(none)'}` : ''
+  const facts = `TODAY: ${today}\n\n${focusLine ? `THE CARD SHE HAS OPEN RIGHT NOW ("this", "this one", "this post" = this card):\n${focusLine}\n\n` : ''}YOUR PLANS:\n${plans.join('\n') || '(none active)'}\n\nCALENDAR, NEXT 14 DAYS:\n${cal.join('\n') || '(empty)'}\n\nRESET PROMO POSTS COMING UP (next Reset ${nextResetDate() ?? 'not set'}):\n${resetPromos.join('\n') || '(none on the calendar yet)'}\n\nCARDS THAT MATCH HER WORDS:\n${found.join('\n') || '(none)'}\n\nWAITING ON HER YES:\n${waiting.join('\n') || '(nothing)'}`
+  const turns = getChat(CAP_GENERAL).slice(-12)
+  const messages: { role: 'user' | 'assistant'; content: string }[] = []
+  for (const t of turns) {
+    const role = t.role === 'mandi' ? 'user' as const : 'assistant' as const
+    if (!t.text.trim()) continue
+    if (messages.length && messages[messages.length - 1].role === role) messages[messages.length - 1].content += `\n\n${t.text}`
+    else messages.push({ role, content: t.text })
+  }
+  while (messages.length && messages[0].role !== 'user') messages.shift()
   let reply = ''
   try {
-    reply = (await fableText({ job: 'read_route', maxTokens: 700,
-      instructions: `You are Cap, Mandi's campaign boss. ${ROLE_LINES.cap} You own the map (every account's plan, the calendar, campaigns). Mandi is talking to you from her Home screen. Answer plainly and briefly (1–4 sentences, no lists unless she asks), from the facts below only; never invent numbers, dates or posts. If she wants a plan or calendar change, say exactly where (the plan in Approve, or Plan › Calendar) or that she can tell you on that plan; you don't change plans from this chat. When she asks where a post is, NAME THE CARD: write it as "card #123" (it becomes a button that opens it in Content Day), with its account and date, and say what's still missing on it. Never just say "check the plan". If no card fits, say so plainly. Speak to her, warm and direct.`,
-      input: `TODAY: ${today}\n\nYOUR PLANS:\n${plans.join('\n') || '(none active)'}\n\nCALENDAR, NEXT 14 DAYS:\n${cal.join('\n') || '(empty)'}\n\nRESET PROMO POSTS COMING UP (next Reset ${nextResetDate() ?? 'not set'}):\n${resetPromos.join('\n') || '(none on the calendar yet)'}\n\nCARDS THAT MATCH HER WORDS:\n${found.join('\n') || '(none)'}\n\nWAITING ON HER YES:\n${waiting.join('\n') || '(nothing)'}\n\nTHE CONVERSATION SO FAR:\n${history}` })).trim()
+    const r = await commanderAgent({ maxTokens: 4000, maxSteps: 10, messages, tools: capToolDefinitions(),
+      runTool: (name, input) => runCapTool(name, input, { baseUrl: `http://127.0.0.1:${process.env.PORT || 3000}` }),
+      system: `You are Cap, Mandi's campaign boss. ${ROLE_LINES.cap} You own the map: every account's plan and posting frequency, the calendar, series and campaigns. Mandi talks to you from her Home screen or the chat bubble while she makes content, uploads and spots things that don't line up.
+YOU HAVE HANDS. When she directs a change (move a post, put it on another account, group posts into a series, change how often an account posts, update or add a campaign, plan or fill the calendar, make the caption and on-screen text match what she actually filmed), DO IT with your tools in this turn, then tell her what the results confirmed. Don't send her somewhere else to do it. Only ask first when you can't tell which card or account she means, or when it would delete something.
+Never say something changed unless a tool result confirmed it. If a tool fails, say so plainly and what would fix it.
+When she says "this", "this one", "this post" or "the caption doesn't match", she means THE CARD SHE HAS OPEN (below), if there is one.
+When she tells you she changed something while filming or editing (a new hook, a different ending, cut a part), use realign_card with her words as the note.
+Name cards as "card #123" (it becomes a button). Answer plainly and briefly (1–4 sentences, no lists unless she asks). Never invent numbers, dates or posts. Warm and direct.
+Your tools:
+${capToolList()}
+
+${facts}` })
+    reply = r.reply
+    const done = r.receipts.map(x => `${x.ok ? '✓' : '⚠'} ${x.summary}`)
+    if (done.length) reply = `${reply}\n\n${done.join('\n')}`.trim()
   } catch (e) {
-    reply = `I couldn’t answer just now (${e instanceof Error ? e.message : 'no answer'}). Your note is saved here.`
+    reply = `I couldn’t do that just now (${e instanceof Error ? e.message : 'no answer'}). Your note is saved here.`
   }
-  push(CAP_GENERAL, { role: 'cap', text: cut(reply || 'Got it.', 1500), at: nowIso() })
+  push(CAP_GENERAL, { role: 'cap', text: cut(reply || 'Got it.', 3000), at: nowIso() })
   return { turns: getChat(CAP_GENERAL) }
 }
 

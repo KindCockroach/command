@@ -17,7 +17,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const b = await req.json().catch(() => ({}))
   if (!b.id) return NextResponse.json({ error: 'id required' }, { status: 400 })
-  const r = await talkToCap(String(b.id), String(b.text ?? ''))
+  const r = await talkToCap(String(b.id), String(b.text ?? ''), b.focus && Number(b.focus.id) ? { id: Number(b.focus.id), where: typeof b.focus.where === 'string' ? b.focus.where.slice(0, 40) : undefined } : null)
   if ('error' in r) return NextResponse.json(r, { status: 400 })
   if (r.rewriting) { const id = r.rewriting; after(async () => { await runHandoff(id) }) }
   return NextResponse.json(r)

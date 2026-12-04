@@ -1,5 +1,7 @@
 'use client'
 import PostChat from './PostChat'
+import CardOps from './CardOps'
+import { setFocusCard } from '@/lib/focusCard'
 import { openRecord } from '@/lib/openRecord'
 import { OPEN_IN_ACCOUNT_EVENT } from '@/lib/openCard'
 import MusicLine from './MusicLine'
@@ -471,8 +473,10 @@ function VoiceAllButton({ posts, accentColor, onDone }: { posts: ContentPiece[];
 }
 
 // ── Post card shown on the flip side ──────────────────────────────────────────
-export function PostCard({ post, accentColor, onApprove, approving, approveNote, onChanged, onPreview, accounts, defaultOpen }: { post: ContentPiece; accentColor: string; onApprove: (p: ContentPiece) => void; approving: boolean; approveNote?: string; onChanged?: () => void; onPreview?: (p: ContentPiece) => void; accounts?: BrandAccount[]; defaultOpen?: boolean }) {
+export function PostCard({ post, accentColor, onApprove, approving, approveNote, onChanged, onPreview, accounts, defaultOpen, due }: { post: ContentPiece; accentColor: string; onApprove: (p: ContentPiece) => void; approving: boolean; approveNote?: string; onChanged?: () => void; onPreview?: (p: ContentPiece) => void; accounts?: BrandAccount[]; defaultOpen?: boolean; due?: string | null }) {
   const [open, setOpen] = useState(defaultOpen ?? false)
+  // Dec 4: an open card is what Cap means by "this one" in the chat bubble.
+  useEffect(() => { if (open) setFocusCard(post.id, 'Accounts') }, [open, post.id])
   // THE ONE JOB — every post declares what it's FOR before it's written (rule #4).
   const POST_JOBS = [
     { id: 'reach', label: 'GET IN FRONT OF NEW WOMEN', hint: 'reach people who don’t follow you yet', color: '#2E8B60' },
@@ -1028,6 +1032,7 @@ export function PostCard({ post, accentColor, onApprove, approving, approveNote,
 
       {open && (
         <div style={{ padding: '0 14px 14px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+          <CardOps post={post} due={due} accent={accentColor} onChanged={onChanged} />
           {/* THE HOOK FIRST: every post has a title and an on-screen hook (the line that opens the gap). */}
           <div style={{ borderRadius: '12px', border: `2px solid ${(post.onscreen_text ?? '').trim() ? accentColor : '#E05252'}`, background: (post.onscreen_text ?? '').trim() ? `${accentColor}0d` : 'rgba(224,82,82,0.06)', padding: '11px 13px' }}>
             <p style={{ fontSize: '9px', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.1em', color: 'var(--text-subtle)' }}>On-screen hook{post.type === 'carousel' ? ' · slide 1' : ''}</p>
@@ -1657,6 +1662,7 @@ export default function AccountsPanel() {
   const [showArchive, setShowArchive] = useState(false)
   const [queueFilter, setQueueFilter] = useState('all')
   const [postSearch, setPostSearch] = useState('')   // keyword search within the open account
+  const [seriesPick, setSeriesPick] = useState('')   // Dec 4: show one series, in part order
   // How the account's posts are shown: swipe = one at a time (finger/trackpad),
   // list = stacked, grid = tiles. Plus a PURPOSE sorter (follower/conversion/trust).
   const [postView, setPostView] = useState<'swipe' | 'list' | 'grid'>('swipe')
@@ -1749,7 +1755,7 @@ export default function AccountsPanel() {
       const d = (e as CustomEvent<{ id: number; account: string }>).detail
       if (!d?.account) return
       try { localStorage.removeItem('station-flip-account'); localStorage.removeItem('station-flip-search') } catch { /* ok */ }
-      setFlipped(d.account); setShowArchive(false); setQueueFilter('all'); setPurposeFilter('all'); setPostSearch(`#${d.id}`)
+      setFlipped(d.account); setShowArchive(false); setQueueFilter('all'); setPurposeFilter('all'); setPostSearch(`#${d.id}`); setSeriesPick('')
     }
     window.addEventListener(OPEN_IN_ACCOUNT_EVENT, onOpen)
     return () => window.removeEventListener(OPEN_IN_ACCOUNT_EVENT, onOpen)
@@ -1893,7 +1899,10 @@ export default function AccountsPanel() {
           if (da || dbb) return da ? -1 : 1
           return made(b).localeCompare(made(a))
         }
-        const shown = (terms.length
+        const seriesHere = Object.entries(posts.reduce((m, p) => { if (p.series?.name) m[p.series.name] = (m[p.series.name] ?? 0) + 1; return m }, {} as Record<string, number>)).sort((a, b) => a[0].localeCompare(b[0]))
+        const shown = seriesPick && !terms.length
+          ? posts.filter(p => p.series?.name === seriesPick).sort((a, b) => (a.series?.part ?? 999) - (b.series?.part ?? 999))
+          : (terms.length
           ? posts.filter(matchSearch)
           : (purposeFilter === 'all' ? shownAll : shownAll.filter(p => postPurpose(p) === purposeFilter)).filter(inWindow)
         ).sort(order)
@@ -1905,7 +1914,7 @@ export default function AccountsPanel() {
           return `${day < today && !['published', 'archived'].includes(p.status) ? 'Overdue · ' : 'Due '}${dt.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}${t}`
         }
         const DueTag = ({ p }: { p: ContentPiece }) => <p style={{ fontSize: '10.5px', fontWeight: 800, color: dueLabel(p).startsWith('Overdue') ? '#E05252' : dueOf(p) ? theme.color : 'var(--text-subtle)', margin: '0 0 5px', letterSpacing: '0.02em' }}>📅 {dueLabel(p)}</p>
-        const close = () => { setFlipped(null); setShowArchive(false); setQueueFilter('all'); setPurposeFilter('all'); setPostSearch(''); setDueFilter('any') }
+        const close = () => { setFlipped(null); setShowArchive(false); setQueueFilter('all'); setPurposeFilter('all'); setPostSearch(''); setDueFilter('any'); setSeriesPick('') }
         return (
           <div className="acct-modal-wrap" style={{ position: 'fixed', inset: 0, zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px' }}>
             <div style={{ position: 'absolute', inset: 0, background: 'rgba(28,31,59,0.55)', backdropFilter: 'blur(5px)' }} onClick={close} />
@@ -1957,6 +1966,16 @@ export default function AccountsPanel() {
                   {postSearch.trim() && <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-subtle)', whiteSpace: 'nowrap' }}>{shown.length} found</span>}
                   {postSearch && <button onClick={() => setPostSearch('')} title="Clear" style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: 'var(--text-subtle)', display: 'flex', flexShrink: 0, padding: 0 }}><X size={14} /></button>}
                 </div>
+                {seriesHere.length > 0 && (
+                  <div role="group" aria-label="Series" style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center', marginTop: '7px' }}>
+                    <span style={{ fontSize: '9px', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--text-subtle)' }}>Series</span>
+                    {seriesHere.map(([name, n]) => {
+                      const on = seriesPick === name
+                      return <button key={name} onClick={() => { setSeriesPick(on ? '' : name); setPostSearch('') }} aria-pressed={on}
+                        style={{ padding: '4px 10px', borderRadius: '999px', border: `1px solid ${on ? theme.color : 'var(--border)'}`, background: on ? `${theme.color}18` : 'transparent', color: on ? theme.color : 'var(--text-muted)', fontSize: '11px', fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit' }}>{name} ({n})</button>
+                    })}
+                  </div>
+                )}
               </div>
 
               {/* View toggle (swipe / list / grid) + PURPOSE sorter */}
@@ -2033,7 +2052,7 @@ export default function AccountsPanel() {
                     {shown.map(p => (
                       <div key={p.id} id={`swipecard-${p.id}`} style={{ flex: '0 0 100%', width: '100%', minWidth: 0, maxWidth: '100%', boxSizing: 'border-box', overflowWrap: 'anywhere', scrollSnapAlign: 'center', overflowY: 'auto', padding: '14px 16px' }}>
                         <DueTag p={p} />
-                        <PostCard post={p} accentColor={theme.color} onApprove={approve} approving={approvingId === p.id} approveNote={approveNotes[p.id]} onChanged={loadContent} onPreview={setPreviewPost} accounts={accounts} defaultOpen={idOnly === p.id} />
+                        <PostCard key={`${p.id}:${idOnly === p.id}`} post={p} accentColor={theme.color} onApprove={approve} approving={approvingId === p.id} approveNote={approveNotes[p.id]} onChanged={loadContent} onPreview={setPreviewPost} accounts={accounts} defaultOpen={idOnly === p.id} due={dueOf(p)} />
                       </div>
                     ))}
                   </div>
@@ -2041,18 +2060,18 @@ export default function AccountsPanel() {
               )}
 
               {/* LIST — stacked */}
-              {shown.length > 0 && postView === 'list' && (
+              {shown.length > 0 && (postView === 'list' || (postView === 'grid' && idOnly !== null)) && (
                 <div style={{ padding: '14px 16px', overflowY: 'auto', flex: 1 }}>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                     {shown.map(p => (
-                      <div key={p.id}><DueTag p={p} /><PostCard post={p} accentColor={theme.color} onApprove={approve} approving={approvingId === p.id} approveNote={approveNotes[p.id]} onChanged={loadContent} onPreview={setPreviewPost} accounts={accounts} defaultOpen={idOnly === p.id} /></div>
+                      <div key={p.id}><DueTag p={p} /><PostCard key={`${p.id}:${idOnly === p.id}`} post={p} accentColor={theme.color} onApprove={approve} approving={approvingId === p.id} approveNote={approveNotes[p.id]} onChanged={loadContent} onPreview={setPreviewPost} accounts={accounts} defaultOpen={idOnly === p.id} due={dueOf(p)} /></div>
                     ))}
                   </div>
                 </div>
               )}
 
               {/* GRID — tiles at a glance; tap one to swipe to it */}
-              {shown.length > 0 && postView === 'grid' && (
+              {shown.length > 0 && postView === 'grid' && idOnly === null && (
                 <div style={{ padding: '14px 16px', overflowY: 'auto', flex: 1 }}>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: '10px' }}>
                     {shown.map(p => {

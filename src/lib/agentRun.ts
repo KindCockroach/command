@@ -46,6 +46,7 @@ export async function runHandoff(id: string): Promise<{ ok: boolean; error?: str
       case 'trend_pick': await (await import('./trendPick')).runTrendPick(h); break
       case 'script_rewrite': await (await import('./contentDayActions')).runScriptRewrite(h); break
       case 'fill_gap': await (await import('./contentDayActions')).runFillGap(h); break
+      case 'realign': await (await import('./cardOps')).runRealign(h); break
       case 'notes_mine': await (await import('./noteIdeas')).runNotesMine(h); break
       case 'card_fix': await (await import('./cardAudit')).runCardFix(h); break
       case 'interview_shape': await (await import('./coraInterview')).runInterviewShape(h); break

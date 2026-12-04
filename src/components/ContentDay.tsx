@@ -10,6 +10,7 @@ import CardMedia from './CardMedia'
 import { ink } from '@/lib/ink'
 import { isFaceless, hasVideo } from '@/lib/shootList' // shared with Her's Brief
 import { OPEN_CARD_KEY, OPEN_CARD_EVENT, openInAccount } from '@/lib/openCard'
+import { setFocusCard } from '@/lib/focusCard'
 
 // CONTENT DAY is EXCLUSIVELY for filming: the director's chair. The script, the emotion to hit,
 // the context that sells the acting. Not a place to plan or coordinate content (that's Cap's
@@ -230,6 +231,7 @@ export default function ContentDay() {
     if (i >= 0) { setIdx(i); setJumpTo(null) }
   }, [jumpTo, deck])
   const cur = deck[Math.min(idx, Math.max(0, deck.length - 1))]
+  useEffect(() => { if (mode === 'shoot' && cur?.id) setFocusCard(cur.id, 'Content Day') }, [mode, cur?.id])
 
   const go = useCallback((d: number) => setIdx(i => deck.length ? (i + d + deck.length) % deck.length : 0), [deck.length])
   useEffect(() => {
@@ -314,6 +316,17 @@ export default function ContentDay() {
     window.dispatchEvent(new Event('rise-data-changed'))
   }
 
+  // Finish · Match the final: she changed things ad hoc. Cap hears the final; Ed matches the words to it.
+  const realign = async (p: ContentPiece) => {
+    setActing(true); setErr('')
+    const r = await fetch('/api/cardops', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'realign', id: p.id, note: ask?.kind === 'rewrite' ? ask.text.trim() : '' }) }).then(x => x.json()).catch(() => null)
+    setActing(false)
+    if (!r || r.error) { setErr(r?.error ?? 'Couldn’t start that. Try again.'); return }
+    setAsk(null)
+    setNote(`#${p.id}: Tan is listening to the final, then Ed matches the on-screen text and captions to it. It lands on the card in about a minute (receipt in Activity).`)
+    window.dispatchEvent(new Event('rise-data-changed'))
+  }
+
   // Finish · Rewrite: the footage is shot, so the words that change are the captions. Her note goes to
   // Cap, who briefs Ed / Pod (footage_in, which has a runner); her own captions stay.
   const rewriteCaptions = async (p: ContentPiece, text: string) => {
@@ -351,6 +364,37 @@ export default function ContentDay() {
   const label: React.CSSProperties = { fontFamily: MONO, fontSize: '10px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--purple)' }
   const btn: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '8px 12px', borderRadius: '10px', border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--text)', fontWeight: 800, fontSize: '12px', cursor: 'pointer', fontFamily: 'inherit' }
   const charName = (c: string) => c === UNTAGGED ? 'No character' : c
+
+  // Dec 4: the card number opens that exact card inside its account (Accounts tab).
+  const CardNo = ({ p }: { p: ContentPiece }) => p.account_id
+    ? <button type="button" onClick={e => { e.stopPropagation(); openInAccount(p.id, p.account_id!) }} title={`Open #${p.id} in ${acct(p.account_id)?.handle ?? 'its account'}`}
+        style={{ border: 0, background: 'transparent', padding: 0, font: 'inherit', color: 'var(--purple)', marginRight: 6, cursor: 'pointer', textDecoration: 'underline', textUnderlineOffset: '3px', fontWeight: 800 }}>#{p.id}</button>
+    : <span title="Pick an account first; then the number opens it there" style={{ color: 'var(--purple)', marginRight: 6, fontWeight: 800 }}>#{p.id}</span>
+
+  // Dec 4: change the account right here (word for word; its calendar slot follows).
+  const [movingAcct, setMovingAcct] = useState<number | null>(null)
+  const changeAccount = async (p: ContentPiece, accountId: string) => {
+    if (!accountId || accountId === p.account_id) return
+    setMovingAcct(p.id); setErr('')
+    const r = await fetch('/api/cardops', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'account', id: p.id, account: accountId }) }).then(x => x.json()).catch(() => null)
+    setMovingAcct(null)
+    if (!r || r.error) { setErr(r?.error ?? 'Couldn’t move it. Try again.'); return }
+    setPosts(ps => ps.map(x => x.id === p.id ? { ...x, account_id: r.to } : x))
+    setNote(`#${p.id} is on ${r.handle} now, word for word. Its calendar day moved with it.`)
+    window.dispatchEvent(new Event('rise-data-changed'))
+  }
+  const AccountPick = ({ p }: { p: ContentPiece }) => {
+    const a = acct(p.account_id)
+    const list = accounts.filter(x => x.id === p.account_id || !['retired', 'archived'].includes(String((x as { status?: string }).status ?? '')))
+    return (
+      <select aria-label={`Account for #${p.id}`} value={p.account_id ?? ''} disabled={movingAcct === p.id} onClick={e => e.stopPropagation()}
+        onChange={e => changeAccount(p, e.target.value)} title="Move this card to another account (word for word)"
+        style={{ maxWidth: '100%', fontFamily: 'inherit', fontSize: '12px', fontWeight: 700, color: (a && ink(a.color)) || 'var(--text-muted)', background: 'transparent', border: '1px dashed var(--border)', borderRadius: '8px', padding: '2px 6px', cursor: 'pointer' }}>
+        {!p.account_id && <option value="">Pick an account…</option>}
+        {list.map(x => <option key={x.id} value={x.id}>{x.emoji ? `${x.emoji} ` : ''}{x.handle}</option>)}
+      </select>
+    )
+  }
 
   // ── FILM view pieces ──
   const ScriptBlock = ({ p }: { p: ContentPiece }) => {
@@ -473,6 +517,7 @@ export default function ContentDay() {
   const finishSorted = useMemo(() => [...finish].sort((a, b) =>
     (dates[a.id] ?? '9999').localeCompare(dates[b.id] ?? '9999') || a.id - b.id), [finish, dates])
   const openFinish = finishSorted.some(p => p.id === finishOpen) ? finishOpen : finishSorted[0]?.id ?? null
+  useEffect(() => { if (mode === 'finish' && openFinish && openFinish > 0) setFocusCard(openFinish, 'Content Day · Finish') }, [mode, openFinish])
   const Notices = () => <>
     {err && <p style={{ fontSize: '12px', color: '#C0392B', marginBottom: '8px' }}>{err}</p>}
     {note && (
@@ -497,13 +542,15 @@ export default function ContentDay() {
           const final = hasVideo(p) || !!(p.media_url || p.media_urls?.length)
           return (
             <li key={p.id} style={{ borderRadius: '12px', border: `1px solid ${open ? 'var(--purple)' : 'var(--border)'}`, background: 'var(--surface)', overflow: 'hidden' }}>
-              <button onClick={() => { setFinishOpen(open ? -1 : p.id); setAsk(null) }} aria-expanded={open}
-                style={{ width: '100%', display: 'flex', alignItems: 'baseline', gap: '10px', padding: '10px 12px', border: 0, background: open ? 'var(--purple-light)' : 'transparent', cursor: 'pointer', textAlign: 'left', fontFamily: 'inherit', color: 'var(--text)', flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px', padding: '10px 12px', background: open ? 'var(--purple-light)' : 'transparent', flexWrap: 'wrap' }}>
                 <span style={{ fontFamily: MONO, fontSize: '11px', minWidth: '96px', color: due.late ? '#C0392B' : 'var(--text-subtle)' }}>{dates[p.id] ? due.text.replace(/^Due /, '').replace(/^./, ch => ch.toUpperCase()) : 'No date'}</span>
-                <span style={{ flex: '1 1 180px', minWidth: 0, fontSize: '13.5px', fontWeight: 800 }}><span style={{ color: 'var(--purple)', marginRight: 5 }}>#{p.id}</span>{p.title || 'Untitled'}</span>
-                {a && <span style={{ fontSize: '12px', fontWeight: 700, color: ink(a.color) || 'var(--text-muted)' }}>{a.emoji ? `${a.emoji} ` : ''}{a.handle}</span>}
+                <span style={{ fontSize: '13.5px' }}><CardNo p={p} /></span>
+                <button onClick={() => { setFinishOpen(open ? -1 : p.id); setAsk(null) }} aria-expanded={open}
+                  style={{ flex: '1 1 180px', minWidth: 0, border: 0, background: 'transparent', padding: 0, cursor: 'pointer', textAlign: 'left', fontFamily: 'inherit', color: 'var(--text)', fontSize: '13.5px', fontWeight: 800 }}>{p.title || 'Untitled'}</button>
+                {a && !open && <span style={{ fontSize: '12px', fontWeight: 700, color: ink(a.color) || 'var(--text-muted)' }}>{a.emoji ? `${a.emoji} ` : ''}{a.handle}</span>}
+                {(open || !a) && <AccountPick p={p} />}
                 <span style={{ fontSize: '11.5px', fontWeight: 800, padding: '2px 9px', borderRadius: '99px', background: final ? 'rgba(46,139,96,0.12)' : 'rgba(242,166,90,0.18)', color: final ? '#2E8B60' : '#B96A1E' }}>{final ? 'Final is on' : 'Needs the final'}</span>
-              </button>
+              </div>
               {open && (
                 <div style={{ padding: '4px 12px 12px' }}>
                   {(p.onscreen_text ?? '').trim() && <p style={{ fontSize: '13px', fontWeight: 700, margin: '6px 0 0' }}><span style={label}>On-screen </span>{p.onscreen_text}</p>}
@@ -515,7 +562,7 @@ export default function ContentDay() {
                     </button>
                     <button onClick={() => setAsk(x => x?.kind === 'rewrite' ? null : { kind: 'rewrite', text: '' })} aria-expanded={ask?.kind === 'rewrite'} title="Cap has the writers redo the captions" style={{ ...btn, padding: '10px 14px' }}>Rewrite…</button>
                     <button onClick={() => setAsk(x => x?.kind === 'decline' ? null : { kind: 'decline', text: '' })} aria-expanded={ask?.kind === 'decline'} title="Don’t post it; Cap fills the gap" style={{ ...btn, padding: '10px 14px', color: 'var(--needs, #B3125A)' }}>Decline…</button>
-                    {p.account_id && <button onClick={() => openInAccount(p.id, p.account_id!)} style={{ ...btn, padding: '10px 12px', border: 0, background: 'transparent', color: 'var(--text-subtle)', fontWeight: 700 }}>Open in account</button>}
+                    <button onClick={() => realign(p)} disabled={acting} title="You changed things while making it: Cap hears the final and Ed matches the on-screen text and captions to it" style={{ ...btn, padding: '10px 14px' }}>Match the final</button>
                   </div>
                   {ask && (
                     <form onSubmit={e => { e.preventDefault(); const t = ask.text.trim(); if (ask.kind === 'rewrite') rewriteCaptions(p, t); else holdCard(p, 'decline', t) }}
@@ -622,13 +669,9 @@ export default function ContentDay() {
                 <p style={{ fontFamily: MONO, fontSize: '11.5px', color: 'var(--text-subtle)', fontVariantNumeric: 'tabular-nums' }}>
                   {Math.min(idx, deck.length - 1) + 1} of {deck.length} · {isAll ? 'in due order' : charName(character)} · {left} left to film
                 </p>
-                <p style={{ fontSize: '15px', fontWeight: 800, color: 'var(--text)', lineHeight: 1.3, margin: '2px 0' }}>{cur.account_id
-                    ? <button onClick={() => openInAccount(cur.id, cur.account_id!)} title="Open this card in its account (move it, edit it)"
-                        style={{ border: 0, background: 'transparent', padding: 0, font: 'inherit', color: 'var(--purple)', marginRight: 6, cursor: 'pointer', textDecoration: 'underline', textUnderlineOffset: '3px' }}>#{cur.id}</button>
-                    : <span style={{ color: 'var(--purple)', marginRight: 6 }}>#{cur.id}</span>}{cur.title || 'Untitled'}</p>
-                <p style={{ fontSize: '12px', fontWeight: 700, color: acct(cur.account_id)?.color || 'var(--text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  {acct(cur.account_id) ? `${acct(cur.account_id)!.emoji ?? ''} ${acct(cur.account_id)!.handle}`.trim() : ''}
-                  {acct(cur.account_id) ? ' · ' : ''}<span style={{ color: dueLabel(dates[cur.id]).late ? '#C0392B' : 'inherit' }}>{dueLabel(dates[cur.id]).text}</span>
+                <p style={{ fontSize: '15px', fontWeight: 800, color: 'var(--text)', lineHeight: 1.3, margin: '2px 0' }}><CardNo p={cur} />{cur.title || 'Untitled'}</p>
+                <p style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-muted)', display: 'flex', gap: '6px', justifyContent: 'center', alignItems: 'center', flexWrap: 'wrap' }}>
+                  <AccountPick p={cur} /><span>·</span><span style={{ color: dueLabel(dates[cur.id]).late ? '#C0392B' : 'inherit' }}>{dueLabel(dates[cur.id]).text}</span>
                 </p>
               </div>
               <button onClick={() => go(1)} disabled={deck.length < 2} aria-label="Next card" style={{ ...btn, padding: '7px' }}><ChevronRight size={16} /></button>
@@ -721,11 +764,12 @@ export default function ContentDay() {
                       if (cs.length) prev = cs.length > 1 ? [as, ...open.filter(c => c !== as)].slice(-1)[0] ?? as : as
                       const due = dueLabel(dates[p.id])
                       return (
-                        <li key={p.id}>
+                        <li key={p.id} style={{ display: 'flex', alignItems: 'baseline', gap: '4px' }}>
+                          <span style={{ fontSize: '13px', paddingLeft: '8px' }}><CardNo p={p} /></span>
                           <button onClick={() => setIdx(deck.findIndex(x => x.id === p.id))}
                             style={{ width: '100%', display: 'flex', alignItems: 'baseline', gap: '10px', padding: '7px 8px', borderRadius: '8px', border: 0, background: 'transparent', cursor: 'pointer', textAlign: 'left', fontFamily: 'inherit', color: 'var(--text)' }}>
                             <span style={{ fontFamily: MONO, fontSize: '11px', minWidth: '96px', flexShrink: 0, color: due.late ? '#C0392B' : 'var(--text-subtle)' }}>{dates[p.id] ? due.text.replace(/^Due /, '').replace(/^./, ch => ch.toUpperCase()) : 'No date'}</span>
-                            <span style={{ flex: 1, minWidth: 0, fontSize: '13px', fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}><span style={{ color: 'var(--purple)', marginRight: 5 }}>#{p.id}</span>{p.title || 'Untitled'}</span>
+                            <span style={{ flex: 1, minWidth: 0, fontSize: '13px', fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.title || 'Untitled'}</span>
                             <span style={{ fontSize: '12px', fontWeight: 700, whiteSpace: 'nowrap', color: change ? '#B96A1E' : 'var(--text-muted)' }}>
                               {change ? '↻ ' : ''}{cs.length > 1 ? `${cs.length} takes` : cs.length ? charName(as) : ''}
                             </span>

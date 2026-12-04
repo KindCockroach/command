@@ -1,5 +1,5 @@
 'use client'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { MessageCircle, X } from 'lucide-react'
 import HomeChat from './HomeChat'
 
@@ -8,6 +8,14 @@ import HomeChat from './HomeChat'
 // saved conversations stay in Notes.
 export default function FloatingChat({ hidden }: { hidden?: boolean }) {
   const [open, setOpen] = useState(false)
+  // Any link inside the chat that goes somewhere ("18 things need you →", a card number) closes the
+  // bubble, or it stays on top of the page it opened and the tap looks like it did nothing (Dec 4).
+  useEffect(() => {
+    if (!open) return
+    const close = () => setOpen(false)
+    window.addEventListener('station:navigate', close)
+    return () => window.removeEventListener('station:navigate', close)
+  }, [open])
   if (hidden && !open) return null
   return (
     <>
