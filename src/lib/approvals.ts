@@ -47,7 +47,7 @@ const MOVES: Record<Approval['source'], string> = {
   health: 'The fix it names (or tell Man it’s fine).',
 }
 
-export type Owed = { kind: 'filming' | 'uploads'; count: number; label: string; moves: string; view: string; cards: { id: number; title: string; date?: string }[] }
+export type Owed = { kind: 'filming' | 'uploads'; count: number; label: string; moves: string; view: string; cards: { id: number; title: string; date?: string }[]; ids: number[] }
 export type GapItem = { label: string; who: string; moves: string; view: string }
 
 const todayCT = () => new Date(Date.now() - 6 * 3600000).toISOString().slice(0, 10)
@@ -58,7 +58,9 @@ export function owedWork(today = todayCT()): Owed[] {
   const db = readDb()
   const dow = new Date(today + 'T00:00:00Z').getUTCDay()
   const end = addDays(today, 6 - ((dow + 6) % 7))   // through Sunday
-  const byId = new Map(db.content.map(c => [c.id, c]))
+  // A paused (dead) account owes nothing.
+  const paused = new Set((db.brand_accounts ?? []).filter(a => a.status === 'paused').map(a => a.id))
+  const byId = new Map(db.content.filter(c => !c.account_id || !paused.has(c.account_id)).map(c => [c.id, c]))
   const film = new Map<number, { id: number; title: string; date?: string }>()
   for (const i of (db.calendar_items ?? []).filter(x => x.date <= end).sort((a, b) => a.date.localeCompare(b.date))) {
     const c = byId.get(i.content_id)
@@ -66,12 +68,12 @@ export function owedWork(today = todayCT()): Owed[] {
   }
   const due = new Map<number, string>()   // earliest calendar date per card, so footage owed lists in due order
   for (const i of (db.calendar_items ?? [])) { const d = due.get(i.content_id); if (!d || i.date < d) due.set(i.content_id, i.date) }
-  const uploads = db.content.filter(c => !!c.filmed_at && !hasVideo(c) && !['published', 'archived'].includes(c.status))
+  const uploads = db.content.filter(c => !(c.account_id && paused.has(c.account_id)) && !!c.filmed_at && !hasVideo(c) && !['published', 'archived'].includes(c.status))
     .map(c => ({ id: c.id, title: c.title, date: due.get(c.id) ?? c.scheduled_at?.slice(0, 10) ?? undefined }))
     .sort((a, b) => (a.date ?? '9999').localeCompare(b.date ?? '9999') || a.id - b.id)
   return [
-    { kind: 'filming', count: film.size, label: `${film.size} card${film.size === 1 ? '' : 's'} to film this week`, moves: 'Film it on Content Day, then drop the footage on the card.', view: 'contentday', cards: [...film.values()].slice(0, 20) },
-    { kind: 'uploads', count: uploads.length, label: `${uploads.length} filmed card${uploads.length === 1 ? '' : 's'} waiting for the footage`, moves: 'Drop the video on the card (Content Day › Post). Then Cap writes and schedules it.', view: 'contentday', cards: uploads.slice(0, 20) },
+    { kind: 'filming', count: film.size, label: `${film.size} card${film.size === 1 ? '' : 's'} to film this week`, moves: 'Film it on Content Day, then drop the footage on the card.', view: 'contentday', cards: [...film.values()].slice(0, 20), ids: [...film.keys()] },
+    { kind: 'uploads', count: uploads.length, label: `${uploads.length} filmed card${uploads.length === 1 ? '' : 's'} waiting for the footage`, moves: 'Drop the video on the card (Content Day › Post). Then Cap writes and schedules it.', view: 'contentday', cards: uploads.slice(0, 20), ids: uploads.map(u => u.id) },
   ]
 }
 

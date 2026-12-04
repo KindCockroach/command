@@ -1,6 +1,7 @@
 'use client'
 import { useEffect, useMemo, useState } from 'react'
-import { Search, Copy, Check, Loader2, Clapperboard, PenLine } from 'lucide-react'
+import { Copy, Check, Loader2, Clapperboard, PenLine } from 'lucide-react'
+import SwipeRow from './SwipeRow'
 import type { ContentPiece, BrandAccount } from '@/lib/db'
 import MusicLine from './MusicLine'
 import { hasVideo } from '@/lib/shootList'
@@ -25,6 +26,12 @@ type Props = {
   onReload: () => void
   onFilm: (p: ContentPiece) => void
   canFilm: (p: ContentPiece) => boolean
+  // Dec 4: the search bar lives at the top of Content Day (it searches Shoot and Make alike).
+  q: string
+  onClearSearch: () => void
+  onlyIds?: Set<number> | null                       // opened from Approve: only these cards
+  onHold: (p: ContentPiece, kind: 'decline' | 'rewrite') => void   // swipe left → Decline / Rewrite
+  holding?: number | null
 }
 
 const hasCopy = (p: ContentPiece) => !!captionOf(p)
@@ -34,8 +41,7 @@ const missingOf = (p: ContentPiece) => [
   !p.post_job && 'objective',
 ].filter(Boolean) as string[]
 
-export default function MakeView({ posts, accounts, dates, resetIds, openId, onOpened, onSaved, onReload, onFilm, canFilm }: Props) {
-  const [q, setQ] = useState('')
+export default function MakeView({ posts, accounts, dates, resetIds, openId, onOpened, onSaved, onReload, onFilm, canFilm, q, onClearSearch, onlyIds, onHold, holding }: Props) {
   const [fmt, setFmt] = useState<MakeFormat | 'all'>(() => { try { return (localStorage.getItem('rise-make-format') as MakeFormat) || 'all' } catch { return 'all' } })
   const [acctF, setAcctF] = useState('')
   const [onlyReset, setOnlyReset] = useState(false)
@@ -51,7 +57,8 @@ export default function MakeView({ posts, accounts, dates, resetIds, openId, onO
   const acct = (id?: string | null) => accounts.find(a => a.id === id)
 
   // Everything she could still make: not published or archived, not the Reset/episode events themselves.
-  const pool = useMemo(() => posts.filter(p => !['published', 'archived'].includes(p.status) && p.type !== 'workshop' && p.type !== 'podcast'), [posts])
+  const pool = useMemo(() => posts.filter(p => !['published', 'archived'].includes(p.status) && p.type !== 'workshop' && p.type !== 'podcast' && (!onlyIds || onlyIds.has(p.id))), [posts, onlyIds])
+  useEffect(() => { setShown(PAGE) }, [q])
   const counts = useMemo(() => {
     const m: Record<string, number> = { all: pool.length }
     for (const p of pool) { const f = makeFormat(p); m[f] = (m[f] ?? 0) + 1 }
@@ -65,30 +72,33 @@ export default function MakeView({ posts, accounts, dates, resetIds, openId, onO
     const idOnly = words.length === 1 && /^#?\d+$/.test(words[0]) ? Number(words[0].replace('#', '')) : null
     if (idOnly !== null) return pool.filter(p => p.id === idOnly)
     return pool.filter(p => {
+      // From Approve (onlyIds): exactly that list. Her remembered format/filters never hide one of them.
+      if (!onlyIds) {
       if (fmt !== 'all' && makeFormat(p) !== fmt) return false
       if (acctF && p.account_id !== acctF) return false
       if (onlyReset && !resetIds.has(p.id) && !/\breset\b/i.test(`${p.title} ${p.post_job ?? ''} ${(p.tags ?? []).join(' ')}`)) return false
       if (onlyMissing && !missingOf(p).length) return false
       if (onlyFilmed && !(p.filmed_at && !hasVideo(p))) return false
+      }
       if (!words.length) return true
       const hay = `${p.title} ${p.onscreen_text ?? ''} ${p.script ?? ''} ${captionOf(p)} ${p.post_job ?? ''} ${(p.tags ?? []).join(' ')} ${p.notes ?? ''} ${acct(p.account_id)?.handle ?? ''} #${p.id}`.toLowerCase()
       return words.every(w => hay.includes(w))
     }).sort((a, b) => (dates[a.id] ?? '9999').localeCompare(dates[b.id] ?? '9999') || b.id - a.id)
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pool, q, fmt, acctF, onlyReset, onlyMissing, onlyFilmed, dates, resetIds])
+  }, [pool, q, fmt, acctF, onlyReset, onlyMissing, onlyFilmed, dates, resetIds, onlyIds])
 
   // A card handed over (calendar, Cap's "card #123"): clear the filters so it shows, and open it.
   useEffect(() => {
     if (openId == null) return
     const p = posts.find(x => x.id === openId)
     if (p) {
-      setQ(''); setAcctF(''); setOnlyReset(false); setOnlyMissing(false); setOnlyFilmed(false); setFmt('all'); setOpen(p.id)
+      onClearSearch(); setAcctF(''); setOnlyReset(false); setOnlyMissing(false); setOnlyFilmed(false); setFmt('all'); setOpen(p.id)
       const i = [...pool].sort((a, b) => (dates[a.id] ?? '9999').localeCompare(dates[b.id] ?? '9999') || b.id - a.id).findIndex(x => x.id === p.id)
       if (i >= PAGE) setShown(i + 5)
       setTimeout(() => document.getElementById(`make-${p.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60)
     }
     onOpened()
-  }, [openId, posts, pool, dates, onOpened])
+  }, [openId, posts, pool, dates, onOpened]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const write = async (ids: number[] | null, key: string) => {
     setWriting(w => ({ ...w, [key]: true })); setMsg('')
@@ -150,7 +160,9 @@ export default function MakeView({ posts, accounts, dates, resetIds, openId, onO
               {writing[`c${p.id}`] ? <Loader2 size={13} style={{ animation: 'spin 1s linear infinite' }} /> : <PenLine size={13} />} Have Ed write the caption
             </button>
           )}
-          <span style={{ fontFamily: MONO, fontSize: '11px', color: 'var(--text-subtle)' }}>card #{p.id} · {p.status}</span>
+          {(p.script ?? '').trim() && !p.film_hold && <button style={btn} disabled={holding === p.id} onClick={() => onHold(p, 'rewrite')}>Rewrite</button>}
+          <button style={{ ...btn, color: 'var(--needs, #B3125A)' }} disabled={holding === p.id} onClick={() => onHold(p, 'decline')}>Decline</button>
+          <span style={{ fontFamily: MONO, fontSize: '11px', color: 'var(--text-subtle)' }}>card #{p.id} · {p.status}{p.film_hold?.kind === 'rewrite' ? ' · out for a rewrite' : ''}</span>
         </div>
       </div>
     )
@@ -158,13 +170,8 @@ export default function MakeView({ posts, accounts, dates, resetIds, openId, onO
 
   return (
     <div>
-      {/* Search + what kind of thing she wants to make */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 11px', borderRadius: '12px', border: '1px solid var(--border)', background: 'var(--surface)', marginBottom: 10 }}>
-        <Search size={15} color="var(--text-muted)" />
-        <input value={q} onChange={e => { setQ(e.target.value); setShown(PAGE) }} placeholder="Search cards: a word, a hook, an account, #123" aria-label="Search cards"
-          style={{ flex: 1, minWidth: 0, border: 0, outline: 'none', background: 'transparent', color: 'var(--text)', fontSize: '15px', fontFamily: 'inherit' }} />
-        {q && <button onClick={() => setQ('')} style={{ border: 0, background: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: 12 }}>Clear</button>}
-      </div>
+      {/* What kind of thing she wants to make (the search bar is at the top of Content Day) */}
+      {!onlyIds && <>
       <div style={{ display: 'flex', gap: 7, overflowX: 'auto', paddingBottom: 8 }} role="group" aria-label="What to make">
         <button style={chip(fmt === 'all')} onClick={() => pickFmt('all')} aria-pressed={fmt === 'all'}>All ({counts.all ?? 0})</button>
         {MAKE_FORMATS.map(f => <button key={f.key} style={chip(fmt === f.key)} onClick={() => pickFmt(f.key)} aria-pressed={fmt === f.key}>{f.label} ({counts[f.key] ?? 0})</button>)}
@@ -179,8 +186,9 @@ export default function MakeView({ posts, accounts, dates, resetIds, openId, onO
         <label style={{ display: 'inline-flex', gap: 5, alignItems: 'center', cursor: 'pointer', color: 'var(--text)' }}><input type="checkbox" checked={onlyMissing} onChange={e => setOnlyMissing(e.target.checked)} /> Missing copy</label>
         <span style={{ marginLeft: 'auto', fontFamily: MONO, fontSize: 11.5, color: 'var(--text-subtle)' }}>{list.length} card{list.length === 1 ? '' : 's'}</span>
       </div>
+      </>}
 
-      {halfFormed.length > 0 && (
+      {!onlyIds && halfFormed.length > 0 && (
         <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', padding: '10px 12px', borderRadius: 10, border: '1px solid var(--border)', background: 'var(--surface-raised, var(--surface))', marginBottom: 10, fontSize: 13, color: 'var(--text)' }}>
           <span style={{ flex: 1, minWidth: 200 }}>{halfFormed.length} card{halfFormed.length > 1 ? 's have' : ' has'} a hook but no caption or call to action yet.</span>
           <button style={btn} disabled={!!writing.all} onClick={() => write(null, 'all')}>{writing.all ? <Loader2 size={13} style={{ animation: 'spin 1s linear infinite' }} /> : <PenLine size={13} />} Have Ed write them all</button>
@@ -188,14 +196,19 @@ export default function MakeView({ posts, accounts, dates, resetIds, openId, onO
       )}
       {msg && <p role="status" style={{ fontSize: 13, color: 'var(--text)', marginBottom: 10, lineHeight: 1.5 }}>{msg}</p>}
 
-      {!list.length && <p style={{ fontSize: 13, color: 'var(--text-subtle)', padding: '24px 10px', textAlign: 'center' }}>Nothing matches. Try another word or format.</p>}
+      {!list.length && <p style={{ fontSize: 13, color: 'var(--text-subtle)', padding: '24px 10px', textAlign: 'center' }}>{onlyIds && !q ? 'All done here. Nothing left in this list.' : 'Nothing matches. Try another word or format.'}</p>}
+      {list.length > 0 && <p style={{ fontSize: 11.5, color: 'var(--text-subtle)', margin: '0 0 6px' }}>Swipe a card left for Decline{list.some(p => (p.script ?? '').trim()) ? ' or Rewrite' : ''}. Tap it to open.</p>}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         {list.slice(0, shown).map(p => {
           const a = acct(p.account_id)
           const miss = missingOf(p)
           const isOpen = open === p.id
           return (
-            <div key={p.id} id={`make-${p.id}`} style={{ borderRadius: 12, border: `1px solid ${isOpen ? 'var(--purple)' : 'var(--border)'}`, padding: '10px 12px', background: 'var(--surface)' }}>
+            <SwipeRow key={p.id} actions={[
+              ...((p.script ?? '').trim() && !p.film_hold ? [{ label: 'Rewrite', bg: 'var(--purple)', onClick: () => onHold(p, 'rewrite'), disabled: holding === p.id }] : []),
+              { label: holding === p.id ? '…' : 'Decline', bg: 'var(--needs, #B3125A)', onClick: () => onHold(p, 'decline'), disabled: holding === p.id },
+            ]}>
+            <div id={`make-${p.id}`} style={{ borderRadius: 12, border: `1px solid ${isOpen ? 'var(--purple)' : 'var(--border)'}`, padding: '10px 12px', background: 'var(--surface)' }}>
               <button onClick={() => setOpen(isOpen ? null : p.id)} aria-expanded={isOpen} style={{ all: 'unset', cursor: 'pointer', display: 'block', width: '100%' }}>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'baseline', marginBottom: 3 }}>
                   <span style={{ fontSize: 11, fontWeight: 800, padding: '2px 8px', borderRadius: 99, background: 'var(--purple-light)', color: 'var(--purple)' }}>{fmtLabel(makeFormat(p))}</span>
@@ -209,6 +222,7 @@ export default function MakeView({ posts, accounts, dates, resetIds, openId, onO
               </button>
               {isOpen && Detail({ p })}
             </div>
+            </SwipeRow>
           )
         })}
       </div>

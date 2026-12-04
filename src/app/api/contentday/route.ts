@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse, after } from 'next/server'
-import { declineFromDeck, rewriteFromDeck, markPostedFromDeck } from '@/lib/contentDayActions'
+import { declineFromDeck, rewriteFromDeck, markPostedFromDeck, retireAccount } from '@/lib/contentDayActions'
 import { runHandoff } from '@/lib/agentRun'
 
 export const dynamic = 'force-dynamic'
@@ -11,6 +11,11 @@ export const maxDuration = 120
 // POST {action:'posted', id, url?}     → she posted it herself: every platform Posted, card published (no handoff)
 export async function POST(req: NextRequest) {
   const b = await req.json().catch(() => ({}))
+  // Dec 4: {action:'retire_account', account} → a dead account's open cards are archived (kept), slots freed.
+  if (b?.action === 'retire_account') {
+    const r = retireAccount(String(b?.account ?? ''))
+    return 'error' in r ? NextResponse.json(r, { status: 400 }) : NextResponse.json(r)
+  }
   const id = Number(b?.id)
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 })
   if (b?.action === 'posted') {
