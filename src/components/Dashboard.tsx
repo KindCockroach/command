@@ -67,8 +67,9 @@ const TABS: Tab[] = [
     { id: 'story', label: 'Story', render: () => stack(<StoryRoom key="r" />, <LongformDesk key="a" />, <StoryStudio key="b" />) },
     { id: 'podcast', label: 'Podcast', keep: true, render: () => stack(<PodcastStudio key="a" />, <PodcastEngine key="b" />) },
   ] },
-  { id: 'plan', label: 'Plan', sub: 'Cap’s plans, the calendar, your goals and what’s working.', subs: [
+  { id: 'plan', label: 'Plan', sub: 'Cap’s plans, the calendar, your accounts, your goals and what’s working.', subs: [
     { id: 'plan', label: 'Calendar', old: 'Plan', render: () => <PlanPanel /> },
+    { id: 'accounts', label: 'Accounts', render: () => <AccountsPanel /> },   // Dec 4: moved here from Business
     { id: 'goals', label: 'Goals', render: () => <GoalsPanel /> },
     { id: 'winners', label: 'Winners', render: () => <WinnersPanel embedded /> },
     { id: 'trends', label: 'Trends', render: () => <AuditPanel /> },
@@ -88,8 +89,7 @@ const TABS: Tab[] = [
     { id: 'activity', label: 'Activity', keep: true, render: () => <ActivityStation /> },
     { id: 'oldchats', label: 'Old chats', render: () => <AssistantsPanel /> },
   ] },
-  { id: 'business', label: 'Business', sub: 'Your accounts, sites, audience, projects and pitches.', subs: [
-    { id: 'accounts', label: 'Accounts', render: () => <AccountsPanel /> },
+  { id: 'business', label: 'Business', sub: 'Your sites, audience, projects and pitches.', subs: [
     { id: 'sites', label: 'Sites', render: () => <SitesPanel /> },
     { id: 'audience', label: 'Audience', render: () => <AudiencePanel /> },
     { id: 'projects', label: 'Projects', old: 'Projects + Tasks', render: () => stack(<ProjectsPanel key="a" />, <TasksPanel key="b" />) },
@@ -108,12 +108,16 @@ const FORWARD: Record<string, [TabId, string]> = {
   campaigns: ['campaigns', 'campaigns'], people: ['campaigns', 'people'],
   notes: ['library', 'notes'], media: ['library', 'media'], research: ['library', 'research'], vision: ['library', 'vision'],
   assistants: ['agents', 'roster'], workflows: ['agents', 'roster'], activity: ['agents', 'activity'], skills: ['agents', 'roster'],
-  accounts: ['business', 'accounts'], sites: ['business', 'sites'], audience: ['business', 'audience'], projects: ['business', 'projects'], tasks: ['business', 'projects'], pitch: ['business', 'pitch'],
+  accounts: ['plan', 'accounts'], sites: ['business', 'sites'], audience: ['business', 'audience'], projects: ['business', 'projects'], tasks: ['business', 'projects'], pitch: ['business', 'pitch'],
 }
 function resolve(view: string): [TabId, string | null] | null {
   if (!view) return null
   const [a, b] = view.split('/')
-  if ((TAB_IDS as string[]).includes(a)) return [a as TabId, b ?? null]
+  if ((TAB_IDS as string[]).includes(a)) {
+    // A sub-tab that moved (business/accounts → plan/accounts) follows its new home.
+    if (b && !TABS.find(t => t.id === a)!.subs.some(x => x.id === b) && FORWARD[b]) return FORWARD[b]
+    return [a as TabId, b ?? null]
+  }
   return FORWARD[a] ?? null
 }
 
