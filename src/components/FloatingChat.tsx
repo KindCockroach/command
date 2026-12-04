@@ -25,7 +25,7 @@ export default function FloatingChat({ hidden }: { hidden?: boolean }) {
         </div>
       )}
       <button type="button" onClick={() => setOpen(o => !o)} aria-label={open ? 'Close chat' : 'Chat with Her, Man or Cap'} title="Her · Man · Cap"
-        className="rp-pill rp-primary" style={{ position: 'fixed', right: 16, bottom: 16, zIndex: 61, width: 56, height: 56, padding: 0, borderRadius: 999 }}>
+        className="rp-pill rp-primary floating-chat-btn" style={{ position: 'fixed', right: 16, bottom: 16, zIndex: 61, width: 56, height: 56, padding: 0, borderRadius: 999 }}>
         {open ? <X size={22} /> : <MessageCircle size={22} />}
       </button>
     </>
