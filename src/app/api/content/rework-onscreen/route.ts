@@ -1,3 +1,4 @@
+import { parseReply } from '@/lib/jsonkit'
 import { NextRequest, NextResponse } from 'next/server'
 import { getAllContent, updateContent, getBrandAccount, getAudienceContext } from '@/lib/db'
 import { craftFor, HOOK_RULES } from '@/lib/craft'
@@ -71,7 +72,7 @@ Return ONLY valid JSON: { "onscreen_text": "the reworked on-screen text${isCarou
     })
     const jsonMatch = output.match(/\{[\s\S]*\}/)
     if (!jsonMatch) return NextResponse.json({ error: 'model returned no usable text' }, { status: 502 })
-    const parsed = JSON.parse(jsonMatch[0])
+    const parsed = await parseReply(output)
     const before = piece.onscreen_text ?? ''
     const nextOnscreen = parsed.onscreen_text ?? before
     const updated = updateContent(piece.id, {

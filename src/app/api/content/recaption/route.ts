@@ -3,6 +3,7 @@ import { getAllContent, updateContent, getBrandAccount, getAudienceContext } fro
 import { craftFor } from '@/lib/craft'
 import { fableText } from '@/lib/fable'
 import { learnFromFeedback } from '@/lib/learn'
+import { cut, escapeStringBreaks, extractJsonObject, parseKit } from '@/lib/jsonkit'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 120
@@ -31,11 +32,13 @@ ${craftFor(piece.account_id)}
 
 ${getAudienceContext(account?.audience_id)}
 
-Rewrite ONLY the caption for this existing post — same media, same moment. Do NOT change the on-screen hook: the caption's first line must be a DIFFERENT door than the on-screen hook (two-hooks rule). Never invent facts about her life; if a detail is missing, write around it.
+Rewrite ONLY the caption for this existing post — same media, same moment. Do NOT change the on-screen hook.
+THE CAPTION SERVES THIS POST'S MESSAGE. Its message is what the on-screen hook, her words and the script below actually say. The caption picks up that exact thought and takes it further (the why, the turn, what it means for the reader). Never drift to a generic topic, a generic mom-life vibe, or anything the post isn't about.
+Its first line is a DIFFERENT door into the SAME message than the on-screen hook (two-hooks rule): never repeat the hook's words. Never invent facts about her life; if a detail is missing, write around it.
 
 THE POST:
 On-screen hook (do NOT repeat it as the caption's first line): ${piece.onscreen_text ?? '(none)'}
-${piece.source_context ? `Her original words behind this post: ${piece.source_context}\n` : ''}Current caption:
+${piece.source_context ? `Her original words behind this post: ${cut(piece.source_context, 3000)}\n` : ''}${piece.script ? `Script (what she says): ${cut(piece.script, 2500)}\n` : ''}${piece.transcript ? `What she actually says in the final: ${cut(piece.transcript, 3000)}\n` : ''}${piece.post_job ? `This post's one job: ${piece.post_job}\n` : ''}${fb ? 'Current caption' : 'Current caption (what she is replacing — do not reuse its angle or lines; it may be off-message)'}:
 ${piece.description ?? '(none)'}
 
 ${fb
@@ -52,9 +55,13 @@ Return ONLY valid JSON: { "caption": "the full ready-to-post caption, ending wit
       maxTokens: 2000,
       effort: 'medium',
     })
-    const parsed = JSON.parse(output.match(/\{[\s\S]*\}/)![0])
+    // Captions are multi-line: real line breaks inside the JSON strings used to fail the parse.
+    let parsed: { caption?: string; hashtags?: string } | null = null
+    try { parsed = JSON.parse(escapeStringBreaks(extractJsonObject(output))) }
+    catch { parsed = await parseKit(escapeStringBreaks(output)) as typeof parsed }
+    if (!parsed?.caption?.trim()) throw new Error('Ed’s caption didn’t come back in a shape RISE can read. Nothing was changed. Try again.')
     const before = piece.description ?? ''
-    const nextCaption = parsed.caption ?? before
+    const nextCaption = parsed.caption.trim()
     const updated = updateContent(piece.id, {
       description: nextCaption,
       hashtags: parsed.hashtags ?? piece.hashtags,

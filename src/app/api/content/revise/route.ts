@@ -1,3 +1,4 @@
+import { parseReply } from '@/lib/jsonkit'
 import { NextRequest, NextResponse } from 'next/server'
 import { getAllContent, updateContent, getBrandAccount, getAudienceContext } from '@/lib/db'
 import { craftFor } from '@/lib/craft'
@@ -53,7 +54,7 @@ Return ONLY valid JSON: { "title": "...", "onscreen_text": "...", "script": "...
       maxTokens: 3000,
       effort: 'medium',
     })
-    const parsed = JSON.parse(output.match(/\{[\s\S]*\}/)![0])
+    const parsed = await parseReply(output)
     const updated = updateContent(piece.id, {
       title: parsed.title || edits.title || piece.title,
       onscreen_text: parsed.onscreen_text ?? edits.onscreen_text ?? piece.onscreen_text,

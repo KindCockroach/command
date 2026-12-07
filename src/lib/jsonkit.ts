@@ -80,3 +80,13 @@ export function cleanJsonBody(body: string): string {
     .replace(/(?<!\\ud[89ab][0-9a-f]{2})(?<!\\)\\ud[c-f][0-9a-f]{2}/gi, '')
 }
 export const safeJson = (v: unknown) => cleanJsonBody(JSON.stringify(v))
+
+// One model reply → one object. Escapes real line breaks inside strings (multi-line captions),
+// then falls back to parseKit's repairs. Throws a plain-English error when it truly can't read it.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export async function parseReply<T = any>(raw: string): Promise<T> {
+  try { return JSON.parse(escapeStringBreaks(extractJsonObject(raw))) as T } catch { /* repair below */ }
+  const fixed = await parseKit(escapeStringBreaks(raw))
+  if (!fixed) throw new Error('The answer didn’t come back in a shape RISE can read. Nothing was changed. Try again.')
+  return fixed as T
+}

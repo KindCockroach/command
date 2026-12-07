@@ -1,3 +1,4 @@
+import { parseReply } from '@/lib/jsonkit'
 import { NextRequest, NextResponse } from 'next/server'
 import { getAllContent, updateContent, getBrandAccount, getWatchContext, addVoiceLesson, getAudienceContext } from '@/lib/db'
 import { craftFor } from '@/lib/craft'
@@ -87,7 +88,7 @@ CONTENT AUDIT RULES: lead with HER (reader's) problem/moment, 3-second cold-stra
       maxTokens: 4000,
       effort: 'medium',
     })
-    const parsed = JSON.parse(output.match(/\{[\s\S]*\}/)![0])
+    const parsed = await parseReply(output)
     const updated = updateContent(piece.id, {
       title: parsed.title || piece.title,
       // Her hook is untouchable when she wrote it; otherwise accept the fresh take

@@ -1,3 +1,4 @@
+import { parseReply } from '@/lib/jsonkit'
 import { NextRequest, NextResponse } from 'next/server'
 import { getAllContent, updateContent, getBrandAccount, getAudienceContext } from '@/lib/db'
 import { capHashtags, withHashtags } from '@/lib/hashtags'
@@ -63,7 +64,7 @@ Return ONLY valid JSON: { "title": "short internal title", "onscreen_text": "per
     })
     const jsonMatch = output.match(/\{[\s\S]*\}/)
     if (!jsonMatch) return NextResponse.json({ error: "Couldn't clean that up — try again." }, { status: 502 })
-    const parsed = JSON.parse(jsonMatch[0])
+    const parsed = await parseReply(output)
     // Cap hashtags to 5 and MERGE them into the caption, so cleaning up copy actually
     // puts hashtags in the caption (they were being stashed in a separate field the
     // caption never showed). withHashtags leaves a caption that already has tags alone.

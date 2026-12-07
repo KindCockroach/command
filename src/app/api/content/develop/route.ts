@@ -1,3 +1,4 @@
+import { parseReply } from '@/lib/jsonkit'
 import { NextRequest, NextResponse } from 'next/server'
 import { getAllContent, updateContent, getBrandAccount, getAudienceContext } from '@/lib/db'
 import { craftFor } from '@/lib/craft'
@@ -76,7 +77,7 @@ Only include keys in "updates" that you actually changed. If you changed nothing
     if (!jsonMatch) {
       return NextResponse.json({ error: "I couldn't shape that into an edit — try one change at a time, or rephrase it." }, { status: 502 })
     }
-    const parsed = JSON.parse(jsonMatch[0]) as { reply?: string; updates?: Record<string, unknown> }
+    const parsed = await parseReply(output) as { reply?: string; updates?: Record<string, unknown> }
     const u = parsed.updates ?? {}
     const patch: Record<string, unknown> = {}
     if (typeof u.title === 'string') patch.title = u.title
