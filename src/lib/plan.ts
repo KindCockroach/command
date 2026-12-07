@@ -489,6 +489,9 @@ export function generateCalendar(from = todayStr(), days = 14): { created: numbe
   const fresh = out.map(o => o.content_id)
   // A7: a quote slot gets its quote first (Ed: her words from Notes or the Well, else written in her voice, labeled).
   if (fresh.length) void Promise.all([import('./cardAudit'), import('./quotes')]).then(async ([m, q]) => {
+    // Dec 7: Cap decides the week first, all at once: each post's job from her results (with the
+    // reason) and which posts form a series (with its purpose). Then Ed writes to it.
+    await (await import('./capJobs')).capDecideCards(fresh).catch(e => console.error('[plan] capDecideCards', e))
     for (const id of fresh) {
       const c = readDb().content.find(x => x.id === id)
       if (c?.quote_format && c.quote_format !== 'film' && !c.quote?.text) await q.fillQuoteCard(id, c.quote_format).catch(() => null)

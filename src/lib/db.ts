@@ -47,6 +47,8 @@ export type ContentPiece = {
   shoot_plan?: string              // JSON string of the filmable shoot plan (roles/beats + emotion + camera)
   shoot_format?: ShootFormat       // which film-yourself format (talking head / role play / multi-scene) — Content Day filter
   note_id?: number                 // linked long-form draft / banked script in Notes
+  job_why?: string                 // Dec 7: Cap's one-line reason for the job (from her results + the week's mix)
+  job_by?: 'cap' | 'mandi'         // Dec 7: 'mandi' = she chose it; Cap never overrides hers
   post_job?: string                // THE ONE JOB of this post — picked before writing (reach new / shift-from-peer / convert-to-DMs)
   // River (sorting hat) fields
   open_questions?: string[]        // questions only Mandi can answer before this post is complete

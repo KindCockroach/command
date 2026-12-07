@@ -13,7 +13,7 @@ import { directionsText } from './capPieces'
 import { readDb, updateContent, getBrandAccount, backupDb, type ContentPiece, type Handoff } from './db'
 import { craftFor, HOOK_RULES } from './craft'
 import { fableText } from './fable'
-import { cut, extractJsonObject } from './jsonkit'
+import { cut, parseReply } from './jsonkit'
 import { openHandoff, startAttempt, completeHandoff, failHandoff } from './handoffs'
 
 const DONE = new Set(['published', 'archived', 'declined', 'trash', 'deleted'])
@@ -56,7 +56,9 @@ export async function fillCardBasics(id: number): Promise<{ filled: string[]; er
   if (!c.account_id) return { filled: [], error: 'No account on this card (yours to pick).' }
   const needTitle = blank(c.title) || isSlotTitle(c.title)
   const needHook = !EVENT_TYPES.has(c.type) && blank(c.onscreen_text)
-  const needJob = !EVENT_TYPES.has(c.type) && !c.post_job
+  // Dec 7: the job is Cap's call from her results (capJobs), made before Ed writes anything.
+  if (!EVENT_TYPES.has(c.type) && !c.post_job) await (await import('./capJobs')).capDecideCards([c.id], { series: false }).catch(() => null)
+  const needJob = !EVENT_TYPES.has(c.type) && !readDb().content.find(x => x.id === id)?.post_job
   const needCaption = ['ready', 'approved', 'scheduled'].includes(c.status) && blank(c.description) && !EVENT_TYPES.has(c.type)
   const emptySlot = blank(c.script) && blank(c.description) && blank(c.transcript) && blank(c.onscreen_text)
   const needFilm = emptySlot && c.river_source === 'cap-plan' && !/What to film:/.test(c.notes ?? '')
@@ -67,7 +69,7 @@ export async function fillCardBasics(id: number): Promise<{ filled: string[]; er
   const isCarousel = c.type === 'carousel'
   let out: { title?: string; hook?: string; job?: string; job_why?: string; caption?: string; film?: string } = {}
   try {
-    out = JSON.parse(extractJsonObject(await fableText({ job: 'write_short', json: true, useClaude: true, maxTokens: 3000,
+    out = await parseReply(await fableText({ job: 'write_short', json: true, useClaude: true, maxTokens: 3000,
       instructions: `You are Ed, writing the missing pieces of ONE card for Mandi Beck. Cap picks the post's job. Write ONLY the fields listed as NEEDED; leave the rest empty. Never contradict what's already on the card; build from it.
 ${voice}
 ${craftFor(c.account_id)}
@@ -82,7 +84,7 @@ Reply ONLY with JSON: {"title":"","hook":"","job":"","job_why":"","caption":"","
       input: `NEEDED: ${[needTitle && 'title', needHook && 'hook', needJob && 'job', needCaption && 'caption', needFilm && 'film'].filter(Boolean).join(', ')}
 THE CARD #${c.id} (${c.type}, ${c.status}):
 Title: ${c.title}
-${c.onscreen_text ? `On-screen: ${c.onscreen_text}\n` : ''}${c.script ? `Script: ${cut(c.script, 2500)}\n` : ''}${c.description ? `Caption: ${cut(c.description, 1500)}\n` : ''}${c.transcript ? `Transcript: ${cut(c.transcript, 1500)}\n` : ''}${c.notes ? `Notes: ${cut(c.notes, 800)}\n` : ''}${c.source_context ? `Context: ${cut(c.source_context, 600)}` : ''}${(() => { const d = directionsText(c.account_id); return d ? `\n\n${d}` : '' })()}` })))
+${c.onscreen_text ? `On-screen: ${c.onscreen_text}\n` : ''}${c.script ? `Script: ${cut(c.script, 2500)}\n` : ''}${c.description ? `Caption: ${cut(c.description, 1500)}\n` : ''}${c.transcript ? `Transcript: ${cut(c.transcript, 1500)}\n` : ''}${c.notes ? `Notes: ${cut(c.notes, 800)}\n` : ''}${c.source_context ? `Context: ${cut(c.source_context, 600)}` : ''}${(() => { const d = directionsText(c.account_id); return d ? `\n\n${d}` : '' })()}` }))
   } catch (e) { return { filled: [], error: e instanceof Error ? e.message : 'no answer' } }
 
   const patch: Partial<ContentPiece> = {}
@@ -91,7 +93,7 @@ ${c.onscreen_text ? `On-screen: ${c.onscreen_text}\n` : ''}${c.script ? `Script:
   if (needTitle && t(out.title)) { patch.title = cut(t(out.title), 120); filled.push('title') }
   // Strip quotes only when they wrap the whole line (a hook can start with a quoted phrase).
   if (needHook && t(out.hook)) { patch.onscreen_text = cut(t(out.hook).replace(/^["“]([^"“”]*)["”]$/, '$1'), 200); filled.push('on-screen hook') }
-  if (needJob && JOBS.includes(t(out.job) as typeof JOBS[number])) { patch.post_job = t(out.job); filled.push('job') }
+  if (needJob && JOBS.includes(t(out.job) as typeof JOBS[number])) { patch.post_job = t(out.job); patch.job_why = t(out.job_why) || undefined; patch.job_by = 'cap'; filled.push('job') }
   if (needCaption && t(out.caption)) { patch.description = cut(t(out.caption), 2200); filled.push('caption') }
   if (needFilm && t(out.film)) { patch.notes = `${(c.notes ?? '').trim()}\nWhat to film: ${cut(t(out.film), 300)}`.trim(); filled.push('what to film') }
   if (filled.length) updateContent(c.id, patch)
@@ -101,28 +103,9 @@ ${c.onscreen_text ? `On-screen: ${c.onscreen_text}\n` : ''}${c.script ? `Script:
 // The bulk fix: back up, then Ed fills every card that can be filled (Cap's handoff).
 // Cards that only need Cap's job pick: one cheap call per 25 cards (no full writer needed).
 export async function pickJobs(ids: number[]): Promise<number> {
-  const db = readDb()
-  const cards = ids.map(id => db.content.find(c => c.id === id)).filter((c): c is ContentPiece => !!c && !c.post_job)
-  let done = 0
-  for (let i = 0; i < cards.length; i += 25) {
-    const batch = cards.slice(i, i + 25)
-    try {
-      const raw = await fableText({ job: 'sort', json: true, cheap: true, maxTokens: 1500,
-        instructions: `You are Cap. For each post, pick its ONE job: "reach" (get in front of new women who don't follow yet), "authority" (stop being seen as a peer; the one to learn from), or "dms" (turn the ones already watching into DMs). Use each post's number (after #) as its id, one entry per post, in the same order. Reply ONLY with JSON: {"jobs":[{"id":${batch[0].id},"job":"reach"}]}`,
-        input: batch.map(c => `#${c.id} [${c.type}] ${cut(c.title, 80)} | ${cut(c.onscreen_text || c.script || c.description || '', 200)}`).join('\n') })
-      const out = JSON.parse(extractJsonObject(raw)) as { jobs?: { id: number | string; job: string }[] }
-      const answers = out.jobs ?? []
-      for (const [k, j] of answers.entries()) {
-        let id = Number(String(j.id ?? '').replace(/\D/g, ''))
-        // A wrong id but the right count: match by order.
-        if (!batch.some(c => c.id === id) && answers.length === batch.length) id = batch[k].id
-        const job = String(j.job ?? '').toLowerCase().trim()
-        if (!batch.some(c => c.id === id) || !JOBS.includes(job as typeof JOBS[number])) continue
-        updateContent(id, { post_job: job }); done++
-      }
-    } catch (e) { console.error('[pickJobs]', e instanceof Error ? e.message : e) }
-  }
-  return done
+  // Dec 7: Cap decides from her results (lib/capJobs.ts), not a cheap guess from the title.
+  const { capDecideCards } = await import('./capJobs')
+  return (await capDecideCards(ids, { series: false })).jobs
 }
 
 export function openCardFix(limit?: number): { handoff: Handoff; backup: string; count: number } | { error: string } {

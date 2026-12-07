@@ -1043,7 +1043,17 @@ export function PostCard({ post, accentColor, onApprove, approving, approveNote,
               {!(post.onscreen_text ?? '').trim() && <button onClick={() => fixThis('hook')} disabled={!!fixing} style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '6px 12px', borderRadius: '999px', border: 'none', background: (post.onscreen_text ?? '').trim() ? 'var(--surface)' : '#E05252', color: (post.onscreen_text ?? '').trim() ? 'var(--text-muted)' : '#fff', fontWeight: 800, fontSize: '11px', cursor: 'pointer', boxShadow: (post.onscreen_text ?? '').trim() ? 'inset 0 0 0 1px var(--border)' : 'none' }}>
                 {fixing === 'hook' ? <RefreshCw size={11} style={{ animation: 'spin 1s linear infinite' }} /> : null}Write the hook
               </button>}
-              {curJob && <span title="Cap picks each post's job" style={{ fontSize: '10px', fontWeight: 800, color: curJob.color }}>Cap’s pick: {curJob.label.toLowerCase()}</span>}
+              {curJob && (
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: '10px', fontWeight: 800, color: curJob.color }}>{post.job_by === 'mandi' ? 'Your pick:' : 'Cap’s pick:'}</span>
+                  <select aria-label="This post's job" value={post.post_job ?? ''} title="Change the job (Cap keeps your pick)"
+                    onChange={async e => { await fetch('/api/content', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: post.id, post_job: e.target.value, job_by: 'mandi', job_why: 'You chose it.' }) }); onChanged?.() }}
+                    style={{ fontSize: '10px', fontWeight: 800, color: curJob.color, background: 'transparent', border: `1px solid ${curJob.color}55`, borderRadius: '999px', padding: '2px 6px', fontFamily: 'inherit', cursor: 'pointer' }}>
+                    {POST_JOBS.map(j => <option key={j.id} value={j.id}>{j.label.toLowerCase()}</option>)}
+                  </select>
+                  {post.job_why && post.job_by !== 'mandi' && <span style={{ fontSize: '10px', color: 'var(--text-muted)' }}>· {post.job_why}</span>}
+                </span>
+              )}
             </div>
           </div>
           {/* A8: the song, right under the hook */}

@@ -17,6 +17,7 @@
 // approval. Nothing is posted by RISE.
 
 import { directionsText } from './capPieces'
+import { parseReply } from './jsonkit'
 import { readDb, writeDb, createContent, type ContentPiece, type EdVerdict, type Handoff, type PlatformPost } from './db'
 import { ownPlatforms, setPlatformPost, normPlatform } from './cardMedia'
 import { craftFor } from './craft'
@@ -121,7 +122,8 @@ Reply ONLY with JSON: {"captions": {${targets.map(p => `"${p}": "..."`).join(', 
 
   let parsed: { captions?: Record<string, string>; cover_note?: string } = {}
   try {
-    parsed = JSON.parse(await fableText({ job: 'write_short', instructions, input: facts, json: true, maxTokens: writer === 'pod' ? 2000 : 1600 }))
+    // Captions are multi-line: parseReply keeps real line breaks inside the strings from failing the parse.
+    parsed = await parseReply(await fableText({ job: 'write_short', instructions, input: facts, json: true, maxTokens: writer === 'pod' ? 2000 : 1600 }))
   } catch (e) {
     return { error: `${WRITER_NAME[writer]} couldn’t write: ${e instanceof Error ? e.message : 'the writer didn’t answer'}` }
   }
