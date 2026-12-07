@@ -12,7 +12,7 @@ import { isVideoUrl } from './shootList'
 import { fableText } from './fable'
 import { craftFor } from './craft'
 import { ROLE_LINES } from './roles'
-import { cut, extractJsonObject } from './jsonkit'
+import { cut, extractJsonObject, escapeStringBreaks, parseKit } from './jsonkit'
 
 const nowIso = () => new Date().toISOString()
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/
@@ -153,6 +153,8 @@ export async function runRealign(h: Handoff) {
   const note = (h.note ?? '').trim()
   const media = [c.media_url, ...(c.media_urls ?? [])].filter(Boolean) as string[]
   const video = media.find(isVideoUrl) ?? null
+  // A photo / carousel final has no speech: Ed reads the words on the images instead.
+  const photos = video ? [] : media.filter(u => !isVideoUrl(u)).slice(0, 10)
 
   // 1. What's actually in the final.
   let heard = (c.transcript ?? '').trim()
@@ -161,7 +163,7 @@ export async function runRealign(h: Handoff) {
     try { heard = (await hearFinal(video)).trim(); heardNow = true; updateContent(c.id, { transcript: heard, transcript_of: video }) }
     catch (e) { if (!note) return failHandoff(h.id, `Tan couldn’t hear the final (${e instanceof Error ? e.message : 'no answer'}). Say what changed in a note and run it again.`) }
   }
-  if (!heard && !note) return failHandoff(h.id, media.length ? 'There’s no speech in the final to go by. Say what changed in a note and run it again.' : 'There’s no final on the card yet. Drop it on the card, or say what changed in a note.')
+  if (!heard && !note && !photos.length) return failHandoff(h.id, media.length ? 'There’s no speech in the final to go by. Say what changed in a note and run it again.' : 'There’s no final on the card yet. Drop it on the card, or say what changed in a note.')
 
   // 2. Ed matches the words to it.
   c = readDb().content.find(x => x.id === h.content_id)!
@@ -171,13 +173,14 @@ export async function runRealign(h: Handoff) {
   const caps = plats.map(p => { const pp = (c!.platform_posts ?? []).find(x => x.platform === p); return { platform: p, caption: pp?.caption ?? '', hers: pp?.written_by === 'mandi' } })
   let out: { onscreen_text?: string; captions?: Record<string, string>; changed?: string[] } | null = null
   try {
-    const raw = await fableText({ useClaude: true, maxTokens: 2200,
+    const raw = await fableText({ job: 'write_short', useClaude: true, json: true, maxTokens: 3000, ...(photos.length ? { imageUrls: photos } : {}),
       instructions: `You are Ed. ${ROLE_LINES.ed}
 Cap's brief: Mandi made this post and changed things on the fly while making it. The card's on-screen text and captions were written for the PLAN; they must match the FINAL that is actually posting.
 ${note ? `Her note on what changed (it wins over everything): "${note}"` : 'She left no note: go by what is said in the final.'}
 Rules:
 - Change only what the final contradicts or leaves out. Keep everything that is still true, word for word.
-- The on-screen text must match what is on screen / said at the start of the final. One line, a statement, never a question.
+${photos.length ? `- The final is ${photos.length > 1 ? `a ${photos.length}-slide carousel (the images attached, in order)` : 'the photo attached'}. Read the words written on ${photos.length > 1 ? 'the slides' : 'it'}: that is what is posting.
+` : ''}- The on-screen text must match what is on screen / said at the start of the final. One line, a statement, never a question.
 - Each caption must fit what she actually says and shows. Same account voice, same job, same length range, same hashtags unless they no longer fit.
 - A caption marked HER WORDS: keep her wording; fix only facts the final contradicts.
 - Never invent anything that is not in the final or her note.
@@ -185,13 +188,15 @@ ${craftFor(c.account_id ?? null)}
 Reply with ONLY JSON: {"onscreen_text": "...", "captions": {"<platform>": "..."}, "changed": ["one short line per thing you changed"]}. Put every platform listed in captions. If nothing needs to change, return the same text and "changed": [].`,
       input: `CARD #${c.id}: ${cut(c.title, 120)}
 Job: ${c.post_job ?? '(not set)'}
-WHAT THE FINAL SAYS (transcript): ${heard ? cut(heard, 6000) : '(no speech heard; go by her note)'}
+WHAT THE FINAL SAYS (transcript): ${heard ? cut(heard, 6000) : photos.length ? '(photos, no speech: read the attached images)' : '(no speech heard; go by her note)'}
 PLANNED SCRIPT: ${cut(c.script ?? '', 2500) || '(none)'}
 ON-SCREEN TEXT NOW: ${c.onscreen_text || '(none)'}
 CAPTIONS NOW:
 ${caps.map(x => `[${x.platform}]${x.hers ? ' (HER WORDS)' : ''}\n${x.caption || '(empty)'}`).join('\n\n') || '(no platforms)'}
 ${plats.length ? '' : `CARD CAPTION NOW: ${c.description || '(none)'}`}` })
-    try { out = JSON.parse(extractJsonObject(raw)) } catch { out = null }
+    // Captions are multi-line: real line breaks inside the JSON strings used to fail the parse.
+    try { out = JSON.parse(escapeStringBreaks(extractJsonObject(raw))) }
+    catch { out = await parseKit(escapeStringBreaks(raw)) as typeof out }
   } catch (e) { return failHandoff(h.id, `Ed couldn’t match it: ${e instanceof Error ? e.message : 'no answer'}.`) }
   if (!out) return failHandoff(h.id, 'Ed’s answer didn’t come back in a shape RISE can read. Retry it from Activity.')
 
