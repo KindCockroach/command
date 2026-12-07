@@ -1,7 +1,7 @@
 import { parseReply } from '@/lib/jsonkit'
 import { NextRequest, NextResponse } from 'next/server'
 import { getAllContent, updateContent, getBrandAccount, getAudienceContext } from '@/lib/db'
-import { capHashtags, withHashtags } from '@/lib/hashtags'
+import { finishCaption } from '@/lib/finishCaption'
 import { craftFor } from '@/lib/craft'
 import { fableText } from '@/lib/fable'
 
@@ -68,14 +68,13 @@ Return ONLY valid JSON: { "title": "short internal title", "onscreen_text": "per
     // Cap hashtags to 5 and MERGE them into the caption, so cleaning up copy actually
     // puts hashtags in the caption (they were being stashed in a separate field the
     // caption never showed). withHashtags leaves a caption that already has tags alone.
-    const cappedTags = capHashtags(parsed.hashtags ?? piece.hashtags ?? '')
-    const cleanedCaption = parsed.caption ?? piece.description ?? ''
+    const done = await finishCaption(parsed.caption ?? piece.description ?? '', parsed.hashtags ?? piece.hashtags, piece.account_id)
     const updated = updateContent(piece.id, {
       title: parsed.title || piece.title,
       // A talking/avatar video NEVER carries on-screen text, whatever the model returns.
       onscreen_text: isVideo ? '' : (parsed.onscreen_text ?? piece.onscreen_text),
-      description: withHashtags(cleanedCaption, cappedTags),
-      hashtags: cappedTags,
+      description: done.description,
+      hashtags: done.hashtags,
     })
     return NextResponse.json({ polished: true, content: updated })
   } catch (e) {

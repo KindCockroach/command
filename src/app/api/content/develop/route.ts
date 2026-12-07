@@ -1,3 +1,4 @@
+import { finishCaption, CAPTION_FORMAT } from '@/lib/finishCaption'
 import { parseReply } from '@/lib/jsonkit'
 import { NextRequest, NextResponse } from 'next/server'
 import { getAllContent, updateContent, getBrandAccount, getAudienceContext } from '@/lib/db'
@@ -48,6 +49,8 @@ THE POST RIGHT NOW:
 ${convo ? `CONVERSATION SO FAR:\n${convo}\n` : ''}
 MANDI JUST SAID: ${message.trim()}
 
+${CAPTION_FORMAT}
+
 Return ONLY valid JSON:
 {
   "reply": "your short, warm reply to her — what you did or what you still need (1-3 sentences, her voice, no corporate tone)",
@@ -81,8 +84,10 @@ Only include keys in "updates" that you actually changed. If you changed nothing
     const u = parsed.updates ?? {}
     const patch: Record<string, unknown> = {}
     if (typeof u.title === 'string') patch.title = u.title
-    if (typeof u.description === 'string') patch.description = u.description
-    if (typeof u.hashtags === 'string') patch.hashtags = u.hashtags
+    if (typeof u.description === 'string' || typeof u.hashtags === 'string') {
+      const cap = await finishCaption(typeof u.description === 'string' ? u.description : piece.description ?? '', typeof u.hashtags === 'string' ? u.hashtags : piece.hashtags, piece.account_id)
+      patch.description = cap.description; patch.hashtags = cap.hashtags
+    }
     if (typeof u.onscreen_text === 'string') patch.onscreen_text = isVideo ? '' : u.onscreen_text
     if (Array.isArray(u.open_questions)) patch.open_questions = u.open_questions.filter(q => typeof q === 'string')
     const updated = Object.keys(patch).length ? updateContent(piece.id, patch) : piece

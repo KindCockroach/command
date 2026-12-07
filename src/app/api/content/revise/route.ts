@@ -1,3 +1,4 @@
+import { finishCaption, CAPTION_FORMAT } from '@/lib/finishCaption'
 import { parseReply } from '@/lib/jsonkit'
 import { NextRequest, NextResponse } from 'next/server'
 import { getAllContent, updateContent, getBrandAccount, getAudienceContext } from '@/lib/db'
@@ -44,6 +45,8 @@ On-screen: ${edits.onscreen_text ?? piece.onscreen_text ?? ''}
 Script: ${edits.script ?? piece.script ?? ''}
 Caption: ${edits.description ?? piece.description ?? ''}
 
+${CAPTION_FORMAT}
+
 Return ONLY valid JSON: { "title": "...", "onscreen_text": "...", "script": "...", "caption": "full ready-to-post caption (headline first line, curiosity gap last line, hashtags at the end)", "hashtags": "up to 5 hashtags space-separated" }`
 
   try {
@@ -55,12 +58,13 @@ Return ONLY valid JSON: { "title": "...", "onscreen_text": "...", "script": "...
       effort: 'medium',
     })
     const parsed = await parseReply(output)
+    const cap = await finishCaption(parsed.caption ?? edits.description ?? piece.description ?? '', parsed.hashtags ?? edits.hashtags ?? piece.hashtags, piece.account_id)
     const updated = updateContent(piece.id, {
       title: parsed.title || edits.title || piece.title,
       onscreen_text: parsed.onscreen_text ?? edits.onscreen_text ?? piece.onscreen_text,
       script: parsed.script ?? edits.script ?? piece.script,
-      description: parsed.caption ?? edits.description ?? piece.description,
-      hashtags: parsed.hashtags ?? edits.hashtags ?? piece.hashtags,
+      description: cap.description,
+      hashtags: cap.hashtags,
       image_prompt: edits.image_prompt ?? piece.image_prompt,
     })
     // Learn from HER edits (the machine's original vs what she changed) — best-effort

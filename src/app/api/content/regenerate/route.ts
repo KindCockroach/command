@@ -1,3 +1,4 @@
+import { finishCaption, CAPTION_FORMAT } from '@/lib/finishCaption'
 import { parseReply } from '@/lib/jsonkit'
 import { NextRequest, NextResponse } from 'next/server'
 import { getAllContent, updateContent, getBrandAccount, getWatchContext, addVoiceLesson, getAudienceContext } from '@/lib/db'
@@ -56,7 +57,8 @@ Your job: write the title, caption, and hashtags AROUND her hook so the whole po
 - The title must be drawn from her on-screen text${imagePrompt ? ' and her creative direction' : ''} — short, internal, evocative.
 - The caption continues the emotional register her hook opens (if her hook is a wound, do not bandage it with cheer; deepen it, then turn it).
 - Never restate or explain her hook in the caption — extend it.
-Return ONLY valid JSON: { "title": "...", "caption": "full caption${account?.offer ? ' with the account CTA if the post earns it' : ''}", "hashtags": "10-20 hashtags space-separated" }`
+${CAPTION_FORMAT}
+Return ONLY valid JSON: { "title": "...", "caption": "full caption${account?.offer ? ' with the account CTA if the post earns it' : ''}", "hashtags": "3-5 hashtags space-separated" }`
 
   const freshBlock = `Rewrite this post. Keep the core idea, but produce a fresh take.
 ORIGINAL:
@@ -64,7 +66,8 @@ Title: ${piece.title}
 On-screen: ${piece.onscreen_text}
 Caption: ${piece.description}
 
-Return ONLY valid JSON: { "title": "...", "onscreen_text": "...", "caption": "full caption with CTA", "hashtags": "10-20 hashtags space-separated" }`
+${CAPTION_FORMAT}
+Return ONLY valid JSON: { "title": "...", "onscreen_text": "...", "caption": "full caption with CTA", "hashtags": "3-5 hashtags space-separated" }`
 
   const textPart = `${voice}
 ${getWatchContext()}
@@ -89,12 +92,13 @@ CONTENT AUDIT RULES: lead with HER (reader's) problem/moment, 3-second cold-stra
       effort: 'medium',
     })
     const parsed = await parseReply(output)
+    const cap = await finishCaption(parsed.caption ?? piece.description ?? '', parsed.hashtags ?? piece.hashtags, piece.account_id)
     const updated = updateContent(piece.id, {
       title: parsed.title || piece.title,
       // Her hook is untouchable when she wrote it; otherwise accept the fresh take
       onscreen_text: onscreenEdited ? piece.onscreen_text : (parsed.onscreen_text ?? piece.onscreen_text),
-      description: parsed.caption ?? piece.description,
-      hashtags: parsed.hashtags ?? piece.hashtags,
+      description: cap.description,
+      hashtags: cap.hashtags,
       image_prompt: imagePrompt || piece.image_prompt,
     })
     return NextResponse.json({ regenerated: true, locked_onscreen: onscreenEdited, learned_rule: learnedRule || null, saw_image: !!isStillImage, content: updated })

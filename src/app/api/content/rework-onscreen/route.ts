@@ -1,3 +1,4 @@
+import { finishCaption, CAPTION_FORMAT } from '@/lib/finishCaption'
 import { parseReply } from '@/lib/jsonkit'
 import { NextRequest, NextResponse } from 'next/server'
 import { getAllContent, updateContent, getBrandAccount, getAudienceContext } from '@/lib/db'
@@ -60,6 +61,8 @@ ${fb
   ? `MANDI'S FEEDBACK on the on-screen text — follow it EXACTLY, it overrides everything else: ${fb}`
   : `Mandi wants ANOTHER on-screen hook — write a meaningfully DIFFERENT one: new angle, fresh line, a different emotional door. Not a light reword of the current one.`}
 
+${CAPTION_FORMAT}
+
 Return ONLY valid JSON: { "onscreen_text": "the reworked on-screen text${isCarousel ? ' (one line per slide, last line the follow line)' : ''}", "caption": "the full caption with its first line re-aligned so it does not repeat the new on-screen hook", "hashtags": "up to 5 single-word hashtags space-separated (keep the post's existing ones if they still fit)" }`
 
   try {
@@ -75,10 +78,11 @@ Return ONLY valid JSON: { "onscreen_text": "the reworked on-screen text${isCarou
     const parsed = await parseReply(output)
     const before = piece.onscreen_text ?? ''
     const nextOnscreen = parsed.onscreen_text ?? before
+    const cap = await finishCaption(parsed.caption ?? piece.description ?? '', parsed.hashtags ?? piece.hashtags, piece.account_id)
     const updated = updateContent(piece.id, {
       onscreen_text: nextOnscreen,
-      description: parsed.caption ?? piece.description,
-      hashtags: parsed.hashtags ?? piece.hashtags,
+      description: cap.description,
+      hashtags: cap.hashtags,
     })
     // Feedback is a taste signal — turn it into durable voice lessons (training).
     const learned = fb

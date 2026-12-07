@@ -1,3 +1,4 @@
+import { finishCaption, CAPTION_FORMAT } from '@/lib/finishCaption'
 import { NextRequest, NextResponse } from 'next/server'
 import { getAllContent, updateContent, getBrandAccount, getAudienceContext } from '@/lib/db'
 import { craftFor } from '@/lib/craft'
@@ -45,7 +46,9 @@ ${fb
   ? `MANDI'S FEEDBACK — follow it EXACTLY, it overrides everything else: ${fb}`
   : `Mandi wants ANOTHER option — write a meaningfully DIFFERENT caption: new angle, fresh first line, a different emotional door. Not a light reword of the current one.`}
 
-Return ONLY valid JSON: { "caption": "the full ready-to-post caption, ending with the same style of CTA as before", "hashtags": "8-20 single-word hashtags space-separated (keep the post's existing ones if they still fit)" }`
+${CAPTION_FORMAT}
+
+Return ONLY valid JSON: { "caption": "the full ready-to-post caption with real line breaks, ending with the same style of CTA as before", "hashtags": "3-5 single-word hashtags space-separated (keep the post's existing ones if they still fit)" }`
 
   try {
     const output = await fableText({
@@ -61,11 +64,9 @@ Return ONLY valid JSON: { "caption": "the full ready-to-post caption, ending wit
     catch { parsed = await parseKit(escapeStringBreaks(output)) as typeof parsed }
     if (!parsed?.caption?.trim()) throw new Error('Ed’s caption didn’t come back in a shape RISE can read. Nothing was changed. Try again.')
     const before = piece.description ?? ''
-    const nextCaption = parsed.caption.trim()
-    const updated = updateContent(piece.id, {
-      description: nextCaption,
-      hashtags: parsed.hashtags ?? piece.hashtags,
-    })
+    const done = await finishCaption(parsed.caption, parsed.hashtags ?? piece.hashtags, piece.account_id)
+    const nextCaption = done.description
+    const updated = updateContent(piece.id, { description: done.description, hashtags: done.hashtags })
     // Feedback is a taste signal — turn it into durable voice lessons (training).
     const learned = fb
       ? await learnFromFeedback({ title: piece.title, accountId: piece.account_id, feedback: fb, before, after: nextCaption }).catch(() => [])
