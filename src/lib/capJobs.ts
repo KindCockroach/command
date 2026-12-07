@@ -57,11 +57,16 @@ export async function capDecideCards(ids: number[], opts: { series?: boolean; re
     let plan = ''
     try { plan = capPlanFor(acctId) } catch { /* no plan */ }
     const existing = listSeries(acctId).map(s => `- "${s.name}" (${s.count} posts)${s.purpose ? `: ${s.purpose}` : ' (no purpose yet)'}`).join('\n')
-    for (let i = 0; i < list.length; i += 30) {
-      const batch = list.slice(i, i + 30)
+    // 15 at a time (30 overran the answer and cards were silently skipped); a card Cap leaves
+    // out of his answer goes into one more round with the other skipped ones.
+    const queue: ContentPiece[][] = []
+    for (let i = 0; i < list.length; i += 15) queue.push(list.slice(i, i + 15))
+    let retries = 0
+    while (queue.length) {
+      const batch = queue.shift()!
       let out: Decision
       try {
-        const raw = await fableText({ job: 'plan_judge', json: true, maxTokens: 6000,
+        const raw = await fableText({ job: 'plan_judge', json: true, maxTokens: 8000,
           instructions: `You are Cap. ${ROLE_LINES.cap}
 Decide what each of these ${acct?.handle ?? acctId} posts is FOR. Mandi's results decide what a follow post is, not your taste.
 ACCOUNT: ${acct?.handle ?? acctId}: ${acct?.topic ?? ''}${acct?.mission ? ` Mission: ${acct.mission}` : ''}
@@ -88,14 +93,19 @@ Reply ONLY with JSON: {"cards":[{"id":123,"job":"reach","why":"..."}],"series":[
       } catch (e) { res.errors.push(`${acctId}: ${e instanceof Error ? e.message : 'no answer'}`); continue }
 
       const inBatch = new Map(batch.map(c => [c.id, c]))
+      const answered = new Set<number>()
       for (const d of out.cards ?? []) {
         const id = Number(String(d.id ?? '').replace(/\D/g, ''))
         const c = inBatch.get(id)
         const job = String(d.job ?? '').toLowerCase().trim() as JobId
-        if (!c || !JOBS.includes(job) || c.job_by === 'mandi') continue
+        if (!c || !JOBS.includes(job)) continue
+        answered.add(id)
+        if (c.job_by === 'mandi') continue
         if (c.post_job && !opts.rejob && c.job_why) continue
         updateContent(id, { post_job: job, job_why: cut(String(d.why ?? '').trim(), 240), job_by: 'cap' }); res.jobs++
       }
+      const skipped = batch.filter(c => !answered.has(c.id) && c.job_by !== 'mandi')
+      if (skipped.length && retries < 3) { retries++; queue.push(skipped) }
       if (opts.series === false) continue
       for (const s of out.series ?? []) {
         const name = cut(String(s.name ?? '').trim(), 80)
