@@ -1,6 +1,8 @@
 import { finishCaption, CAPTION_FORMAT } from '@/lib/finishCaption'
 import { NextRequest, NextResponse } from 'next/server'
-import { getAllContent, updateContent, getBrandAccount, getAudienceContext } from '@/lib/db'
+import { getAllContent, updateContent, getBrandAccount, getAudienceContext, readDb } from '@/lib/db'
+import { ROLE_LINES } from '@/lib/roles'
+import { capPlanFor } from '@/lib/quickCaption'
 import { craftFor } from '@/lib/craft'
 import { fableText } from '@/lib/fable'
 import { learnFromFeedback } from '@/lib/learn'
@@ -27,6 +29,20 @@ export async function POST(req: NextRequest) {
     : 'VOICE: Mandi Beck — warm, direct, no fluff.'
   const fb = String(feedback ?? '').trim()
 
+  // Cap's brief for Ed: what this post is FOR. The campaign week + the account's weekly arc
+  // (capPlanFor), and the series it belongs to with the other parts around it.
+  let plan = ''
+  try { plan = piece.account_id ? capPlanFor(piece.account_id) : '' } catch { plan = '' }
+  const seriesName = piece.series?.name ?? ''
+  const parts = seriesName
+    ? readDb().content.filter(c => c.id !== piece.id && c.series?.name.toLowerCase() === seriesName.toLowerCase() && c.status !== 'archived')
+        .sort((a, b) => (a.series?.part ?? 999) - (b.series?.part ?? 999)).slice(0, 8)
+    : []
+  const seriesBlock = seriesName
+    ? `SERIES: "${seriesName}"${piece.series?.part ? ` — this is part ${piece.series.part}` : ''}. The caption carries the series' purpose and reads as one part of the run (continuity with the parts around it, never a repeat of them).
+${parts.length ? `Other parts:\n${parts.map(c => `- Part ${c.series?.part ?? '?'}: ${cut(c.title, 80)}${c.onscreen_text ? ` | hook: ${cut(c.onscreen_text, 120)}` : ''}${c.post_job ? ` | job: ${c.post_job}` : ''}`).join('\n')}` : ''}`
+    : ''
+
   const prompt = `${voice}
 
 ${craftFor(piece.account_id)}
@@ -34,12 +50,17 @@ ${craftFor(piece.account_id)}
 ${getAudienceContext(account?.audience_id)}
 
 Rewrite ONLY the caption for this existing post — same media, same moment. Do NOT change the on-screen hook.
+CAP'S BRIEF — what this post is for (the caption serves this purpose, and its CTA falls in line with the campaign):
+${plan || '(no campaign plan on this account: point the CTA to following or saving)'}
+${piece.post_job ? `This post's one job: ${piece.post_job}` : ''}
+${seriesBlock}
+
 THE CAPTION SERVES THIS POST'S MESSAGE. Its message is what the on-screen hook, her words and the script below actually say. The caption picks up that exact thought and takes it further (the why, the turn, what it means for the reader). Never drift to a generic topic, a generic mom-life vibe, or anything the post isn't about.
 Its first line is a DIFFERENT door into the SAME message than the on-screen hook (two-hooks rule): never repeat the hook's words. Never invent facts about her life; if a detail is missing, write around it.
 
 THE POST:
 On-screen hook (do NOT repeat it as the caption's first line): ${piece.onscreen_text ?? '(none)'}
-${piece.source_context ? `Her original words behind this post: ${cut(piece.source_context, 3000)}\n` : ''}${piece.script ? `Script (what she says): ${cut(piece.script, 2500)}\n` : ''}${piece.transcript ? `What she actually says in the final: ${cut(piece.transcript, 3000)}\n` : ''}${piece.post_job ? `This post's one job: ${piece.post_job}\n` : ''}${fb ? 'Current caption' : 'Current caption (what she is replacing — do not reuse its angle or lines; it may be off-message)'}:
+${piece.source_context ? `Her original words behind this post: ${cut(piece.source_context, 3000)}\n` : ''}${piece.script ? `Script (what she says): ${cut(piece.script, 2500)}\n` : ''}${piece.transcript ? `What she actually says in the final: ${cut(piece.transcript, 3000)}\n` : ''}${fb ? 'Current caption' : 'Current caption (what she is replacing — do not reuse its angle or lines; it may be off-message)'}:
 ${piece.description ?? '(none)'}
 
 ${fb
@@ -48,12 +69,14 @@ ${fb
 
 ${CAPTION_FORMAT}
 
-Return ONLY valid JSON: { "caption": "the full ready-to-post caption with real line breaks, ending with the same style of CTA as before", "hashtags": "3-5 single-word hashtags space-separated (keep the post's existing ones if they still fit)" }`
+Return ONLY valid JSON: { "caption": "the full ready-to-post caption with real line breaks, ending with ONE direct CTA that serves Cap's brief (the campaign or series), not a generic one", "hashtags": "3-5 single-word hashtags space-separated (keep the post's existing ones if they still fit)" }`
 
   try {
     const output = await fableText({
       job: 'write_short',
-      instructions: 'You rewrite a single Instagram caption in the author\'s voice, obeying her feedback and the craft laws. Return only valid JSON.',
+      instructions: `You are Ed. ${ROLE_LINES.ed} Mandi asked for another caption on one of her posts. Write it from Cap's brief: it serves this post's on-screen text and script AND the purpose of its series and campaign, in the account's voice, obeying her feedback and the craft laws. Return only valid JSON.`,
+      useClaude: true,
+      json: true,
       input: prompt,
       maxTokens: 2000,
       effort: 'medium',
