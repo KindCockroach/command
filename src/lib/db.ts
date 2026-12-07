@@ -1218,6 +1218,7 @@ export type Db = {
   branches?: Branch[]
   plans?: Plan[]
   calendar_items?: CalendarItem[]
+  series_info?: Record<string, { name: string; purpose: string; updated_at: string }>   // Dec 7: what each series is FOR (keyed by lowercase name); Ed writes to it
   handoffs?: Handoff[]
   her_threads?: HerThread[]
   characters?: Character[]

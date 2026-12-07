@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getAllContent, updateContent, getBrandAccount, getAudienceContext, readDb } from '@/lib/db'
 import { ROLE_LINES } from '@/lib/roles'
 import { capPlanFor } from '@/lib/quickCaption'
+import { seriesPurpose } from '@/lib/cardOps'
 import { craftFor } from '@/lib/craft'
 import { fableText } from '@/lib/fable'
 import { learnFromFeedback } from '@/lib/learn'
@@ -38,8 +39,9 @@ export async function POST(req: NextRequest) {
     ? readDb().content.filter(c => c.id !== piece.id && c.series?.name.toLowerCase() === seriesName.toLowerCase() && c.status !== 'archived')
         .sort((a, b) => (a.series?.part ?? 999) - (b.series?.part ?? 999)).slice(0, 8)
     : []
+  const purpose = seriesPurpose(seriesName)
   const seriesBlock = seriesName
-    ? `SERIES: "${seriesName}"${piece.series?.part ? ` — this is part ${piece.series.part}` : ''}. The caption carries the series' purpose and reads as one part of the run (continuity with the parts around it, never a repeat of them).
+    ? `SERIES: "${seriesName}"${piece.series?.part ? ` — this is part ${piece.series.part}` : ''}.${purpose ? ` WHAT THIS SERIES IS FOR (her words — the caption serves this): ${purpose}.` : ''} The caption carries the series' purpose and reads as one part of the run (continuity with the parts around it, never a repeat of them).
 ${parts.length ? `Other parts:\n${parts.map(c => `- Part ${c.series?.part ?? '?'}: ${cut(c.title, 80)}${c.onscreen_text ? ` | hook: ${cut(c.onscreen_text, 120)}` : ''}${c.post_job ? ` | job: ${c.post_job}` : ''}`).join('\n')}` : ''}`
     : ''
 

@@ -4,7 +4,7 @@
 import { readDb } from './db'
 import { getProductsWithCadence, updateProduct, createProduct, type ProductBrand, type ProductKind, type ProductStatus } from './db'
 import { getPlans, editPlan, approvePlan, proposeWeekly, generateCalendar, removeCalendarItem } from './plan'
-import { rescheduleCard, setSeries, listSeries, openRealign, moveCardToAccount } from './cardOps'
+import { rescheduleCard, setSeries, listSeries, openRealign, moveCardToAccount, setSeriesPurpose } from './cardOps'
 import { COMMANDER_TOOLS, type CommanderTool, type ToolResult, type ToolContext } from './commanderTools'
 
 type In = Record<string, unknown>
@@ -55,6 +55,15 @@ const capOwn: CommanderTool[] = [
       if (!ids.length) return fail('set_series needs at least one card id.')
       const r = setSeries(ids, str(i.name))
       return 'error' in r ? fail(r.error) : { ok: true, summary: r.name ? `Series “${r.name}”: ${r.cards.map(c => `#${c.id} is part ${c.part}`).join(', ')}.` : `Took ${ids.map(x => `#${x}`).join(', ')} out of their series.` }
+    },
+  },
+  {
+    name: 'set_series_purpose',
+    description: 'Save what a series is FOR, in one line of Mandi\'s words (Ed writes every caption in the series to it). Empty purpose clears it.',
+    input_schema: { type: 'object', properties: { name: { type: 'string' }, purpose: { type: 'string' } }, required: ['name', 'purpose'] },
+    handler: (i: In) => {
+      const r = setSeriesPurpose(str(i.name), str(i.purpose))
+      return 'error' in r ? fail(r.error) : { ok: true, summary: r.purpose ? `Series “${r.name}” is for: ${r.purpose}` : `Cleared the purpose of “${r.name}”.` }
     },
   },
   {

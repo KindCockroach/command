@@ -105,7 +105,27 @@ export function setSeries(ids: number[], name: string, opts: { renumber?: boolea
   return { ok: true, name: clean || null, cards: out }
 }
 
-export function listSeries(accountId?: string | null): { name: string; count: number; account_ids: string[]; cards: { id: number; part: number | null; title: string; status: string }[] }[] {
+// ── Series purpose ────────────────────────────────────────────────────────────
+// One line, in her words: what the series is FOR. Ed writes every caption in the series to it.
+export function seriesPurpose(name?: string | null): string {
+  if (!name?.trim()) return ''
+  return readDb().series_info?.[name.trim().toLowerCase()]?.purpose ?? ''
+}
+export function setSeriesPurpose(name: string, purpose: string): { ok: true; name: string; purpose: string } | { error: string } {
+  const key = name.trim().toLowerCase()
+  if (!key) return { error: 'Which series?' }
+  const db = readDb()
+  const canon = db.content.find(c => c.series?.name.toLowerCase() === key)?.series?.name
+  if (!canon) return { error: `No series called “${name.trim()}”.` }
+  const clean = purpose.trim().slice(0, 500)
+  db.series_info ??= {}
+  if (clean) db.series_info[key] = { name: canon, purpose: clean, updated_at: nowIso() }
+  else delete db.series_info[key]
+  writeDb(db)
+  return { ok: true, name: canon, purpose: clean }
+}
+
+export function listSeries(accountId?: string | null): { name: string; purpose: string; count: number; account_ids: string[]; cards: { id: number; part: number | null; title: string; status: string }[] }[] {
   const by = new Map<string, { name: string; cards: ContentPiece[] }>()
   for (const c of readDb().content) {
     if (!c.series?.name || (accountId && c.account_id !== accountId)) continue
@@ -113,8 +133,9 @@ export function listSeries(accountId?: string | null): { name: string; count: nu
     if (!by.has(k)) by.set(k, { name: c.series.name, cards: [] })
     by.get(k)!.cards.push(c)
   }
+  const info = readDb().series_info ?? {}
   return [...by.values()].map(s => ({
-    name: s.name, count: s.cards.length,
+    name: s.name, purpose: info[s.name.toLowerCase()]?.purpose ?? '', count: s.cards.length,
     account_ids: [...new Set(s.cards.map(c => c.account_id).filter(Boolean) as string[])],
     cards: s.cards.sort((a, b) => (a.series?.part ?? 999) - (b.series?.part ?? 999)).map(c => ({ id: c.id, part: c.series?.part ?? null, title: c.title, status: c.status })),
   })).sort((a, b) => a.name.localeCompare(b.name))
@@ -175,7 +196,7 @@ export async function runRealign(h: Handoff) {
   try {
     const raw = await fableText({ job: 'write_short', useClaude: true, json: true, maxTokens: 3000, ...(photos.length ? { imageUrls: photos } : {}),
       instructions: `You are Ed. ${ROLE_LINES.ed}
-Cap's brief: Mandi made this post and changed things on the fly while making it. The card's on-screen text and captions were written for the PLAN; they must match the FINAL that is actually posting.
+Cap's brief: Mandi made this post and changed things on the fly while making it.${c.series?.name ? `\nThis post is part ${c.series.part ?? '?'} of the series "${c.series.name}".${seriesPurpose(c.series.name) ? ` What the series is for (the captions keep serving it): ${seriesPurpose(c.series.name)}` : ''}` : ''} The card's on-screen text and captions were written for the PLAN; they must match the FINAL that is actually posting.
 ${note ? `Her note on what changed (it wins over everything): "${note}"` : 'She left no note: go by what is said in the final.'}
 Rules:
 - Change only what the final contradicts or leaves out. Keep everything that is still true, word for word.

@@ -1,6 +1,6 @@
 'use client'
 import { useEffect, useState } from 'react'
-import { Loader2, CalendarClock, Layers, Wand2 } from 'lucide-react'
+import { Loader2, CalendarClock, Layers, Wand2, Target } from 'lucide-react'
 import type { ContentPiece } from '@/lib/db'
 
 // Dec 4: a card's moves inside an account (lib/cardOps.ts via /api/cardops):
@@ -15,25 +15,30 @@ export default function CardOps({ post, due, accent, onChanged }: { post: Conten
   const [date, setDate] = useState((due ?? '').slice(0, 10) || '')
   const [time, setTime] = useState((due ?? '').slice(11, 16) || '')
   const [series, setSeries] = useState(post.series?.name ?? '')
-  const [known, setKnown] = useState<{ name: string; count: number }[]>([])
+  const [known, setKnown] = useState<{ name: string; count: number; purpose?: string }[]>([])
+  const savedPurpose = known.find(s => s.name.toLowerCase() === (post.series?.name ?? '').toLowerCase())?.purpose ?? ''
+  const [purpose, setPurpose] = useState<string | null>(null)   // null = showing what's saved
+  const purposeText = purpose ?? savedPurpose
   const [note, setNote] = useState('')
-  const [busy, setBusy] = useState<'move' | 'series' | 'realign' | null>(null)
+  const [busy, setBusy] = useState<'move' | 'series' | 'purpose' | 'realign' | null>(null)
   const [msg, setMsg] = useState('')
   const [err, setErr] = useState('')
   // When the card reloads with a new date or series, show it (adjusted during render, not in an effect).
   const [seen, setSeen] = useState({ due, series: post.series?.name ?? '' })
   if (seen.due !== due || seen.series !== (post.series?.name ?? '')) {
     setSeen({ due, series: post.series?.name ?? '' })
-    setDate((due ?? '').slice(0, 10) || ''); setTime((due ?? '').slice(11, 16) || ''); setSeries(post.series?.name ?? '')
+    setDate((due ?? '').slice(0, 10) || ''); setTime((due ?? '').slice(11, 16) || ''); setSeries(post.series?.name ?? ''); setPurpose(null)
   }
-  useEffect(() => { fetch('/api/cardops?series=1').then(r => r.json()).then(d => setKnown(Array.isArray(d?.series) ? d.series : [])).catch(() => {}) }, [])
+  const loadKnown = () => fetch('/api/cardops?series=1').then(r => r.json()).then(d => setKnown(Array.isArray(d?.series) ? d.series : [])).catch(() => {})
+  useEffect(() => { loadKnown() }, [])
 
-  const call = async (kind: 'move' | 'series' | 'realign', body: Record<string, unknown>, ok: (r: Record<string, unknown>) => string) => {
+  const call = async (kind: 'move' | 'series' | 'purpose' | 'realign', body: Record<string, unknown>, ok: (r: Record<string, unknown>) => string) => {
     setBusy(kind); setErr(''); setMsg('')
     const r = await fetch('/api/cardops', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(x => x.json()).catch(() => null)
     setBusy(null)
     if (!r || r.error) { setErr(r?.error ?? 'Couldn’t do that. Try again.'); return }
     setMsg(ok(r)); onChanged?.(); window.dispatchEvent(new Event('rise-data-changed'))
+    if (kind === 'series' || kind === 'purpose') { await loadKnown(); setPurpose(null) }
   }
 
   const row: React.CSSProperties = { display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }
@@ -63,6 +68,18 @@ export default function CardOps({ post, due, accent, onChanged }: { post: Conten
           {busy === 'series' ? spin : null}{series.trim() ? 'Add to series' : 'Take out'}
         </button>
       </div>
+      {post.series?.name && (
+        <div style={row}>
+          <span style={lbl}><Target size={11} /> Series is for</span>
+          <input aria-label={`What the series ${post.series.name} is for`} value={purposeText} maxLength={500}
+            placeholder={`What is “${post.series.name}” for? One line. Ed writes every caption in it to this.`}
+            onChange={e => setPurpose(e.target.value)} style={{ ...input, flex: '1 1 200px' }} />
+          <button type="button" style={btn} disabled={busy === 'purpose' || purposeText.trim() === savedPurpose.trim()}
+            onClick={() => call('purpose', { action: 'series_purpose', name: post.series!.name, purpose: purposeText }, r => r.purpose ? `Saved. Ed writes every “${r.name}” caption to it.` : `Cleared the purpose of “${r.name}”.`)}>
+            {busy === 'purpose' ? spin : null}{purposeText.trim() || !savedPurpose ? 'Save' : 'Clear'}
+          </button>
+        </div>
+      )}
       <div style={row}>
         <span style={lbl}><Wand2 size={11} /> Final</span>
         <input aria-label="What changed while making it" value={note} placeholder="What changed while you made it? (optional)" onChange={e => setNote(e.target.value)} style={{ ...input, flex: '1 1 200px' }} />
