@@ -97,7 +97,9 @@ Reply ONLY with JSON: {"cards":[{"id":123,"job":"reach","why":"..."}],"series":[
       for (const d of out.cards ?? []) {
         const id = Number(String(d.id ?? '').replace(/\D/g, ''))
         const c = inBatch.get(id)
-        const job = String(d.job ?? '').toLowerCase().trim() as JobId
+        const said = String(d.job ?? '').toLowerCase().trim()
+        // Cap sometimes answers in plain words ("follow", "dm", "convert"): map them to the three jobs.
+        const job = (/follow|reach|grow|discover/.test(said) ? 'reach' : /dm|convert|sell|offer|message/.test(said) ? 'dms' : /authority|teach|peer|expert/.test(said) ? 'authority' : said) as JobId
         if (!c || !JOBS.includes(job)) continue
         answered.add(id)
         if (c.job_by === 'mandi') continue
@@ -105,7 +107,8 @@ Reply ONLY with JSON: {"cards":[{"id":123,"job":"reach","why":"..."}],"series":[
         updateContent(id, { post_job: job, job_why: cut(String(d.why ?? '').trim(), 240), job_by: 'cap' }); res.jobs++
       }
       const skipped = batch.filter(c => !answered.has(c.id) && c.job_by !== 'mandi')
-      if (skipped.length && retries < 3) { retries++; queue.push(skipped) }
+      // First retry: the skipped ones together. After that, one card at a time.
+      if (skipped.length && retries < 3) { retries++; if (retries === 1) queue.push(skipped); else for (const c of skipped) queue.push([c]) }
       if (opts.series === false) continue
       for (const s of out.series ?? []) {
         const name = cut(String(s.name ?? '').trim(), 80)
