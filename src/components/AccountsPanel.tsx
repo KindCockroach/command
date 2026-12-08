@@ -9,7 +9,7 @@ import EditableSection, { rememberForUndo } from './EditableSection'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useDataChanged } from "@/lib/useDataChanged"
 import { uploadBig } from '@/lib/uploadBig'
-import { ExternalLink, CheckCircle2, AlertCircle, Clock, Lock, RefreshCw, Copy, Archive, Pencil, X, Save, Plus, CheckSquare, Eye, Heart, MessageCircle, Send, Bookmark, ChevronLeft, ChevronRight, Rows3, LayoutGrid, GalleryHorizontal, Search, SlidersHorizontal } from 'lucide-react'
+import { ExternalLink, CheckCircle2, AlertCircle, Clock, Lock, RefreshCw, Copy, Archive, Pencil, X, Save, Plus, CheckSquare, Eye, Heart, MessageCircle, Send, Bookmark, ChevronLeft, ChevronRight, ChevronDown, Rows3, LayoutGrid, GalleryHorizontal, Search, SlidersHorizontal } from 'lucide-react'
 import { postPurpose, PURPOSE_META, type Purpose } from '@/lib/contentStatus'
 import type { BrandAccount, ContentPiece } from '@/lib/db'
 import InstantCompose from './InstantCompose'
@@ -1660,6 +1660,10 @@ export default function AccountsPanel() {
   const [purposeFilter, setPurposeFilter] = useState<'all' | Purpose>('all')
   useEffect(() => { try { const v = localStorage.getItem('rise-account-postview'); if (v === 'swipe' || v === 'list' || v === 'grid') setPostView(v) } catch { /* ok */ } }, [])
   const chooseView = (v: 'swipe' | 'list' | 'grid') => { setPostView(v); try { localStorage.setItem('rise-account-postview', v) } catch { /* ok */ } }
+  // Series chips can be rolled up behind an arrow; remembered across visits.
+  const [seriesOpen, setSeriesOpen] = useState(true)
+  useEffect(() => { try { if (localStorage.getItem('rise-account-series-open') === '0') setSeriesOpen(false) } catch { /* ok */ } }, [])
+  const toggleSeries = () => setSeriesOpen(o => { try { localStorage.setItem('rise-account-series-open', o ? '0' : '1') } catch { /* ok */ } return !o })
   const [editing, setEditing] = useState<Partial<BrandAccount> | null>(null)
   const [composeFor, setComposeFor] = useState<BrandAccount | null>(null)
   const [previewPost, setPreviewPost] = useState<ContentPiece | null>(null)
@@ -1966,8 +1970,11 @@ export default function AccountsPanel() {
                 </div>
                 {seriesHere.length > 0 && (
                   <div role="group" aria-label="Series" style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center', marginTop: '7px' }}>
-                    <span style={{ fontSize: '9px', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--text-subtle)' }}>Series</span>
-                    {seriesHere.map(([name, n]) => {
+                    <button onClick={toggleSeries} aria-expanded={seriesOpen} title={seriesOpen ? 'Roll up series' : 'Show series'}
+                      style={{ display: 'flex', alignItems: 'center', gap: '3px', padding: 0, border: 'none', background: 'transparent', cursor: 'pointer', fontFamily: 'inherit', fontSize: '9px', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--text-subtle)' }}>
+                      {seriesOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />} Series{!seriesOpen && ` (${seriesHere.length})`}
+                    </button>
+                    {seriesHere.filter(([name]) => seriesOpen || seriesPick === name).map(([name, n]) => {
                       const on = seriesPick === name
                       return <button key={name} onClick={() => { setSeriesPick(on ? '' : name); setPostSearch('') }} aria-pressed={on}
                         style={{ padding: '4px 10px', borderRadius: '999px', border: `1px solid ${on ? theme.color : 'var(--border)'}`, background: on ? `${theme.color}18` : 'transparent', color: on ? theme.color : 'var(--text-muted)', fontSize: '11px', fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit' }}>{name} ({n})</button>
