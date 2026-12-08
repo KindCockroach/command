@@ -8,7 +8,7 @@ import MusicLine from './MusicLine'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useDataChanged } from "@/lib/useDataChanged"
 import { uploadBig } from '@/lib/uploadBig'
-import { ExternalLink, CheckCircle2, AlertCircle, Clock, Lock, RefreshCw, Copy, Archive, Pencil, X, Save, Plus, CheckSquare, Eye, Heart, MessageCircle, Send, Bookmark, ChevronLeft, ChevronRight, Rows3, LayoutGrid, GalleryHorizontal, Search } from 'lucide-react'
+import { ExternalLink, CheckCircle2, AlertCircle, Clock, Lock, RefreshCw, Copy, Archive, Pencil, X, Save, Plus, CheckSquare, Eye, Heart, MessageCircle, Send, Bookmark, ChevronLeft, ChevronRight, Rows3, LayoutGrid, GalleryHorizontal, Search, SlidersHorizontal } from 'lucide-react'
 import { postPurpose, PURPOSE_META, type Purpose } from '@/lib/contentStatus'
 import type { BrandAccount, ContentPiece } from '@/lib/db'
 import InstantCompose from './InstantCompose'
@@ -1672,6 +1672,8 @@ export default function AccountsPanel() {
   const [showArchive, setShowArchive] = useState(false)
   const [queueFilter, setQueueFilter] = useState('all')
   const [postSearch, setPostSearch] = useState('')   // keyword search within the open account
+  // On a phone the filters fold away behind one button so the post gets the screen (Dec 4).
+  const [controlsOpen, setControlsOpen] = useState(false)
   const [seriesPick, setSeriesPick] = useState('')   // Dec 4: show one series, in part order
   // How the account's posts are shown: swipe = one at a time (finger/trackpad),
   // list = stacked, grid = tiles. Plus a PURPOSE sorter (follower/conversion/trust).
@@ -1926,33 +1928,39 @@ export default function AccountsPanel() {
           return `${day < today && !['published', 'archived'].includes(p.status) ? 'Overdue · ' : 'Due '}${dt.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}${t}`
         }
         const DueTag = ({ p }: { p: ContentPiece }) => <p style={{ fontSize: '10.5px', fontWeight: 800, color: dueLabel(p).startsWith('Overdue') ? '#E05252' : dueOf(p) ? theme.color : 'var(--text-subtle)', margin: '0 0 5px', letterSpacing: '0.02em' }}>📅 {dueLabel(p)}</p>
-        const close = () => { setFlipped(null); setShowArchive(false); setQueueFilter('all'); setPurposeFilter('all'); setPostSearch(''); setDueFilter('any'); setSeriesPick('') }
+        const close = () => { setFlipped(null); setShowArchive(false); setQueueFilter('all'); setPurposeFilter('all'); setPostSearch(''); setDueFilter('any'); setSeriesPick(''); setControlsOpen(false) }
+        const filtersOn = queueFilter !== 'all' || showArchive || purposeFilter !== 'all' || dueFilter !== 'any' || !!seriesPick || !!postSearch.trim()
         return (
           <div className="acct-modal-wrap" style={{ position: 'fixed', inset: 0, zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px' }}>
             <div style={{ position: 'absolute', inset: 0, background: 'rgba(28,31,59,0.55)', backdropFilter: 'blur(5px)' }} onClick={close} />
             <div className="acct-modal" style={{ position: 'relative', width: '100%', maxWidth: '880px', maxHeight: '90vh', minWidth: 0, display: 'flex', flexDirection: 'column', borderRadius: '20px', background: 'var(--surface)', boxShadow: '0 30px 80px rgba(0,0,0,0.45)', overflow: 'hidden' }}>
               {/* Platform-branded header */}
-              <div style={{ background: theme.gradient, padding: '16px 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
+              <div className="acct-head" style={{ background: theme.gradient, padding: '16px 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap', flexShrink: 0 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
                   <div style={{ width: '38px', height: '38px', borderRadius: '12px', background: 'rgba(255,255,255,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '20px', flexShrink: 0 }}>{acct.emoji}</div>
                   <div style={{ minWidth: 0 }}>
                     <p style={{ fontSize: '16px', fontWeight: 900, color: theme.fg }}>{acct.handle}</p>
-                    <p style={{ fontSize: '11px', color: theme.fg, opacity: 0.85, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{acct.platform} · {acct.mission || acct.topic}</p>
+                    <p className="acct-head-sub" style={{ fontSize: '11px', color: theme.fg, opacity: 0.85, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{acct.platform} · {acct.mission || acct.topic}</p>
                   </div>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
                   <button onClick={() => setEditing(acct)} style={{ display: 'flex', alignItems: 'center', gap: '4px', padding: '7px 12px', borderRadius: '9px', border: 'none', background: 'rgba(255,255,255,0.2)', cursor: 'pointer', fontSize: '11px', fontWeight: 700, color: theme.fg }}>
-                    <Pencil size={11} /> Edit
+                    <Pencil size={11} /><span className="acct-head-lbl"> Edit</span>
                   </button>
                   <a href={profileUrl(acct)} target="_blank" rel="noopener noreferrer" style={{ display: 'flex', alignItems: 'center', gap: '4px', padding: '7px 12px', borderRadius: '9px', background: 'rgba(255,255,255,0.2)', fontSize: '11px', fontWeight: 700, color: theme.fg, textDecoration: 'none' }}>
-                    <ExternalLink size={11} /> Open
+                    <ExternalLink size={11} /><span className="acct-head-lbl"> Open</span>
                   </a>
+                  <button className="acct-filters-btn" onClick={() => setControlsOpen(o => !o)} aria-expanded={controlsOpen} title="Filters, search & view"
+                    style={{ alignItems: 'center', gap: '4px', padding: '7px 12px', borderRadius: '9px', border: 'none', background: controlsOpen || filtersOn ? 'rgba(255,255,255,0.45)' : 'rgba(255,255,255,0.2)', cursor: 'pointer', fontSize: '11px', fontWeight: 700, color: theme.fg, fontFamily: 'inherit' }}>
+                    <SlidersHorizontal size={12} /> {filtersOn ? 'Filtered' : 'Filters'}
+                  </button>
                   <button onClick={close} style={{ width: '30px', height: '30px', borderRadius: '50%', border: 'none', background: 'rgba(255,255,255,0.25)', cursor: 'pointer', color: theme.fg, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                     <X size={15} />
                   </button>
                 </div>
               </div>
 
+              <div className={`acct-controls${controlsOpen ? ' open' : ''}`}>
               {/* Queue filter chips */}
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '10px 16px', flexWrap: 'wrap', borderBottom: '1px solid var(--border)', flexShrink: 0 }}>
                 {buckets.filter(b => b.key === 'all' || b.count > 0).map(b => (
@@ -2030,6 +2038,8 @@ export default function AccountsPanel() {
                 </div>
               </div>
 
+              </div>
+
               {/* Avatar video + voice-clone tools: avatars are retired (real video only), so they stay off the queue. Code kept. */}
               {acct.id === 'aimompodcast' && <PodcastAudioDrop accountId={acct.id} accentColor={theme.color} onDone={loadContent} />}
 
@@ -2073,7 +2083,7 @@ export default function AccountsPanel() {
 
               {/* LIST — stacked */}
               {shown.length > 0 && (postView === 'list' || (postView === 'grid' && idOnly !== null)) && (
-                <div style={{ padding: '14px 16px', overflowY: 'auto', flex: 1 }}>
+                <div className="acct-scroll" style={{ padding: '14px 16px', overflowY: 'auto', flex: 1 }}>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                     {shown.map(p => (
                       <div key={p.id}><DueTag p={p} /><PostCard key={`${p.id}:${idOnly === p.id}`} post={p} accentColor={theme.color} onApprove={approve} approving={approvingId === p.id} approveNote={approveNotes[p.id]} onChanged={loadContent} onPreview={setPreviewPost} accounts={accounts} defaultOpen={idOnly === p.id} due={dueOf(p)} /></div>
@@ -2084,7 +2094,7 @@ export default function AccountsPanel() {
 
               {/* GRID — tiles at a glance; tap one to swipe to it */}
               {shown.length > 0 && postView === 'grid' && idOnly === null && (
-                <div style={{ padding: '14px 16px', overflowY: 'auto', flex: 1 }}>
+                <div className="acct-scroll" style={{ padding: '14px 16px', overflowY: 'auto', flex: 1 }}>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: '10px' }}>
                     {shown.map(p => {
                       const thumb = p.media_urls?.[0] || p.media_url || ''

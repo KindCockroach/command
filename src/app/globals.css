@@ -599,6 +599,30 @@ button:active:not(:disabled) { transform: translateY(1px) scale(0.99); }
   .acct-modal img, .acct-modal video { max-width: 100%; }
 }
 
+/* Accounts on a phone, part 2 (Dec 4): the post gets the screen, not the filters.
+   The header is one short row; filters, search and view fold behind its Filters button. */
+.acct-controls { flex-shrink: 0; }
+.acct-filters-btn { display: none; }
+@media (max-width: 640px) {
+  .acct-head { padding: 10px 12px !important; flex-wrap: nowrap !important; gap: 8px !important; }
+  .acct-head-sub, .acct-head-lbl { display: none; }
+  .acct-filters-btn { display: flex; }
+  .acct-controls { display: none; }
+  .acct-controls.open { display: block; max-height: 60dvh; overflow-y: auto; overscroll-behavior: contain; border-bottom: 2px solid var(--border); }
+  /* Room at the bottom of each post so the chat bubble never sits on its buttons. */
+  #acct-swipe-scroll > div, .acct-modal .acct-scroll { padding-bottom: 84px !important; }
+  #acct-swipe-scroll { overscroll-behavior-x: contain; }
+  body:has(.acct-modal) .floating-chat-btn { width: 46px !important; height: 46px !important; right: 10px !important; bottom: 10px !important; opacity: 0.92; }
+}
+
+/* Phones: a field under 16px makes iOS (Safari and Chrome) zoom the page in when tapped, and
+   the page then jumps and taps land on the wrong button. 16px fields never trigger that. */
+@media (max-width: 640px) {
+  /* :not(#no) only lifts the weight past the app-wide ".rise-app [style*=font-size]" sizing rules. */
+  :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select):not(#no) { font-size: 16px !important; }
+}
+html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+
 /* ── Dec 2: Quick Caption reads her edit (live check + Review) ── */
 .qc-live { min-height: 3.2em; display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 12px; background: var(--surface-raised); }
 .qc-live.ok .qc-live-h { color: var(--act); }
