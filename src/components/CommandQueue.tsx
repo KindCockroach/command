@@ -1,5 +1,6 @@
 'use client'
 import { useState, useEffect, useCallback } from 'react'
+import { openInAccount } from '@/lib/openCard'
 import type { ContentPiece, BrandAccount } from '@/lib/db'
 import { hasMedia } from '@/lib/contentStatus'
 import { CheckCircle2, RefreshCw, Camera, Video, ArrowRight, Sparkles, MessageCircleQuestion, MessageCircle, X, ExternalLink, SkipForward, Send, ChevronDown, ChevronUp } from 'lucide-react'
@@ -137,7 +138,7 @@ export default function CommandQueue() {
   const skip = (p: ContentPiece) => setSkipped(s => [...s, p.id])
   const openInline = (p: ContentPiece) => setWorking(p)
   const openOnAccount = (p: ContentPiece) => {
-    if (p.account_id) localStorage.setItem('station-flip-account', p.account_id)
+    if (p.account_id) { openInAccount(p.id, p.account_id); return }
     window.dispatchEvent(new CustomEvent('station:navigate', { detail: { view: 'accounts' } }))
   }
 

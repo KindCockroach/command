@@ -1767,11 +1767,15 @@ export default function AccountsPanel() {
       const d = (e as CustomEvent<{ id?: number; account: string; bucket?: string }>).detail
       if (!d?.account) return
       try { localStorage.removeItem('station-flip-account'); localStorage.removeItem('station-flip-search'); localStorage.removeItem('station-flip-bucket') } catch { /* ok */ }
-      setFlipped(d.account); setShowArchive(false); setQueueFilter((d.bucket ?? 'all') as typeof queueFilter); setPurposeFilter('all'); setPostSearch(d.id ? `#${d.id}` : ''); setSeriesPick('')
+      setFlipped(d.account); setShowArchive(false); setQueueFilter((d.bucket ?? 'all') as typeof queueFilter); setPurposeFilter('all'); setPostSearch(d.id ? `#${d.id}` : ''); setSeriesPick(''); setDueFilter('any')
+      // Dec 8: this tab stays mounted in the background, so its list can predate the card she
+      // tapped (made or moved since). Fetch fresh, or the account opens on "no posts match #1399".
+      fetch('/api/accounts').then(r => r.json()).then(setAccounts).catch(() => {})
+      loadContent()
     }
     window.addEventListener(OPEN_IN_ACCOUNT_EVENT, onOpen)
     return () => window.removeEventListener(OPEN_IN_ACCOUNT_EVENT, onOpen)
-  }, [])
+  }, [loadContent])
 
   useEffect(() => {
     // Arrived via a "Publish now" link? Open flipped to that account's queue

@@ -450,7 +450,7 @@ export default function ContentDay() {
   // Dec 4: the card number opens that exact card inside its account (Accounts tab).
   const CardNo = ({ p }: { p: ContentPiece }) => p.account_id
     ? <button type="button" onClick={e => { e.stopPropagation(); openInAccount(p.id, p.account_id!) }} title={`Open #${p.id} in ${acct(p.account_id)?.handle ?? 'its account'}`}
-        style={{ border: 0, background: 'transparent', padding: 0, font: 'inherit', color: 'var(--purple)', marginRight: 6, cursor: 'pointer', textDecoration: 'underline', textUnderlineOffset: '3px', fontWeight: 800 }}>#{p.id}</button>
+        style={{ border: 0, background: 'transparent', padding: '8px 4px', margin: '-8px 2px -8px -4px', font: 'inherit', color: 'var(--purple)', cursor: 'pointer', textDecoration: 'underline', textUnderlineOffset: '3px', fontWeight: 800, touchAction: 'manipulation' }}>#{p.id}</button>
     : <span title="Pick an account first; then the number opens it there" style={{ color: 'var(--purple)', marginRight: 6, fontWeight: 800 }}>#{p.id}</span>
 
   // Dec 4: change the account right here (word for word; its calendar slot follows).
