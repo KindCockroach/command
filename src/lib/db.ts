@@ -1216,6 +1216,7 @@ export type Db = {
   surveys?: SurveyResponse[]
   reset_events?: ResetEvent[]
   reset_sequence?: ResetSequenceStore
+  automations?: import('./automationDefs').Automation[]   // Phase 8 · C3a: automations Cap drafts later (C3b); the built-in ones live in code
   products?: Product[]
   branches?: Branch[]
   plans?: Plan[]

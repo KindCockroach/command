@@ -26,6 +26,7 @@ import { cut } from './jsonkit'
 import { resendSend } from './resend'
 import { unsubscribeUrl, unsubscribeApiUrl } from './unsubscribe'
 import { ROLE_LINES } from './roles'
+import { builtInOffset, resetSteps } from './automationDefs'
 
 export const OWNER_TEST_ADDRESS = 'hi@aimomeducation.com'
 const MAX_ROUNDS = 3   // Cap's reviews before he lets a draft through with notes (it still waits for Mandi)
@@ -47,7 +48,7 @@ export const DEFAULT_SETTINGS: SeqSettings = {
 }
 
 // ── Cap's plan: what each email is for, its timing, and the must-haves ──
-// Timing (Cap's call): the Reset is Sunday 8 PM CT and the next one is 14 days later.
+// Timing lives on the automations (lib/automationDefs.ts, Phase 8 · C3a); Cap's call:: the Reset is Sunday 8 PM CT and the next one is 14 days later.
 //   T1 Mon (+1)  thank-you while it's fresh · T2 Wed (+3) the optional $9 · T3 Fri (+5) survey nudge
 //   T4 Sun (+7)  one week out, the invite · T5 Thu (+11) reminder, only if not registered
 //   T6 Fri (+12) a gift with no ask, two days before; it never mentions registering.
@@ -62,32 +63,32 @@ export const CAP_PLAN: Plan[] = [
     brief: 'Someone just joined the AI Mom podcast list (WFH). Welcome her. Say what the podcast is for in her words: AI as the tool, her own peace, action and intuition as the point. One call to action: listen to the podcast. PODCAST ONLY: never the Reset, meditations, the $9 collection, Be There For Her, Joyful Media, or any AI services (paused). No prices at all.',
   },
   {
-    key: 't1', branch: 'joyful_media', title: 'Touch 1 · Thank you + survey + $8 coupon', day_offset: 1, cta: 'survey', extras: ['coupon_block'],
+    key: 't1', branch: 'joyful_media', title: 'Touch 1 · Thank you + survey + $8 coupon', day_offset: builtInOffset('t1'), cta: 'survey', extras: ['coupon_block'],
     brief: 'The morning after the Reset. Thank her for giving herself the hour; name what that took without making it heavy. Ask her to take the short survey (the button). "coupon_block" is a separate short paragraph used for everyone except pass holders: her returning price is $25 instead of $33 with the code {{coupon_code}} on Luma for the next Reset ({{next_reset_date}}). The survey is the one call to action; the coupon is a gift, not a second ask.',
   },
   {
-    key: 'noshow', branch: 'joyful_media', title: 'No-show · A free seat at the next Reset', day_offset: 1, cta: 'next_reset', extras: [],
+    key: 'noshow', branch: 'joyful_media', title: 'No-show · A free seat at the next Reset', day_offset: builtInOffset('noshow'), cta: 'next_reset', extras: [],
     brief: 'Only for people who registered for this Reset and didn’t make it. No guilt, no "we missed you" heaviness: life happens, especially for moms. Give her a one-time free seat at the next Reset on {{next_reset_date}} at 8 PM Central with the code {{noshow_code}} on Luma. Name no price. Never mention a survey or the $9 collection. One call to action: save your free seat.',
   },
   {
-    key: 't2', branch: 'joyful_media', title: 'Touch 2 · Optional $9 Listen To Your Intuition', day_offset: 3, cta: 'nine',
+    key: 't2', branch: 'joyful_media', title: 'Touch 2 · Optional $9 Listen To Your Intuition', day_offset: builtInOffset('t2'), cta: 'nine',
     extras: [],
     brief: 'Two days after touch 1. A light, truly optional offer: the Listen To Your Intuition collection, seven short guided meditations, $9, for the days between Resets. Make it easy to say no. No pressure, no scarcity, no promise of results. One call to action: the collection.',
   },
   {
-    key: 't3', branch: 'joyful_media', title: 'Touch 3 · Survey reminder + invite to reply', day_offset: 5, cta: 'survey', extras: [],
+    key: 't3', branch: 'joyful_media', title: 'Touch 3 · Survey reminder + invite to reply', day_offset: builtInOffset('t3'), cta: 'survey', extras: [],
     brief: 'A short, human nudge for the survey, plus an open invitation to simply hit reply and tell Mandi how it landed; she reads every one. Keep it short. One call to action: the survey (replying is an invitation, not a second button).',
   },
   {
-    key: 't4', branch: 'joyful_media', title: 'Touch 4 · Next Reset invitation', day_offset: 7, cta: 'next_reset', extras: ['price_returning', 'pass_offer', 'pass_holder_note'],
+    key: 't4', branch: 'joyful_media', title: 'Touch 4 · Next Reset invitation', day_offset: builtInOffset('t4'), cta: 'next_reset', extras: ['price_returning', 'pass_offer', 'pass_holder_note'],
     brief: 'One week out: invite her to the next Reset on {{next_reset_date}} at 8 PM Central. The body itself names NO price. The price goes in segment paragraphs, exactly one of which is shown: "price_returning" (attended once): her returning price is $25 with code {{coupon_code}} instead of $33. "pass_offer" (attended two or more): the same $25 returning price, AND, because she has come twice, the option of the $44/month Reset pass for every Reset. "pass_holder_note" (already has the pass): no price, her seat is part of her pass; a warm line that she belongs here. One call to action: save your seat.',
   },
   {
-    key: 't5', branch: 'joyful_media', title: 'Touch 5 · Reminder (only if not registered)', day_offset: 11, cta: 'next_reset', extras: [],
+    key: 't5', branch: 'joyful_media', title: 'Touch 5 · Reminder (only if not registered)', day_offset: builtInOffset('t5'), cta: 'next_reset', extras: [],
     brief: 'For people who came to this Reset. RISE can’t see registrations for the next Reset until its guest list comes in after it, so include one plain line like "If you already saved your seat, see you Sunday." A short reminder that the door is open, no guilt, no countdown, no fake scarcity. Mention her returning price ($25 with code {{coupon_code}}) in one plain line. One call to action: save your seat.',
   },
   {
-    key: 't6', branch: 'joyful_media', title: 'Touch 6 · A free gift, no sales pressure', day_offset: 12, cta: 'gift', extras: ['medium_note'],
+    key: 't6', branch: 'joyful_media', title: 'Touch 6 · A free gift, no sales pressure', day_offset: builtInOffset('t6'), cta: 'gift', extras: ['medium_note'],
     brief: 'A genuine free gift: {{gift_name}}. Give it with no ask and no strings. Do NOT mention registering, the Reset price, seats, or any offer. One call to action: open the gift. "medium_note" is one optional line for pass holders only: a more personal story Mandi wrote, on Medium.',
   },
 ]
@@ -513,8 +514,12 @@ export function dryRun(eventId: string, opts: { today?: string } = {}): DryRun |
   const onEvent = people.filter(p => p.email && contacts.get(p.email)?.resets?.some(r => r.event_id === eventId))
   const today = opts.today ?? todayCT()
   const touches: TouchPlan[] = []
-  for (const e of seq.emails.filter(x => x.day_offset !== null)) {
-    const send_on = addDays(event.date, e.day_offset!)
+  // The steps come from the Reset automations (lib/automationDefs.ts), in Cap's plan order.
+  const order = (k: SeqEmailKey) => CAP_PLAN.findIndex(p => p.key === k)
+  for (const st of resetSteps().sort((a, b) => order(a.key) - order(b.key))) {
+    const e = seq.emails.find(x => x.key === st.key)
+    if (!e) continue
+    const send_on = addDays(event.date, st.day_offset)
     const blockers = settingsBlockers(e, seq.settings)
     if (e.key === 't4' || e.key === 't5') {
       // No upload needed: the date comes from the calendar (every other Sunday). The guest list

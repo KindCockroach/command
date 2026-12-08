@@ -1,5 +1,6 @@
 'use client'
 import ResetPeoplePanel from './ResetPeoplePanel'
+import AutomationsPanel from './AutomationsPanel'
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { Loader2, X, Save, Plus, Trash2, ExternalLink, Sparkles, Send, Eye, ChevronDown } from 'lucide-react'
 
@@ -212,6 +213,12 @@ export default function CampaignsPanel() {
       <details open={resetOpen} onToggle={e => setResetOpen((e.target as HTMLDetailsElement).open)} style={{ marginBottom: '18px', border: '1px solid var(--border)', borderRadius: '12px', padding: '10px 12px' }}>
         <summary style={{ cursor: 'pointer', fontSize: '13px', fontWeight: 800, color: 'var(--text)' }}>💌 Reset emails · the 6-touch sequence + welcomes</summary>
         <div style={{ marginTop: '10px' }}><ResetPeoplePanel part="emails" /></div>
+      </details>
+
+      {/* Phase 8 · C3a: every automation, on/off, steps, who's in it, dry run. Read-only. */}
+      <details style={{ marginBottom: '18px', border: '1px solid var(--border)', borderRadius: '12px', padding: '10px 12px' }}>
+        <summary style={{ cursor: 'pointer', fontSize: '13px', fontWeight: 800, color: 'var(--text)' }}>⚙️ Automations · what sends on its own, and when</summary>
+        <div style={{ marginTop: '10px' }}><AutomationsPanel /></div>
       </details>
 
       {/* Overdue nudge — quiet, taps straight into composing */}
