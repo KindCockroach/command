@@ -3,6 +3,7 @@ import ResetPeoplePanel from './ResetPeoplePanel'
 import AutomationsPanel from './AutomationsPanel'
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { Loader2, X, Save, Plus, Trash2, ExternalLink, Sparkles, Send, Eye, ChevronDown } from 'lucide-react'
+import EmailResults from './EmailResults'   // Phase 8 · C4
 
 // CAMPAIGNS — compose-first. The tab opens as the composer itself: pick what you're
 // sending → Cap drafts → pick who gets it → send. Mission / fit / links / cadence are
@@ -239,6 +240,12 @@ export default function CampaignsPanel() {
           )}
         </div>
       )}
+
+      {/* Phase 8 · C4: what's working: per email, sent / opened / clicked / bought. Read-only. */}
+      <details style={{ marginBottom: '18px', border: '1px solid var(--border)', borderRadius: '12px', padding: '10px 12px' }}>
+        <summary style={{ cursor: 'pointer', fontSize: '13px', fontWeight: 800, color: 'var(--text)' }}>📈 What's working · who opened, clicked and bought</summary>
+        <div style={{ marginTop: '10px' }}><EmailResults /></div>
+      </details>
 
       {loading ? (
         <div style={{ display: 'flex', justifyContent: 'center', padding: '40px' }}><Loader2 size={20} className="spin" style={{ color: 'var(--text-subtle)' }} /></div>

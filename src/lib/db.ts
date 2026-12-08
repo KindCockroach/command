@@ -674,7 +674,11 @@ export type PersonEvent = { at: string; kind: 'signup' | 'download' | 'sent' | '
 
 // A message RISE sent to a person (the per-person send-log that replaces GHL's history).
 // Attached to the People timeline by email, and the source of truth for cadence.
-export type SendRecord = { id: string; email: string; at: string; subject: string; product?: string; status: 'sent' | 'failed'; via: string }
+export type SendRecord = {
+  id: string; email: string; at: string; subject: string; product?: string; status: 'sent' | 'failed'; via: string
+  // Phase 8 · C4: what Resend told us happened to it (webhook). Matched by Resend's email id, or by recipient + send time.
+  resend_id?: string; delivered_at?: string; opened_at?: string; opens?: number; clicked_at?: string; clicks?: number; bounced_at?: string; complained_at?: string
+}
 
 // ─── PRODUCTS (the Campaigns tab) ───────────────────────────────────────────
 // Every product/offer under Joyful Media, in two brand houses. The Campaigns tab

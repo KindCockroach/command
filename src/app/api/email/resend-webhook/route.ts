@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import crypto from 'crypto'
 import { readDb, writeDb, logActivity } from '@/lib/db'
+import { applyResendEvent, resultKind } from '@/lib/emailResults'   // C4: what's working
 
 export const dynamic = 'force-dynamic'
 
@@ -25,7 +26,7 @@ function verify(body: string, id: string, ts: string, sigHeader: string, secret:
   })
 }
 
-type ResendEvent = { type?: string; created_at?: string; data?: { email_id?: string; to?: string[] | string; subject?: string; bounce?: { message?: string; type?: string } } }
+type ResendEvent = { type?: string; created_at?: string; data?: { email_id?: string; created_at?: string; to?: string[] | string; subject?: string; bounce?: { message?: string; type?: string } } }
 
 export async function POST(req: NextRequest) {
   const secret = process.env.RESEND_WEBHOOK_SECRET
@@ -35,11 +36,19 @@ export async function POST(req: NextRequest) {
 
   let ev: ResendEvent
   try { ev = JSON.parse(body) } catch { return NextResponse.json({ error: 'bad body' }, { status: 400 }) }
+  // C4: delivered / opened / clicked / bounced / complained all land on the send they're about.
+  if (!resultKind(ev.type)) return NextResponse.json({ ok: true, ignored: ev.type ?? 'unknown' })
   const kind = ev.type === 'email.bounced' ? 'bounced' : ev.type === 'email.complained' ? 'complained' : null
-  if (!kind) return NextResponse.json({ ok: true, ignored: ev.type ?? 'unknown' })
+  if (!kind) {
+    const db = readDb()
+    const matched = applyResendEvent(db, ev)
+    if (matched) writeDb(db)
+    return NextResponse.json({ ok: true, recorded: ev.type, matched })
+  }
 
   const to = (Array.isArray(ev.data?.to) ? ev.data!.to : [ev.data?.to]).filter(Boolean).map(e => String(e).trim().toLowerCase())
   const db = readDb()
+  const matched = applyResendEvent(db, ev)
   db.contacts ??= []
   const now = new Date().toISOString()
   const marked: string[] = []
@@ -61,5 +70,5 @@ export async function POST(req: NextRequest) {
   }
   writeDb(db)
   if (marked.length) logActivity({ type: 'email_bounce', icon: '↩️', source: 'resend', title: `${marked.length} contact${marked.length > 1 ? 's' : ''} ${kind === 'bounced' ? 'bounced' : 'complained'}: marked bounced`, detail: marked.join(', ').slice(0, 300) })
-  return NextResponse.json({ ok: true, marked })
+  return NextResponse.json({ ok: true, marked, matched })
 }

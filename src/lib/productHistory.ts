@@ -6,6 +6,7 @@
 // entries from what RISE already knows (preview first, backup before writing).
 // Campaigns' groups are built from this data: the two umbrella lists first (Joyful Media, AI Mom),
 // then one group per product with counts, then the plain labels. A new product = a new group.
+import { neverOpened } from './emailResults'   // C4
 import { readDb, writeDb, backupDb, getPeople, getProducts, branchOfProduct, branchOfLabel, CONTACT_LABEL_TEXT,
   type Db as DbSchema, type ProductHistoryEntry, type ProductHow, type WaitlistEntry, type Contact, type ContactLabel, type BranchId, type PersonView } from './db'
 
@@ -67,14 +68,15 @@ function smartGroups(withEmail: PersonView[]): Group[] {
   // Branch of "downloaded, never bought": the branch of what they downloaded, when it's one branch.
   const dlBranches = new Set(dlNoBuy.flatMap(p => (p.product_history ?? []).filter(h => h.how === 'downloaded').map(h => { const pr = products.get(h.product_id); return pr ? branchOfProduct(pr) : null })))
   const dlBranch = dlBranches.size === 1 ? [...dlBranches][0] : null
+  const unopened = new Set(neverOpened(db.sends ?? []))
   const g = (id: string, name: string, branch: BranchId | null, xs: PersonView[], detail: string): Group => ({ id: `smart:${id}`, kind: 'smart', name, branch, count: uniq(xs).length, emails: uniq(xs), detail })
   return [
     g('came_last_reset', last ? `Came to the last Reset (${nice})` : 'Came to the last Reset', 'joyful_media', came, last ? `From the Luma import for ${nice}` : 'No Reset imported yet'),
     g('no_show_last_reset', last ? `Registered, didn't come (${nice})` : "Registered, didn't come", 'joyful_media', noShow, last ? `Registered on Luma for ${nice} and didn't join` : 'No Reset imported yet'),
     g('bought_30d', 'Bought in the last 30 days', null, bought30, 'Any product, from Luma, Stripe or the purchase hookup'),
     g('downloaded_never_bought', 'Downloaded, never bought', dlBranch, dlNoBuy, 'Took a free download and hasn’t bought anything yet'),
-    // Needs C4 (open tracking). Shown so she knows it's coming; always empty until then.
-    { id: 'smart:never_opened', kind: 'smart', name: 'On the list, never opened', branch: null, count: 0, emails: [], detail: 'Turns on once RISE tracks email opens (C4)' },
+    // C4: on a list, sent at least one tracked email (Resend said delivered), never opened one. Empty until opens arrive.
+    g('never_opened', 'On the list, never opened', null, withEmail.filter(p => (p.lists ?? []).length > 0 && unopened.has(lc(p.email!))), (db.sends ?? []).some(s => s.opened_at) ? 'Got at least one email Resend tracked and never opened one' : 'Fills in once Resend sends open events (turn on open tracking in Resend)'),
   ]
 }
 
