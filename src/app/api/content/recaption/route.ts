@@ -7,7 +7,7 @@ import { seriesPurpose } from '@/lib/cardOps'
 import { craftFor } from '@/lib/craft'
 import { fableText } from '@/lib/fable'
 import { learnFromFeedback } from '@/lib/learn'
-import { cut, escapeStringBreaks, extractJsonObject, parseKit } from '@/lib/jsonkit'
+import { cut, readCaptionReply } from '@/lib/jsonkit'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 120
@@ -71,22 +71,23 @@ ${fb
 
 ${CAPTION_FORMAT}
 
-Return ONLY valid JSON: { "caption": "the full ready-to-post caption with real line breaks, ending with ONE direct CTA that serves Cap's brief (the campaign or series), not a generic one", "hashtags": "3-5 single-word hashtags space-separated (keep the post's existing ones if they still fit)" }`
+Answer in exactly this shape and nothing else (no JSON, no notes before or after):
+<caption>
+the full ready-to-post caption with real line breaks, ending with ONE direct CTA that serves Cap's brief (the campaign or series), not a generic one
+</caption>
+<hashtags>3-5 single-word hashtags space-separated (keep the post's existing ones if they still fit)</hashtags>`
 
   try {
     const output = await fableText({
       job: 'write_short',
-      instructions: `You are Ed. ${ROLE_LINES.ed} Mandi asked for another caption on one of her posts. Write it from Cap's brief: it serves this post's on-screen text and script AND the purpose of its series and campaign, in the account's voice, obeying her feedback and the craft laws. Return only valid JSON.`,
+      instructions: `You are Ed. ${ROLE_LINES.ed} Mandi asked for another caption on one of her posts. Write it from Cap's brief: it serves this post's on-screen text and script AND the purpose of its series and campaign, in the account's voice, obeying her feedback and the craft laws. Answer only with the <caption> and <hashtags> tags.`,
       useClaude: true,
-      json: true,
       input: prompt,
-      maxTokens: 2000,
+      maxTokens: 4000,
       effort: 'medium',
     })
-    // Captions are multi-line: real line breaks inside the JSON strings used to fail the parse.
-    let parsed: { caption?: string; hashtags?: string } | null = null
-    try { parsed = JSON.parse(escapeStringBreaks(extractJsonObject(output))) }
-    catch { parsed = await parseKit(escapeStringBreaks(output)) as typeof parsed }
+    // Tags, not JSON: quotes and line breaks in a caption can't break them (readCaptionReply still reads JSON).
+    const parsed = readCaptionReply(output)
     if (!parsed?.caption?.trim()) throw new Error('Ed’s caption didn’t come back in a shape RISE can read. Nothing was changed. Try again.')
     const before = piece.description ?? ''
     const done = await finishCaption(parsed.caption, parsed.hashtags ?? piece.hashtags, piece.account_id)

@@ -90,3 +90,30 @@ export async function parseReply<T = any>(raw: string): Promise<T> {
   if (!fixed) throw new Error('The answer didn’t come back in a shape RISE can read. Nothing was changed. Try again.')
   return fixed as T
 }
+
+// Dec 8: captions are full of quotes ("I have not slept."), apostrophes and line breaks, which
+// broke JSON replies ("Ed's caption didn't come back in a shape RISE can read"). Writers now answer
+// in tags: <caption>…</caption> <hashtags>…</hashtags>. This reads that, and still reads a JSON
+// reply (strict, then a forgiving pull of the field even when inner quotes weren't escaped).
+export function readTagged(raw: string, tag: string): string | null {
+  const m = (raw || '').match(new RegExp(`<${tag}>([\\s\\S]*?)(?:</${tag}>|$)`, 'i'))
+  return m ? m[1].trim() : null
+}
+export function readCaptionReply(raw: string): { caption: string; hashtags?: string } | null {
+  const tagged = readTagged(raw, 'caption')
+  if (tagged) return { caption: tagged, hashtags: readTagged(raw, 'hashtags') ?? undefined }
+  try {
+    const j = JSON.parse(escapeStringBreaks(extractJsonObject(raw)))
+    if (typeof j?.caption === 'string' && j.caption.trim()) return { caption: j.caption, hashtags: typeof j.hashtags === 'string' ? j.hashtags : undefined }
+  } catch { /* forgiving pull below */ }
+  const s = raw || ''
+  const start = s.search(/"caption"\s*:\s*"/)
+  if (start < 0) return null
+  const from = s.indexOf('"', s.indexOf(':', start)) + 1
+  const endH = s.search(/"\s*,\s*"hashtags"\s*:/)
+  const end = endH > from ? endH : s.lastIndexOf('"')
+  if (end <= from) return null
+  const caption = s.slice(from, end).replace(/\\n/g, '\n').replace(/\\"/g, '"').replace(/\\\\/g, '\\').trim()
+  const h = endH > from ? s.slice(endH).match(/"hashtags"\s*:\s*"([^"]*)"/)?.[1] : undefined
+  return caption ? { caption, hashtags: h } : null
+}
