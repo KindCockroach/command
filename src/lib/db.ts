@@ -32,6 +32,8 @@ export type ContentPiece = {
   project_id?: number | null
   // Account linkage + structured post anatomy
   account_id?: string | null       // brand_accounts id this post belongs to
+  long_draft?: LongDraft | null    // Dec 8: Medium/Substack card: Pod's article (lib/longform.ts)
+  long_ed?: EdLongVerdict | null   // Dec 8: Ed's check of that article
   image_prompt?: string            // AI image/video generation prompt for the visual
   onscreen_text?: string           // text overlay (video) or slide lines (carousel) — can differ from script
   music?: MusicPick                // Phase 8 · A8: the song for a video (Cap's pick on review, or Mandi's)
