@@ -1,5 +1,6 @@
 'use client'
 import { useState } from 'react'
+import { openInAccount } from '@/lib/openCard'
 import { BookOpen, Sparkles, Loader2, Copy, CheckCheck, ChevronDown, ChevronUp } from 'lucide-react'
 
 type StoryResult = {
@@ -178,7 +179,7 @@ export default function StoryProcessor() {
               {riverStatus === 'sending' ? <><Loader2 size={13} style={{ animation: 'spin 1s linear infinite' }} /> Sorting…</> : riverStatus === 'done' ? <><CheckCheck size={13} /> Filed</> : riverStatus === 'error' ? <><Sparkles size={13} /> Try again</> : <><Sparkles size={13} /> Compose & File</>}
             </button>
             {answerTarget && (
-              <button onClick={() => { localStorage.setItem('station-flip-account', answerTarget); window.dispatchEvent(new CustomEvent('station:navigate', { detail: { view: 'accounts' } })) }}
+              <button onClick={() => openInAccount(null, answerTarget)}
                 style={{ display: 'flex', alignItems: 'center', gap: '5px', padding: '9px 14px', borderRadius: '10px', border: 'none', background: '#F2A65A', color: '#fff', fontWeight: 700, fontSize: '12px', cursor: 'pointer', flexShrink: 0 }}>
                 ❓ Answer on her card →
               </button>

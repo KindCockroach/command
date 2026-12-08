@@ -5,6 +5,7 @@ import { priorityScore } from '@/lib/priority'
 import { PURPOSE_META, postPurpose } from '@/lib/contentStatus'
 import { Rocket, RefreshCw, ArrowRight, Loader2 } from 'lucide-react'
 import { ink } from '@/lib/ink'
+import { openInAccount } from '@/lib/openCard'
 
 // SHIP THIS NEXT — the priority brain. Scores every actionable post (goal-fit ·
 // impact · ease of filming · readiness · cash) and shows the top few to work on
@@ -46,7 +47,8 @@ export default function ShipThisNext() {
   const openPost = (p: ContentPiece) => {
     // Film-needing posts → Content Day; ready ones → Accounts to approve.
     const needsFilm = !(p.media_url || p.media_urls?.length)
-    if (p.account_id) { try { localStorage.setItem('station-flip-account', p.account_id) } catch { /* ok */ } }
+    // Dec 8: open THIS card in its account, not just the account.
+    if (!needsFilm && p.account_id) { openInAccount(p.id, p.account_id); return }
     go(needsFilm ? 'contentday' : 'accounts')
   }
 

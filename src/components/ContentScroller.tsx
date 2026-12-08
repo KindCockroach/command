@@ -1,5 +1,6 @@
 'use client'
 import { useState, useEffect, useCallback } from 'react'
+import { openInAccount } from '@/lib/openCard'
 import { X, ChevronLeft, ChevronRight, CheckCircle2, Copy, RefreshCw, ExternalLink, ArrowRight, Trash2, Download, Pause, FolderPlus, Eye, ThumbsDown } from 'lucide-react'
 import type { ContentPiece, BrandAccount } from '@/lib/db'
 import { effectiveStatus } from '@/lib/contentStatus'
@@ -135,8 +136,7 @@ export default function ContentScroller({ status, label, onClose }: { status: st
 
   const openOnAccount = () => {
     if (!p?.account_id) return
-    localStorage.setItem('station-flip-account', p.account_id)
-    window.dispatchEvent(new CustomEvent('station:navigate', { detail: { view: 'accounts' } }))
+    openInAccount(p.id, p.account_id)
     onClose()
   }
 

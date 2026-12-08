@@ -13,6 +13,7 @@ import { postPurpose, PURPOSE_META, type Purpose } from '@/lib/contentStatus'
 import type { BrandAccount, ContentPiece } from '@/lib/db'
 import InstantCompose from './InstantCompose'
 import { ink } from '@/lib/ink'
+import { isLongformAccount } from '@/lib/shootList'
 
 // ── Platform theming: the flip side wears the platform's colors ───────────────
 const PLATFORM_THEMES: Record<string, { color: string; gradient: string; fg: string }> = {
@@ -362,6 +363,44 @@ function profileUrl(acct: BrandAccount): string {
 
 // 🎙 Drop your real recording → HeyGen lip-syncs AI Mom Mandi to your exact voice,
 // and the finished video lands as a post-card under this account.
+// Dec 8: Medium/Substack cards that are still just a title. Pod writes each article into its
+// card, Ed checks it, and it comes back here in To review with the full text (lib/longform.ts).
+// Also runs by itself every morning (cron/longform-cards).
+function LongformWriteBar({ accountId, accentColor, posts, onDone }: { accountId: string; accentColor: string; posts: ContentPiece[]; onDone: () => void }) {
+  const [ids, setIds] = useState<number[]>([])
+  const [state, setState] = useState<'idle' | 'starting' | 'writing' | 'error'>('idle')
+  const check = useCallback(() => { fetch(`/api/longform-cards?account=${encodeURIComponent(accountId)}`).then(r => r.json()).then(d => setIds(Array.isArray(d?.ids) ? d.ids : [])).catch(() => {}) }, [accountId])
+  // Re-check when the account's list reloads (a card got written or moved), so the count follows Pod.
+  const sig = posts.map(p => `${p.id}:${p.status}:${(p.description ?? '').length}`).join(',')
+  useEffect(() => { check() }, [check, sig])
+  useEffect(() => {
+    if (state !== 'writing') return
+    const t = setInterval(() => { onDone(); check() }, 30000)
+    return () => clearInterval(t)
+  }, [state, onDone, check])
+  if (!ids.length && state !== 'writing') return null
+  const go = async () => {
+    setState('starting')
+    const d = await fetch('/api/longform-cards', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ account: accountId }) }).then(r => r.json()).catch(() => null)
+    if (d && typeof d.started === 'number') { setState('writing'); setIds([]) } else setState('error')
+  }
+  return (
+    <div style={{ padding: '9px 16px', borderBottom: '1px solid var(--border)', flexShrink: 0, display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', background: `${accentColor}0d` }}>
+      <p style={{ flex: 1, minWidth: '180px', fontSize: '12px', color: 'var(--text)', margin: 0, lineHeight: 1.45 }}>
+        {state === 'writing'
+          ? <>✍️ Pod is writing the articles; Ed checks each one. They land in <strong>To review</strong> with the full text as they pass (a few minutes each).</>
+          : <>✍️ <strong>{ids.length}</strong> {ids.length === 1 ? 'card is' : 'cards are'} still just a title ({ids.map(i => `#${i}`).join(', ')}). Pod writes each article; Ed checks it before it comes to you.</>}
+      </p>
+      {state !== 'writing' && (
+        <button onClick={go} disabled={state === 'starting'}
+          style={{ padding: '7px 13px', borderRadius: '9px', border: 'none', background: accentColor, color: '#fff', fontWeight: 800, fontSize: '12px', cursor: 'pointer', fontFamily: 'inherit', opacity: state === 'starting' ? 0.7 : 1 }}>
+          {state === 'starting' ? 'Starting…' : state === 'error' ? 'Try again' : 'Write the articles'}
+        </button>
+      )}
+    </div>
+  )
+}
+
 function PodcastAudioDrop({ accountId, accentColor, onDone }: { accountId: string; accentColor: string; onDone: () => void }) {
   const [state, setState] = useState<'idle' | 'uploading' | 'rendering' | 'done' | 'error'>('idle')
   const [msg, setMsg] = useState('')
@@ -1767,11 +1806,15 @@ export default function AccountsPanel() {
       const d = (e as CustomEvent<{ id?: number; account: string; bucket?: string }>).detail
       if (!d?.account) return
       try { localStorage.removeItem('station-flip-account'); localStorage.removeItem('station-flip-search'); localStorage.removeItem('station-flip-bucket') } catch { /* ok */ }
-      setFlipped(d.account); setShowArchive(false); setQueueFilter((d.bucket ?? 'all') as typeof queueFilter); setPurposeFilter('all'); setPostSearch(d.id ? `#${d.id}` : ''); setSeriesPick('')
+      setFlipped(d.account); setShowArchive(false); setQueueFilter((d.bucket ?? 'all') as typeof queueFilter); setPurposeFilter('all'); setPostSearch(d.id ? `#${d.id}` : ''); setSeriesPick(''); setDueFilter('any')
+      // Dec 8: this tab stays mounted in the background, so its list can predate the card she
+      // tapped (made or moved since). Fetch fresh, or the account opens on "no posts match #1399".
+      fetch('/api/accounts').then(r => r.json()).then(setAccounts).catch(() => {})
+      loadContent()
     }
     window.addEventListener(OPEN_IN_ACCOUNT_EVENT, onOpen)
     return () => window.removeEventListener(OPEN_IN_ACCOUNT_EVENT, onOpen)
-  }, [])
+  }, [loadContent])
 
   useEffect(() => {
     // Arrived via a "Publish now" link? Open flipped to that account's queue
@@ -2041,6 +2084,7 @@ export default function AccountsPanel() {
               </div>
 
               {/* Avatar video + voice-clone tools: avatars are retired (real video only), so they stay off the queue. Code kept. */}
+              {isLongformAccount(acct) && <LongformWriteBar accountId={acct.id} accentColor={theme.color} posts={posts} onDone={loadContent} />}
               {acct.id === 'aimompodcast' && <PodcastAudioDrop accountId={acct.id} accentColor={theme.color} onDone={loadContent} />}
 
               {false && reviewable.length > 0 && (

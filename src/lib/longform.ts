@@ -7,7 +7,7 @@
 // rounds; on the 4th check he lets it through with his notes, and it still waits for Mandi).
 // Nothing here publishes or sends.
 
-import { readDb, writeDb, getVoiceLessonsContext, type BranchId, type EdLongVerdict, type Handoff, type HandoffRef, type LongDraft } from './db'
+import { readDb, writeDb, getVoiceLessonsContext, branchOfAccount, type BranchId, type ContentPiece, type EdLongVerdict, type Handoff, type HandoffRef, type LongDraft } from './db'
 import { openHandoff, startAttempt, completeHandoff, failHandoff } from './handoffs'
 import { fableText } from './fable'
 import { wellLinesFor, wellStatus } from './well'
@@ -16,6 +16,7 @@ import { skillPrompt } from './skills'
 import { getPlanConfig, addDays } from './plan'
 import { cut, extractJsonObject } from './jsonkit'
 import { ROLE_LINES } from './roles'
+import { isLongformAccount } from './shootList'
 
 const nowIso = () => new Date().toISOString()
 const todayCT = () => new Date(Date.now() - 6 * 3600000).toISOString().slice(0, 10)
@@ -71,11 +72,28 @@ export async function edCheck(text: string, ctx: { branch: BranchId; kind: LongK
 }
 
 // ── The record a long-form handoff is about ─────────────────────────────────
-type LongRef = { type: 'story'; id: string } | { type: 'substack'; id: number }
+// Dec 8: 'card' = a post card in a long-form account (Medium, Substack). Until now those cards held
+// only a title: Cap's social writers skip long-form accounts and this chain only knew stories and
+// issues, so nothing ever wrote them. Pod writes the article INTO the card; Ed checks it; it lands
+// in the account's To review with the full text, like any post.
+type LongRef = { type: 'story'; id: string } | { type: 'substack'; id: number } | { type: 'card'; id: number }
 type Rec = { title: string; branch: BranchId; form: LongForm; brief: string; mandiText: string; draft?: LongDraft | null; ed?: EdLongVerdict | null }
+
+const cardForm = (c: ContentPiece, acct?: { id?: string; platform?: string | null } | null): LongForm =>
+  /substack|newsletter/i.test(`${acct?.platform ?? ''} ${c.account_id ?? ''}`) ? 'substack' : 'medium'
 
 function readRec(ref: LongRef): Rec | null {
   const db = readDb()
+  if (ref.type === 'card') {
+    const c = db.content.find(x => x.id === ref.id)
+    if (!c) return null
+    const a = (db.brand_accounts ?? []).find(x => x.id === c.account_id)
+    const form = cardForm(c, a)
+    const branch: BranchId = branchOfAccount(a) ?? (form === 'substack' ? 'wfh' : 'joyful_media')
+    const what = [c.title && `Working title: ${c.title}`, c.description && `What's on the card so far:\n${c.description}`, c.script && `Script on the card:\n${c.script}`, c.notes && `Notes (the Commander's context and Mandi's reminders):\n${c.notes}`, c.transcript && `Her words (transcript):\n${cut(c.transcript, 3000)}`].filter(Boolean).join('\n\n')
+    return { title: c.title || `Card #${c.id}`, branch, form, mandiText: `${c.transcript ?? ''}\n${c.notes ?? ''}`, draft: c.long_draft ?? null, ed: c.long_ed ?? null,
+      brief: `THE CARD (#${c.id}) for ${a?.handle ?? c.account_id} (${a?.platform ?? form}). Write the whole piece from what's here; keep its point.\n${a?.mission ? `The account is for: ${a.mission}\n` : ''}\n${what}` }
+  }
   if (ref.type === 'story') {
     const s = (db.stories ?? []).find(x => x.id === ref.id)
     if (!s || !s.outline) return null
@@ -93,7 +111,21 @@ function readRec(ref: LongRef): Rec | null {
 type RecPatch = { draft?: LongDraft; ed?: EdLongVerdict; status?: 'checking' | 'ready'; date?: string | null; date_note?: string | null }
 function saveRec(ref: LongRef, patch: RecPatch) {
   const db = readDb()
-  if (ref.type === 'story') {
+  if (ref.type === 'card') {
+    const c = db.content.find(x => x.id === ref.id)
+    if (c) {
+      if (patch.draft) {
+        c.long_draft = patch.draft
+        c.title = patch.draft.title
+        // The caption field is what the card shows and what she copies: the article, whole.
+        c.description = `${patch.draft.subtitle ? `${patch.draft.subtitle}\n\n` : ''}${patch.draft.body}`
+      }
+      if (patch.ed) c.long_ed = patch.ed
+      if (patch.status === 'checking') c.status = 'in_progress'
+      if (patch.status === 'ready') c.status = 'ready'   // the account's To review
+      c.updated_at = nowIso()
+    }
+  } else if (ref.type === 'story') {
     const s = (db.stories ?? []).find(x => x.id === ref.id)
     if (s) Object.assign(s, patch, { updated_at: nowIso() })
   } else {
@@ -103,8 +135,9 @@ function saveRec(ref: LongRef, patch: RecPatch) {
   writeDb(db)
 }
 
-const refOf = (h: Handoff): LongRef | null => h.ref?.type === 'story' ? { type: 'story', id: String(h.ref.id) } : h.ref?.type === 'substack' ? { type: 'substack', id: Number(h.ref.id) } : null
+const refOf = (h: Handoff): LongRef | null => h.ref?.type === 'card' ? { type: 'card', id: Number(h.ref.id) } : h.ref?.type === 'story' ? { type: 'story', id: String(h.ref.id) } : h.ref?.type === 'substack' ? { type: 'substack', id: Number(h.ref.id) } : null
 const asHandoffRef = (r: LongRef, label: string): HandoffRef => ({ type: r.type, id: r.id, label })
+const cardOf = (r: LongRef) => r.type === 'card' ? { content_id: r.id } : {}
 
 const FORM_RULES: Record<LongForm, string> = {
   medium: 'A Medium article for the Joyful Media branch (mindfulness): 900–1,200 words (never under 800), a headline a stranger clicks and a one-line subtitle, short paragraphs, opens inside the moment, lands on the emphasis. No podcast, no AI, no WFH.',
@@ -114,7 +147,7 @@ const FORM_RULES: Record<LongForm, string> = {
 
 // ── Pod writes (Pod 4 · Write from an outline) ──────────────────────────────
 export async function startLongform(ref: LongRef, label: string, from: 'cora' | 'cap', opts: { run?: boolean } = {}): Promise<Handoff> {
-  const h = openHandoff({ kind: 'longform_write', from, to: 'pod', what: cut(`Write it long-form: ${label}`, 280), ref: asHandoffRef(ref, label) })
+  const h = openHandoff({ kind: 'longform_write', from, to: 'pod', what: cut(`Write it long-form: ${label}`, 280), ref: asHandoffRef(ref, label), ...cardOf(ref) })
   if (opts.run !== false) await runLongformWrite(h)
   return h
 }
@@ -122,7 +155,7 @@ export async function startLongform(ref: LongRef, label: string, from: 'cora' | 
 export async function runLongformWrite(h: Handoff) {
   startAttempt(h.id)
   const ref = refOf(h)
-  if (!ref) return failHandoff(h.id, 'This handoff isn’t tied to a story or a Substack issue.')
+  if (!ref) return failHandoff(h.id, 'This handoff isn’t tied to a story, a Substack issue or a long-form card.')
   const rec = readRec(ref)
   if (!rec) return failHandoff(h.id, 'The outline is missing, so Pod has nothing to write from.')
   const well = wellLinesFor(`${rec.title} ${rec.brief}`.slice(0, 600), 5)
@@ -144,7 +177,7 @@ Reply ONLY with JSON: {"title":"","subtitle":"","body":""}`
   saveRec(ref, { draft, status: 'checking' })
   const words = draft.body.split(/\s+/).filter(Boolean).length
   completeHandoff(h.id, 'pod', `Wrote “${draft.title}” (${words} words, ${rec.form}). Handed to Ed.`, [asHandoffRef(ref, draft.title)])
-  const next = openHandoff({ kind: 'longform_check', from: 'pod', to: 'ed', what: cut(`Check it: ${draft.title}`, 280), ref: asHandoffRef(ref, draft.title), parent_id: h.id })
+  const next = openHandoff({ kind: 'longform_check', from: 'pod', to: 'ed', what: cut(`Check it: ${draft.title}`, 280), ref: asHandoffRef(ref, draft.title), parent_id: h.id, ...cardOf(ref) })
   await runLongformCheck(next, (h.round ?? 0) + 1)
 }
 
@@ -160,7 +193,7 @@ export async function runLongformCheck(h: Handoff, round?: number) {
   saveRec(ref, { ed: v })
   if (v.verdict === 'sent_back') {
     completeHandoff(h.id, 'ed', `Sent back to Pod (check ${r}): ${v.reasons.join(' ')}`.slice(0, 1100), [asHandoffRef(ref, rec.draft.title)])
-    const again = openHandoff({ kind: 'longform_write', from: 'ed', to: 'pod', what: cut(`Rewrite: ${rec.draft.title}`, 280), ref: asHandoffRef(ref, rec.draft.title), parent_id: h.id, note: v.reasons.map(x => `- ${x}`).join('\n') })
+    const again = openHandoff({ kind: 'longform_write', from: 'ed', to: 'pod', what: cut(`Rewrite: ${rec.draft.title}`, 280), ref: asHandoffRef(ref, rec.draft.title), parent_id: h.id, ...cardOf(ref), note: v.reasons.map(x => `- ${x}`).join('\n') })
     // carry the round so Ed's next check counts on
     const db = readDb(); const a = db.handoffs?.find(x => x.id === again.id); if (a) { a.round = r; writeDb(db) }
     await runLongformWrite({ ...again, round: r })
@@ -173,6 +206,7 @@ export async function runLongformCheck(h: Handoff, round?: number) {
 }
 
 function capDate(ref: LongRef, rec: Rec): { date?: string | null; date_note?: string | null } {
+  if (ref.type === 'card') return { date_note: 'Its date is the card’s own (Accounts calendar).' }
   if (ref.type === 'substack') {
     const cadence = readDb().substack?.cadence
     return { date_note: cadence ? `Cap: goes out on your ${cadence} rhythm, after the issue before it.` : 'No date yet: you haven’t said how often Substack goes out.' }
@@ -186,4 +220,29 @@ function capDate(ref: LongRef, rec: Rec): { date?: string | null; date_note?: st
     if (n < capPerDay) break
   }
   return { date: d, date_note: `Cap’s date: the first day with room on the ${rec.branch === 'wfh' ? 'WFH' : 'Joyful Media'} calendar. Move it if it doesn’t fit.` }
+}
+
+// ── Dec 8: long-form CARDS (Medium, Substack) get written too ───────────────
+// A card in a long-form account that has no real article yet (under ~300 words), isn't approved
+// or posted, and has no write already open goes to Pod. Runs daily (cron/longform-cards) and
+// from the account's "Write the articles" button. Pod → Ed → To review; nothing posts.
+const ARTICLE_WORDS = 300
+export function unwrittenLongformCards(accountId?: string): ContentPiece[] {
+  const db = readDb()
+  const longAccts = new Set((db.brand_accounts ?? []).filter(a => isLongformAccount(a)).map(a => a.id))
+  for (const id of ['medium', 'substack']) longAccts.add(id)
+  const busy = new Set((db.handoffs ?? []).filter(h => h.status === 'open' && (h.kind === 'longform_write' || h.kind === 'longform_check') && h.ref?.type === 'card').map(h => Number(h.ref!.id)))
+  return db.content.filter(c => c.account_id && longAccts.has(c.account_id) && (!accountId || c.account_id === accountId)
+    && ['idea', 'in_progress', 'ready'].includes(c.status) && !busy.has(c.id) && !c.long_draft
+    && (c.description ?? '').split(/\s+/).filter(Boolean).length < ARTICLE_WORDS)
+}
+export async function writeLongformCards(opts: { accountId?: string; max?: number } = {}): Promise<{ started: number; ids: number[] }> {
+  const cards = unwrittenLongformCards(opts.accountId).slice(0, opts.max ?? 8)
+  // Open every handoff first (so a second tap or the daily run doesn't double up), then write one by one.
+  const opened: Handoff[] = []
+  for (const c of cards) opened.push(await startLongform({ type: 'card', id: c.id }, c.title || `Card #${c.id}`, 'cap', { run: false }))
+  for (const h of opened) {
+    try { await runLongformWrite(h) } catch (e) { failHandoff(h.id, `Pod couldn’t write it: ${e instanceof Error ? e.message : 'error'}`) }
+  }
+  return { started: cards.length, ids: cards.map(c => c.id) }
 }
