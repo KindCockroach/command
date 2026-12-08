@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse, after } from 'next/server'
 import {
   getRooms, getRoom, createRoom, addChapter, editChapter, setRoom, deleteRoom,
-  coraRead, coraSay, coraHooks, setHook, fullSend, editPiece, reworkPiece, sendPiece, pairPiece,
+  coraRead, coraSay, coraHooks, setHook, fullSend, editPiece, reworkPiece, sendPiece, pairPiece, putLine,
 } from '@/lib/storyRoom'
 import { getAllNotes } from '@/lib/db'
 import { runHandoff } from '@/lib/agentRun'
@@ -17,6 +17,7 @@ export const maxDuration = 300
 //   chapter {id, text} · edit_chapter {id, chapter_id, text} · set {id, title?, core?}
 //   hook {id, hook_id, kept?, text?} · edit_piece {id, key, text, field?} · rework {id, key, note}
 //   pair {id, key} → the caption's match: on-screen text + b-roll (short) or the to-camera script (story)
+//   use {id, target, hook_id? | text?} → put a hook (starred, remembered) or a line straight into a Full Send piece
 //   send {id, key} → a card + a piece handoff to Cap, who places it on the calendar (runs now)
 //   delete {id} (her words stay in Notes)
 export async function GET(req: NextRequest) {
@@ -58,6 +59,7 @@ export async function POST(req: NextRequest) {
     case 'edit_piece': return reply(editPiece(id, String(b.key ?? ''), String(b.text ?? ''), b.field ? String(b.field) : undefined))
     case 'pair': return reply(await pairPiece(id, String(b.key ?? '')))
     case 'rework': return reply(await reworkPiece(id, String(b.key ?? ''), String(b.note ?? '')))
+    case 'use': return reply(putLine(id, String(b.target ?? ''), { hook_id: b.hook_id ? String(b.hook_id) : undefined, text: b.text ? String(b.text) : undefined }))
     case 'send': {
       const r = sendPiece(id, String(b.key ?? ''))
       if ('error' in r) return reply(r)
