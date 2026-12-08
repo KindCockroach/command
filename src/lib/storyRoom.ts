@@ -18,7 +18,7 @@ import { writeStoryKit, type StoryKit } from '@/lib/storyKit'
 
 export type RoomChapter = { id: string; text: string; at: string; kind: 'original' | 'chapter' }
 export type RoomTurn = { role: 'cora' | 'mandi'; text: string; at: string }
-export type RoomHook = { id: string; text: string; why?: string; kept?: boolean }
+export type RoomHook = { id: string; text: string; why?: string; kept?: boolean; used?: UseTarget[] }   // used: where Mandi put it in Full Send
 export type RoomRead = { holds: boolean; why: string; serves: string[]; missing: string[]; at: string }
 // What a caption needs to become a real post: the b-roll reel (on-screen words + what to film)
 // or the talking-to-camera script (goes to Content Day once Cap has it).
@@ -153,7 +153,7 @@ Reply ONLY with JSON: {"holds":true,"why":"","serves":[""],"missing":[""],"reply
   const r2 = getRoom(id)!; const t = now()
   r2.read = { holds: out.holds !== false, why: String(out.why ?? ''), serves: (out.serves ?? []).map(String).slice(0, 8), missing: (out.missing ?? []).map(String).slice(0, 4), at: t }
   const fresh = hooksFrom(out.hooks)
-  if (fresh.length) r2.hooks = [...r2.hooks.filter(h => h.kept), ...fresh]
+  if (fresh.length) r2.hooks = [...r2.hooks.filter(h => h.kept || h.used?.length), ...fresh]
   if (out.reply) r2.chat.push({ role: 'cora', text: String(out.reply), at: t })
   return save(r2)
 }
@@ -182,7 +182,7 @@ Reply ONLY with JSON: {"reply":"","chapter":null,"hooks":[]}`,
   const r2 = getRoom(id)!; const t = now()
   if (out.chapter && String(out.chapter).trim()) r2.chapters.push({ id: rid('ch'), text: String(out.chapter).trim(), at: t, kind: 'chapter' })
   const fresh = hooksFrom(out.hooks)
-  if (fresh.length) r2.hooks = [...r2.hooks.filter(h => h.kept), ...fresh]
+  if (fresh.length) r2.hooks = [...r2.hooks.filter(h => h.kept || h.used?.length), ...fresh]
   r2.chat.push({ role: 'cora', text: String(out.reply || 'Got it.'), at: t })
   return save(out.chapter ? mirror(r2) : r2)
 }
@@ -198,7 +198,7 @@ export async function coraHooks(id: string, direction?: string): Promise<StoryRo
   } catch (e) { return { error: `Cora couldn’t write hooks (${e instanceof Error ? e.message : 'no answer'}).` } }
   const fresh = hooksFrom(out.hooks)
   if (!fresh.length) return { error: 'The hooks came back empty. Try again.' }
-  const r2 = getRoom(id)!; r2.hooks = [...r2.hooks.filter(h => h.kept), ...fresh]
+  const r2 = getRoom(id)!; r2.hooks = [...r2.hooks.filter(h => h.kept || h.used?.length), ...fresh]
   return save(r2)
 }
 export function setHook(id: string, hookId: string, patch: { kept?: boolean; text?: string }): StoryRoom | { error: string } {
@@ -243,9 +243,71 @@ export async function fullSend(id: string): Promise<StoryRoom | { error: string 
   const sentKeep = new Map(r2.pieces.filter(p => p.sent).map(p => [p.key, p]))
   r2.pieces = PIECES.map(p => sentKeep.get(p.key) ?? { key: p.key, label: p.label, text: p.from(kit), sendable: p.sendable, sent: null, ...(p.pair ? { pair: p.pair(kit) } : {}) })
     .filter(p => p.text.trim())
+  // Lines she already put in place ("Use this") stay where she put them.
+  for (const h of r2.hooks) for (const t of h.used ?? []) placeLine(r2, t, h.text)
   r2.kit_at = now()
   r2.chat.push({ role: 'cora', text: `Full Send is done: ${r2.pieces.filter(p => p.sendable).length} pieces below. Edit any of them right in the box. 📅 sends one to Cap for the calendar; ✏️ hands it back to me with a note.`, at: r2.kit_at })
   return save(r2)
+}
+
+// ── "Use this": a hook (or any line born of the story) straight into a Full Send piece ──
+export type UseTarget = 'medium_title' | 'ig_onscreen' | 'slide1' | 'tiktok' | 'threads' | 'substack'
+export const USE_TARGETS: { target: UseTarget; piece: string; label: string }[] = [
+  { target: 'medium_title', piece: 'medium', label: 'Medium headline' },
+  { target: 'ig_onscreen', piece: 'ig_short', label: 'On-screen text (b-roll reel)' },
+  { target: 'slide1', piece: 'carousel', label: 'Carousel slide 1' },
+  { target: 'tiktok', piece: 'tiktok', label: 'Reel / TikTok opening line' },
+  { target: 'threads', piece: 'threads', label: 'Threads post' },
+  { target: 'substack', piece: 'substack', label: 'Substack subject line' },
+]
+// One-line pieces can be made from the line alone, before Full Send has run.
+const STANDALONE: UseTarget[] = ['tiktok', 'threads', 'substack']
+
+// Puts the line in its spot. Returns false when the piece isn't there yet (or is already with Cap).
+function placeLine(r: StoryRoom, target: UseTarget, line: string): boolean {
+  const spot = USE_TARGETS.find(u => u.target === target); if (!spot) return false
+  let p = r.pieces.find(x => x.key === spot.piece)
+  if (p?.sent) return false
+  if (!p) {
+    if (!STANDALONE.includes(target)) return false
+    const def = PIECES.find(d => d.key === spot.piece)!
+    p = { key: def.key, label: def.label, text: '', sendable: def.sendable, sent: null }
+    const order = PIECES.map(d => d.key)
+    r.pieces = [...r.pieces, p].sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key))
+  }
+  if (target === 'medium_title') { const lines = p.text.split('\n'); lines[0] = line; p.text = lines.join('\n') }
+  else if (target === 'slide1') {
+    const lines = p.text ? p.text.split('\n') : []
+    const i = lines.findIndex(l => /^slide\s*1\s*[:.-]/i.test(l))
+    if (i === -1) lines.unshift(`Slide 1: ${line}`); else lines[i] = `Slide 1: ${line}`
+    p.text = lines.join('\n')
+  }
+  else if (target === 'ig_onscreen') p.pair = { ...(p.pair ?? {}), onscreen: line }
+  else p.text = line
+  p.edited = true
+  return true
+}
+
+// hook_id: a hook from Cora's list (it gets starred and remembers where it went, so Full Send keeps it there).
+// text: any other line (a piece's line, a "where it can go" line).
+export function putLine(id: string, target: string, opts: { hook_id?: string; text?: string }): { room: StoryRoom; note: string } | { error: string } {
+  const r = getRoom(id); if (!r) return { error: 'No such story.' }
+  const spot = USE_TARGETS.find(u => u.target === target); if (!spot) return { error: 'No such spot.' }
+  const hook = opts.hook_id ? r.hooks.find(h => h.id === opts.hook_id) : undefined
+  if (opts.hook_id && !hook) return { error: 'No such hook.' }
+  const line = (hook?.text ?? String(opts.text ?? '')).trim().replace(/\s*\n+\s*/g, ' ')
+  if (!line) return { error: 'Nothing to use.' }
+  const piece = r.pieces.find(x => x.key === spot.piece)
+  if (piece?.sent) return { error: `The ${piece.label.toLowerCase()} is already with Cap (card #${piece.sent.content_id}). Edit the card itself.` }
+  const placed = placeLine(r, target as UseTarget, line)
+  if (!placed && !hook) return { error: `Run Full Send first; then this can go into the ${spot.label}.` }
+  if (hook) {
+    hook.kept = true
+    hook.used = [...new Set([...(hook.used ?? []), target as UseTarget])]
+    // One line per spot: no other hook claims it anymore.
+    for (const h of r.hooks) if (h !== hook && h.used?.includes(target as UseTarget)) h.used = h.used.filter(t => t !== target)
+  }
+  return { room: save(r), note: placed ? `In the ${spot.label} now.` : `Saved: Full Send will put it in the ${spot.label}.` }
 }
 
 export function editPiece(id: string, key: string, text: string, field?: string): StoryRoom | { error: string } {

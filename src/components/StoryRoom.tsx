@@ -1,16 +1,18 @@
 'use client'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Loader2, Star, Send, Copy, CheckCheck, Sparkles, Rocket, CalendarPlus, PenLine, Plus, Trash2 } from 'lucide-react'
+import { Loader2, Star, Send, Copy, CheckCheck, Sparkles, Rocket, CalendarPlus, PenLine, Plus, Trash2, ArrowRight, ChevronDown, Check, MessageCircle } from 'lucide-react'
 import DictateButton from './DictateButton'
 
 // Cora's Story Room (Create › Story). Mandi's personal journalist and thought partner + Full Send, in one place.
 // A story keeps growing (chapters). Cora reads it, talks with her, interviews her, drafts the catchiest hooks,
 // and Full Send writes every piece from the WHOLE story. Every piece is saved and editable right in its box;
 // 📅 sends one to Cap for the calendar, ✏️ hands it back to Cora with a note.
+// Everything Cora makes from the story is usable in a click: "Use this" puts a hook or line straight into
+// a Full Send piece, "where it can go" lines turn into hooks or a plan, her questions open a new chapter.
 
 type Chapter = { id: string; text: string; at: string; kind: 'original' | 'chapter' }
 type Turn = { role: 'cora' | 'mandi'; text: string; at: string }
-type Hook = { id: string; text: string; why?: string; kept?: boolean }
+type Hook = { id: string; text: string; why?: string; kept?: boolean; used?: string[] }
 type Read = { holds: boolean; why: string; serves: string[]; missing: string[]; at: string }
 type Pair = { onscreen?: string; broll?: string; script?: string }
 type Piece = { key: string; label: string; text: string; pair?: Pair; sendable: boolean; edited?: boolean; sent?: { content_id: number; handoff_id: string; at: string } | null }
@@ -27,6 +29,69 @@ const btn = (on = true, color = 'var(--purple)'): React.CSSProperties => ({ disp
 const ghost: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '6px 10px', borderRadius: '8px', border: '1px solid var(--border)', background: 'var(--surface)', cursor: 'pointer', fontWeight: 700, fontSize: '11px', fontFamily: 'inherit', color: 'var(--text-muted)' }
 const rowsFor = (t: string, min = 3, max = 22) => Math.min(max, Math.max(min, Math.ceil((t || '').length / 70) + (t || '').split('\n').length))
 
+// Where a line can go in Full Send (mirrors USE_TARGETS in lib/storyRoom.ts).
+const USE_TARGETS: { target: string; piece: string; label: string; standalone?: boolean }[] = [
+  { target: 'medium_title', piece: 'medium', label: 'Medium headline' },
+  { target: 'ig_onscreen', piece: 'ig_short', label: 'On-screen text (b-roll reel)' },
+  { target: 'slide1', piece: 'carousel', label: 'Carousel slide 1' },
+  { target: 'tiktok', piece: 'tiktok', label: 'Reel / TikTok opening line', standalone: true },
+  { target: 'threads', piece: 'threads', label: 'Threads post', standalone: true },
+  { target: 'substack', piece: 'substack', label: 'Substack subject line', standalone: true },
+]
+// Pieces Cora can rewrite to open on a line (the line alone isn't the piece).
+const OPEN_ON: { key: string; label: string }[] = [
+  { key: 'ig_short', label: 'the short caption' },
+  { key: 'ig_story', label: 'the story caption' },
+  { key: 'medium', label: 'the Medium article' },
+  { key: 'standup', label: 'the stand-up bit' },
+]
+const targetLabel = (t: string) => USE_TARGETS.find(u => u.target === t)?.label ?? t
+const goTo = (key: string) => setTimeout(() => document.getElementById(`piece-${key}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60)
+
+type MenuItem = { label: string; hint?: string; done?: boolean; disabled?: boolean; onClick: () => void } | 'divider'
+// A "Use this ▾" button with a small menu of places the line can go.
+function UseMenu({ items, busy, labelText = 'Use this' }: { items: MenuItem[]; busy?: boolean; labelText?: string }) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const close = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false) }
+    document.addEventListener('mousedown', close)
+    return () => document.removeEventListener('mousedown', close)
+  }, [open])
+  return (
+    <div ref={ref} style={{ position: 'relative' }}>
+      <button style={{ ...ghost, borderColor: 'var(--hot-pink)', color: 'var(--hot-pink)' }} disabled={busy} onClick={() => setOpen(o => !o)}>
+        {busy ? <Loader2 size={12} className="spin" /> : <ArrowRight size={12} />} {labelText} <ChevronDown size={11} />
+      </button>
+      {open && (
+        <div style={{ position: 'absolute', right: 0, top: 'calc(100% + 4px)', zIndex: 30, minWidth: '310px', background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: '12px', boxShadow: '0 8px 24px rgba(0,0,0,0.14)', padding: '6px' }}>
+          {items.map((it, i) => it === 'divider'
+            ? <div key={i} style={{ height: '1px', background: 'var(--border)', margin: '5px 4px' }} />
+            : <button key={i} disabled={it.disabled} onClick={() => { setOpen(false); it.onClick() }}
+                style={{ display: 'flex', alignItems: 'center', gap: '8px', width: '100%', textAlign: 'left', padding: '7px 9px', border: 'none', borderRadius: '8px', background: 'transparent', cursor: it.disabled ? 'default' : 'pointer', fontFamily: 'inherit', fontSize: '12px', fontWeight: 700, color: it.disabled ? 'var(--text-subtle)' : 'var(--text)' }}
+                onMouseEnter={e => { if (!it.disabled) e.currentTarget.style.background = 'var(--bg)' }} onMouseLeave={e => { e.currentTarget.style.background = 'transparent' }}>
+                <span style={{ width: '12px', display: 'flex' }}>{it.done && <Check size={12} color="#3DAA7C" />}</span>
+                <span style={{ flex: 1 }}>{it.label}</span>
+                {it.hint && <span style={{ fontSize: '10px', fontWeight: 600, whiteSpace: 'nowrap', color: 'var(--text-subtle)' }}>{it.hint}</span>}
+              </button>)}
+        </div>
+      )}
+    </div>
+  )
+}
+
+// The Full Send spots for a line: straight in, or (for a hook) saved for Full Send to place.
+function spotItems(room: Room, place: (target: string) => void, opts: { used?: string[]; isHook: boolean; skipPiece?: string }): MenuItem[] {
+  return USE_TARGETS.filter(u => u.piece !== opts.skipPiece).map(u => {
+    const p = room.pieces.find(x => x.key === u.piece)
+    const done = !!opts.used?.includes(u.target)
+    if (p?.sent) return { label: u.label, hint: `with Cap · #${p.sent.content_id}`, disabled: true, done, onClick: () => {} }
+    if (!p && !u.standalone) return { label: u.label, hint: opts.isHook ? 'after Full Send' : 'run Full Send first', disabled: !opts.isHook, done, onClick: () => place(u.target) }
+    return { label: u.label, done, onClick: () => place(u.target) }
+  })
+}
+
 function CopyIt({ text }: { text: string }) {
   const [ok, setOk] = useState(false)
   return <button style={ghost} onClick={() => { navigator.clipboard.writeText(text); setOk(true); setTimeout(() => setOk(false), 1500) }}>
@@ -34,6 +99,7 @@ function CopyIt({ text }: { text: string }) {
   </button>
 }
 
+const ONE_LINERS = ['tiktok', 'threads', 'substack']
 const PAIR_FIELDS: Record<string, { field: keyof Pair; label: string; rows: number }[]> = {
   ig_short: [{ field: 'onscreen', label: 'On-screen text (over the b-roll)', rows: 2 }, { field: 'broll', label: 'B-roll to film', rows: 2 }],
   ig_story: [{ field: 'script', label: 'Script: say this to camera (goes to Content Day)', rows: 8 }],
@@ -54,7 +120,7 @@ function PairField({ room, piece, field, title, rows, onRoom }: { room: Room; pi
 }
 
 // One Full Send piece: editable in place (saves when you click away), 📅 to Cap, ✏️ rework with Cora.
-function PieceBox({ room, piece, onRoom }: { room: Room; piece: Piece; onRoom: (r: Room) => void }) {
+function PieceBox({ room, piece, onRoom, flash, onUsed, onAnswer }: { room: Room; piece: Piece; onRoom: (r: Room) => void; flash?: boolean; onUsed: (key: string, note: string) => void; onAnswer: (q: string) => void }) {
   const [text, setText] = useState(piece.text)
   const [busy, setBusy] = useState('')
   const [err, setErr] = useState('')
@@ -70,11 +136,18 @@ function PieceBox({ room, piece, onRoom }: { room: Room; piece: Piece; onRoom: (
   }
   const saveText = () => { if (text !== piece.text) act('save', { action: 'edit_piece', text }) }
   return (
-    <div style={{ ...card, padding: '14px', borderLeft: `3px solid ${piece.sent ? '#3DAA7C' : piece.sendable ? 'var(--purple)' : 'var(--border)'}` }}>
+    <div id={`piece-${piece.key}`} style={{ ...card, padding: '14px', borderLeft: `3px solid ${piece.sent ? '#3DAA7C' : piece.sendable ? 'var(--purple)' : 'var(--border)'}`, boxShadow: flash ? '0 0 0 3px var(--hot-pink)' : 'none', transition: 'box-shadow 0.4s' }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '8px', flexWrap: 'wrap' }}>
         <span style={{ ...label, color: piece.sendable ? 'var(--purple)' : 'var(--text-subtle)' }}>{piece.label}{piece.edited ? ' · edited by you' : ''}</span>
         <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
           <CopyIt text={text} />
+          {ONE_LINERS.includes(piece.key) && text.trim() && (
+            <UseMenu labelText="Use it as" busy={busy === 'use'} items={spotItems(room, async target => {
+              const spot = USE_TARGETS.find(u => u.target === target)!
+              const r = await act('use', { action: 'use', target, text })
+              if (!r.error) onUsed(spot.piece, r.note ?? '')
+            }, { isHook: false, skipPiece: piece.key })} />
+          )}
           <button style={ghost} onClick={() => setReworkOpen(v => !v)} disabled={!!busy}><PenLine size={12} /> Rework with Cora</button>
           {piece.sendable && (piece.sent
             ? <span style={{ ...ghost, cursor: 'default', color: '#3DAA7C', borderColor: '#3DAA7C' }}>📅 With Cap · card #{piece.sent.content_id}</span>
@@ -97,6 +170,12 @@ function PieceBox({ room, piece, onRoom }: { room: Room; piece: Piece; onRoom: (
             </button>
           )}
         </>
+      })()}
+      {piece.key === 'reflect' && (() => {
+        const qs = piece.text.split('\n').map(l => l.replace(/^\s*[•\-*]\s*/, '').trim()).filter(Boolean)
+        return qs.length > 0 && <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', marginTop: '8px' }}>
+          {qs.map((q, i) => <button key={i} style={{ ...ghost, justifyContent: 'flex-start', textAlign: 'left', fontWeight: 600 }} onClick={() => onAnswer(q)}><Plus size={12} style={{ flexShrink: 0 }} /> Answer it as a chapter: <span style={{ color: 'var(--text)' }}>{q}</span></button>)}
+        </div>
       })()}
       {piece.sent && <p style={{ fontSize: '11px', color: 'var(--text-subtle)', marginTop: '6px' }}>Changes here don’t reach card #{piece.sent.content_id} anymore; edit the card itself.{piece.key === 'ig_story' ? ' Its script is on Content Day, in the order of its calendar date.' : ''}</p>}
       {reworkOpen && (
@@ -135,8 +214,12 @@ function RoomView({ room, onRoom, onDeleted }: { room: Room; onRoom: (r: Room) =
   const [showAdd, setShowAdd] = useState(false)
   const [hookDir, setHookDir] = useState('')
   const [title, setTitle] = useState(room.title)
+  const [ask, setAsk] = useState('')                       // the question a new chapter answers
+  const [flash, setFlash] = useState<{ key: string; note: string } | null>(null)
   const chatEnd = useRef<HTMLDivElement>(null)
+
   useEffect(() => { setTitle(room.title) }, [room.title])
+  useEffect(() => { if (!flash) return; const t = setTimeout(() => setFlash(null), 3500); return () => clearTimeout(t) }, [flash])
   useEffect(() => { const el = chatEnd.current?.parentElement; if (el) el.scrollTop = el.scrollHeight }, [room.chat.length, busy])
 
   const act = async (key: string, body: Record<string, unknown>) => {
@@ -146,12 +229,44 @@ function RoomView({ room, onRoom, onDeleted }: { room: Room; onRoom: (r: Room) =
     if (r.error) setErr(r.error); else if (r.room) onRoom(r.room)
     return r
   }
-  const talk = async () => {
-    const t = say.trim(); if (!t || busy) return
-    setSay('')
+  const talkText = async (t: string) => {
+    if (!t.trim() || busy) return
     onRoom({ ...room, chat: [...room.chat, { role: 'mandi', text: t, at: new Date().toISOString() }] })
     const r = await act('say', { action: 'say', text: t })
     if (r.error) setSay(t)
+  }
+  const talk = () => { const t = say.trim(); if (!t || busy) return; setSay(''); talkText(t) }
+  // A line landed in a piece: point at it.
+  const used = (key: string, note: string) => {
+    setFlash({ key, note })
+    if (room.pieces.some(p => p.key === key)) goTo(key)
+  }
+  // Answer one of Cora's questions: opens a new chapter with the question on it.
+  const answer = (q: string) => {
+    setAsk(q); setShowAdd(true)
+    setTimeout(() => { const el = document.getElementById(`story-add-${room.id}`); el?.scrollIntoView({ behavior: 'smooth', block: 'center' }); el?.querySelector('textarea')?.focus() }, 60)
+  }
+  const putHook = async (h: Hook, target: string) => {
+    const r = await act(`use_${h.id}`, { action: 'use', hook_id: h.id, target })
+    if (!r.error) used(USE_TARGETS.find(u => u.target === target)!.piece, r.note ?? '')
+  }
+  const openOn = async (h: Hook, key: string) => {
+    if (!h.kept) await call({ action: 'hook', id: room.id, hook_id: h.id, kept: true })
+    const r = await act(`use_${h.id}`, { action: 'rework', key, note: `Open on this hook (as the first line, or as close to it as the piece allows), and make the rest pay it off: “${h.text}”` })
+    if (!r.error) used(key, 'Cora reworked it to open on your hook.')
+  }
+  const leadWith = async (h: Hook) => {
+    if (!h.kept) { const r = await act(`use_${h.id}`, { action: 'hook', hook_id: h.id, kept: true }); if (r.error) return }
+    await act('fullsend', { action: 'fullsend' })
+  }
+  const hookItems = (h: Hook): MenuItem[] => {
+    const open = OPEN_ON.filter(o => { const p = room.pieces.find(x => x.key === o.key); return p && !p.sent })
+    return [
+      ...spotItems(room, t => putHook(h, t), { used: h.used, isHook: true }),
+      ...(open.length ? ['divider' as const, ...open.map(o => ({ label: `Cora: open ${o.label} on it`, hint: '✨', onClick: () => openOn(h, o.key) }))] : []),
+      'divider',
+      { label: room.kit_at ? 'Full Send again, leading with it' : 'Lead Full Send with it', hint: '🚀', onClick: () => leadWith(h) },
+    ]
   }
   const sendable = room.pieces.filter(p => p.sendable)
   const notes = room.pieces.filter(p => !p.sendable)
@@ -172,15 +287,16 @@ function RoomView({ room, onRoom, onDeleted }: { room: Room; onRoom: (r: Room) =
           {room.chapters.map((c, i) => <ChapterBox key={c.id} room={room} ch={c} i={i} onRoom={onRoom} />)}
         </div>
         {showAdd ? (
-          <div style={{ marginTop: '12px' }}>
-            <p style={{ ...label, marginBottom: '4px' }}>Add to the story: a detail, a correction, what happened next</p>
+          <div id={`story-add-${room.id}`} style={{ marginTop: '12px' }}>
+            <p style={{ ...label, marginBottom: '4px' }}>{ask ? 'Answer it: this becomes a new chapter' : 'Add to the story: a detail, a correction, what happened next'}</p>
+            {ask && <p style={{ fontSize: '13px', color: 'var(--purple)', fontWeight: 700, margin: '0 0 6px', lineHeight: 1.45 }}>Cora asked: {ask}</p>}
             <textarea className="qc-input" value={newCh} onChange={e => setNewCh(e.target.value)} rows={4} style={{ fontSize: '14px' }} placeholder="It was 5 years of yoga, and then…" />
             <div style={{ display: 'flex', gap: '8px', marginTop: '8px', alignItems: 'center' }}>
-              <button style={btn(!!newCh.trim() && !busy)} disabled={!newCh.trim() || !!busy} onClick={async () => { const r = await act('chapter', { action: 'chapter', text: newCh }); if (!r.error) { setNewCh(''); setShowAdd(false) } }}>
+              <button style={btn(!!newCh.trim() && !busy)} disabled={!newCh.trim() || !!busy} onClick={async () => { const r = await act('chapter', { action: 'chapter', text: newCh }); if (!r.error) { setNewCh(''); setShowAdd(false); setAsk('') } }}>
                 {busy === 'chapter' ? <Loader2 size={13} className="spin" /> : <Plus size={13} />} Add chapter
               </button>
               <DictateButton title="Say it" onText={t => setNewCh(x => (x ? x + ' ' : '') + t)} />
-              <button style={ghost} onClick={() => setShowAdd(false)}>Cancel</button>
+              <button style={ghost} onClick={() => { setShowAdd(false); setAsk('') }}>Cancel</button>
             </div>
           </div>
         ) : (
@@ -195,11 +311,25 @@ function RoomView({ room, onRoom, onDeleted }: { room: Room; onRoom: (r: Room) =
           <p style={{ fontSize: '14px', color: 'var(--text)', lineHeight: 1.6 }}>{room.read.why}</p>
           {room.read.serves.length > 0 && <>
             <p style={{ ...label, margin: '12px 0 4px' }}>Where it can go right now</p>
-            <ul style={{ margin: 0, paddingLeft: '18px', fontSize: '13px', color: 'var(--text-muted)', lineHeight: 1.6 }}>{room.read.serves.map((s, i) => <li key={i}>{s}</li>)}</ul>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>{room.read.serves.map((s, i) => (
+              <div key={i} style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', padding: '6px 10px', borderRadius: '10px', background: 'var(--bg)', border: '1px solid var(--border)' }}>
+                <span style={{ flex: '1 1 220px', fontSize: '13px', color: 'var(--text-muted)', lineHeight: 1.5 }}>{s}</span>
+                <button style={ghost} disabled={!!busy} title="Cora drafts hooks aimed at this" onClick={() => act('hooks', { action: 'hooks', direction: `for this: ${s}` })}>
+                  {busy === 'hooks' ? <Loader2 size={12} className="spin" /> : <Sparkles size={12} />} Hooks for this
+                </button>
+                <button style={ghost} disabled={!!busy} title="Ask Cora what to make for this, in the chat" onClick={() => talkText(`Let's use it for this: ${s}. What exactly should I make, and what's the first step?`)}>
+                  <MessageCircle size={12} /> Plan it with Cora
+                </button>
+              </div>
+            ))}</div>
           </>}
           {room.read.missing.length > 0 && <>
             <p style={{ ...label, margin: '12px 0 4px' }}>What would make it land harder</p>
-            <ul style={{ margin: 0, paddingLeft: '18px', fontSize: '13px', color: 'var(--text-muted)', lineHeight: 1.6 }}>{room.read.missing.map((s, i) => <li key={i}>{s}</li>)}</ul>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>{room.read.missing.map((s, i) => (
+              <button key={i} style={{ ...ghost, justifyContent: 'flex-start', textAlign: 'left', fontWeight: 600, fontSize: '13px' }} title="Answer it: it becomes a new chapter" onClick={() => answer(s)}>
+                <Plus size={12} style={{ flexShrink: 0 }} /> <span style={{ color: 'var(--text)' }}>{s}</span>
+              </button>
+            ))}</div>
           </>}
           <button style={{ ...ghost, marginTop: '10px' }} disabled={!!busy} onClick={() => act('read', { action: 'read' })}>{busy === 'read' ? <Loader2 size={12} className="spin" /> : <Sparkles size={12} />} Read it again</button>
         </div>
@@ -229,21 +359,35 @@ function RoomView({ room, onRoom, onDeleted }: { room: Room; onRoom: (r: Room) =
       <div style={card}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '8px' }}>
           <p style={{ ...label, color: 'var(--purple)' }}>🪝 Cora’s hooks & headlines</p>
-          <span style={{ fontSize: '11px', color: 'var(--text-subtle)' }}>⭐ the ones you love: Full Send leads with them</span>
+          <span style={{ fontSize: '11px', color: 'var(--text-subtle)' }}>⭐ the ones you love: Full Send leads with them · “Use this” puts one right where you want it</span>
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
           {room.hooks.length === 0 && <p style={{ fontSize: '13px', color: 'var(--text-subtle)' }}>No hooks yet.</p>}
           {room.hooks.map(h => (
-            <div key={h.id} style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 10px', borderRadius: '10px', background: h.kept ? 'rgba(242,166,90,0.1)' : 'var(--bg)', border: `1px solid ${h.kept ? '#F2A65A' : 'var(--border)'}` }}>
+            <div key={h.id} style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', padding: '8px 10px', borderRadius: '10px', background: h.kept ? 'rgba(242,166,90,0.1)' : 'var(--bg)', border: `1px solid ${h.kept ? '#F2A65A' : 'var(--border)'}` }}>
               <button onClick={() => act('hook', { action: 'hook', hook_id: h.id, kept: !h.kept })} title={h.kept ? 'Unstar' : 'Star it'} style={{ border: 'none', background: 'transparent', cursor: 'pointer', padding: 0, display: 'flex' }}>
                 <Star size={15} color={h.kept ? '#F2A65A' : 'var(--text-subtle)'} fill={h.kept ? '#F2A65A' : 'none'} />
               </button>
-              <span style={{ flex: 1, fontSize: '14px', fontWeight: 700, color: 'var(--text)', lineHeight: 1.4 }}>{h.text}</span>
+              <span style={{ flex: '1 1 240px', fontSize: '14px', fontWeight: 700, color: 'var(--text)', lineHeight: 1.4 }}>
+                {h.text}
+                {(h.used ?? []).length > 0 && <span style={{ display: 'flex', gap: '4px', flexWrap: 'wrap', marginTop: '4px' }}>
+                  {h.used!.map(t => {
+                    const key = USE_TARGETS.find(u => u.target === t)?.piece ?? ''
+                    const there = room.pieces.some(p => p.key === key)
+                    return <button key={t} onClick={() => there && goTo(key)} title={there ? 'Go to it' : 'Full Send puts it there'}
+                      style={{ border: 'none', borderRadius: '999px', padding: '2px 8px', fontSize: '10px', fontWeight: 700, fontFamily: 'inherit', cursor: there ? 'pointer' : 'default', background: 'rgba(230,57,140,0.1)', color: 'var(--hot-pink)' }}>
+                      → {targetLabel(t)}{there ? '' : ' (after Full Send)'}
+                    </button>
+                  })}
+                </span>}
+              </span>
               {h.why && <span style={{ fontSize: '10px', color: 'var(--text-subtle)', whiteSpace: 'nowrap' }}>{h.why}</span>}
               <CopyIt text={h.text} />
+              <UseMenu busy={busy === `use_${h.id}`} items={hookItems(h)} />
             </div>
           ))}
         </div>
+        {flash && !room.pieces.some(p => p.key === flash.key) && <p style={{ fontSize: '12px', color: 'var(--hot-pink)', fontWeight: 700, marginTop: '8px' }}>✓ {flash.note}</p>}
         <div style={{ display: 'flex', gap: '6px', marginTop: '10px' }}>
           <input className="qc-input" value={hookDir} onChange={e => setHookDir(e.target.value)} placeholder='Optional: "funnier", "for Medium", "for a reel"…' style={{ fontSize: '13px', padding: '8px 12px' }} />
           <button style={btn(!busy)} disabled={!!busy} onClick={async () => { const r = await act('hooks', { action: 'hooks', direction: hookDir || undefined }); if (!r.error) setHookDir('') }}>
@@ -266,8 +410,10 @@ function RoomView({ room, onRoom, onDeleted }: { room: Room; onRoom: (r: Room) =
           </button>
         </div>
         {sendable.length > 0 && <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginTop: '14px' }}>
-          {sendable.map(p => <PieceBox key={p.key} room={room} piece={p} onRoom={onRoom} />)}
-          {notes.map(p => <PieceBox key={p.key} room={room} piece={p} onRoom={onRoom} />)}
+          {[...sendable, ...notes].map(p => <div key={p.key}>
+            {flash?.key === p.key && flash.note && <p style={{ fontSize: '12px', color: 'var(--hot-pink)', fontWeight: 700, margin: '0 0 4px' }}>✓ {flash.note}</p>}
+            <PieceBox room={room} piece={p} onRoom={onRoom} flash={flash?.key === p.key} onUsed={used} onAnswer={answer} />
+          </div>)}
         </div>}
       </div>
 
