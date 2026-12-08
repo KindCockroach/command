@@ -14,7 +14,7 @@ import { extractJsonObject, cut } from './jsonkit'
 import { ROLE_LINES } from './roles'
 import { NO_CROSS_PROMOTION } from './craft'
 import { upcomingMoments } from './seasons'
-import { getPlanConfig, addDays } from './plan'
+import { getPlanConfig, addDays, resetPaused } from './plan'
 import { weekStart, filmBudget, formatMinutes } from './capacity'
 import { isProtectedFormat } from './protectedFormats'
 
@@ -27,7 +27,7 @@ const ms = (d: string) => Date.parse(d + 'T00:00:00Z')
 export function campaignWeek(ws: string): { joyful_media: string; wfh: string } {
   const cfg = getPlanConfig()
   const hits = (anchor: string) => !!anchor && Array.from({ length: 7 }, (_, k) => addDays(ws, k)).find(d => Math.round((ms(d) - ms(anchor)) / DAY) % 14 === 0) || null
-  const reset = hits(cfg.reset_anchor), pod = hits(cfg.podcast_anchor)
+  const r0 = hits(cfg.reset_anchor), reset = r0 && !resetPaused(cfg, r0) ? r0 : null, pod = hits(cfg.podcast_anchor)   // Dec 8: no Reset week inside a pause
   return {
     joyful_media: reset ? `RESET WEEK (Reset ${reset}, 8 PM CT): Joyful Media accounts point their CTA to the Reset.` : 'No Reset this week: Joyful Media CTAs point to a free practice or following.',
     wfh: pod ? `PODCAST WEEK (episode ${pod}): AI Mom accounts point their CTA to the episode.` : 'No new episode this week: AI Mom CTAs point to listening, following or sharing.',

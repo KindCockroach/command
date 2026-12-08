@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getPlans, getCalendar, moveCalendarItem, removeCalendarItem, getPlanConfig, setPlanConfig, proposeMonthly, proposeWeekly, approvePlan, editPlan, declinePlan, reopenPlan, askAboutPlan, generateCalendar, retireCadenceGoals, addDays, todayStr } from '@/lib/plan'
 import { getBranches, readDb } from '@/lib/db'
+import { resumeResetsOn } from '@/lib/resetResume'
 
 export const dynamic = 'force-dynamic'
 
@@ -32,6 +33,8 @@ export async function POST(req: NextRequest) {
       case 'generate_calendar': return NextResponse.json(generateCalendar(b.from || todayStr(), 14))
       case 'retire_cadence': return NextResponse.json(retireCadenceGoals({ dryRun: b.confirm !== true }))
       case 'config': return NextResponse.json({ config: setPlanConfig(b.patch || {}) })
+      // Dec 8: pause Resets until a date (preview unless apply: true; backup first)
+      case 'reset_resume': { const r = resumeResetsOn(String(b.date || ''), { apply: b.apply === true }); return 'error' in r ? NextResponse.json(r, { status: 400 }) : NextResponse.json(r) }
       default: return NextResponse.json({ error: 'Unknown action.' }, { status: 400 })
     }
   } catch (e) {

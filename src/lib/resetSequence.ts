@@ -443,9 +443,11 @@ export function nextResetDate(onOrAfter = todayCT()): string | null {
   const db = readDb()
   const ev = (db.reset_events ?? []).filter(x => x.date >= onOrAfter).sort((a, b) => a.date.localeCompare(b.date))[0]
   if (ev) return ev.date
-  let d = { ...DEFAULT_PLAN_CONFIG, ...(db.plan_config ?? {}) }.reset_anchor
+  const cfg = { ...DEFAULT_PLAN_CONFIG, ...(db.plan_config ?? {}) }
+  let d = cfg.reset_anchor
   if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return null
-  for (let i = 0; d < onOrAfter && i < 400; i++) d = addDays(d, 14)
+  // Dec 8: skip dates inside a pause (resets_paused_until); the next Reset is the first one after it.
+  for (let i = 0; (d < onOrAfter || (!!cfg.resets_paused_until && d <= cfg.resets_paused_until)) && i < 400; i++) d = addDays(d, 14)
   return d
 }
 const todayCT = () => new Date(Date.now() - 6 * 3600000).toISOString().slice(0, 10)

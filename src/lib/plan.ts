@@ -33,6 +33,11 @@ const every14 = (anchor: string, from: string, to: string): string[] => {
   return out
 }
 
+// Dec 8: one rule for "is a Reset on this day": on the every-14-days rhythm AND not inside a pause
+// (resets_paused_until, her call). Calendar, plans, capacity, trend weeks and email dates all use it.
+export const resetPaused = (cfg: Pick<PlanConfig, 'resets_paused_until'>, d: string) => !!cfg.resets_paused_until && d <= cfg.resets_paused_until
+export const resetDates = (cfg: PlanConfig, from: string, to: string): string[] => every14(cfg.reset_anchor, from, to).filter(d => !resetPaused(cfg, d))
+
 export function getPlanConfig(): PlanConfig { return { ...DEFAULT_PLAN_CONFIG, ...(readDb().plan_config ?? {}) } }
 export function setPlanConfig(patch: Partial<PlanConfig>): PlanConfig {
   const db = readDb(); db.plan_config = { ...getPlanConfig(), ...patch }; writeDb(db); return db.plan_config
@@ -72,7 +77,7 @@ export function migratePhase2(opts: { dryRun: boolean }) {
 const fmtDate = (d: string) => new Date(toMs(d)).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
 
 function monthlyBody(branch: BranchId, from: string, to: string, cfg: PlanConfig): MonthlyPlanBody {
-  const resets = every14(cfg.reset_anchor, from, to)
+  const resets = resetDates(cfg, from, to)   // Dec 8: skips a pause
   const eps = every14(cfg.podcast_anchor, from, to)
   if (branch === 'joyful_media') return {
     goals: [
@@ -403,6 +408,7 @@ export function generateCalendar(from = todayStr(), days = 14): { created: numbe
     for (const d of p.monthly!.dates) {
       if (d.date < from || d.date > to) continue
       const slot: Need['slot'] = p.branch_id === 'joyful_media' ? 'reset' : 'podcast'
+      if (slot === 'reset' && resetPaused(cfg, d.date)) continue   // Dec 8: an approved plan's Reset date inside a pause makes no slot
       needs.push({ date: d.date, branch: p.branch_id, account_id: null, slot, plan_id: p.id, label: slot === 'reset' ? `The Reset, ${fmtDate(d.date)} 8 PM CT` : `AI Mom episode, ${fmtDate(d.date)}` })
     }
   }

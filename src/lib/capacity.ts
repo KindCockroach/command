@@ -6,7 +6,7 @@
 // auto-apply and show as receipts; a bumped post is rescheduled, never dropped).
 import { readDb, writeDb, backupDb, type ContentPiece } from './db'
 import { needsFilming } from './shootList'
-import { getPlanConfig, bumpCalendarItem } from './plan'
+import { getPlanConfig, bumpCalendarItem, resetPaused } from './plan'
 import { getApprovals } from './approvals'
 import { openHandoff, startAttempt, completeHandoff, failHandoff } from './handoffs'
 import type { Handoff } from './db'
@@ -74,7 +74,7 @@ export function estimateWeek(today = todayCT()): CapacityEstimate {
 
   const cfg = getPlanConfig()
   const resetWeek = !!cfg.reset_anchor && Array.from({ length: 7 }, (_, k) => addDays(start, k))
-    .some(d => Math.round((Date.parse(d + 'T00:00:00Z') - Date.parse(cfg.reset_anchor + 'T00:00:00Z')) / DAY) % 14 === 0)
+    .some(d => Math.round((Date.parse(d + 'T00:00:00Z') - Date.parse(cfg.reset_anchor + 'T00:00:00Z')) / DAY) % 14 === 0 && !resetPaused(cfg, d))
   const asks = (db.handoffs ?? []).filter(h => h.status === 'open' && h.to === 'mandi').length
   const adminMin = ADMIN_BASE_MINUTES + (resetWeek ? RESET_WEEK_MINUTES : 0) + asks * ASK_MINUTES
 
