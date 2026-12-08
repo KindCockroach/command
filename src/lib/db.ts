@@ -121,6 +121,12 @@ export type NoteIdeaStore = {
 
 // A character Mandi plays on camera. The roster is open: Cap (or she) mints a new one the
 // moment it appears in a script. 'brewing' = named but not filmed yet.
+// Dec 8: Create › Script. A skit she writes line by line under one belief (lib/beliefs.ts has the naming SOP).
+export type ScriptLineRow = { who: string; line: string }
+export type ScriptChatTurn = { who: 'ed' | 'man' | 'mandi'; to: 'ed' | 'man'; text: string; at: string }
+export type ScriptDraft = { id: string; belief: string; dial?: string | null; lines: ScriptLineRow[]; chat?: ScriptChatTurn[]; status: 'draft' | 'with_ed' | 'sent'; content_ids?: number[]; created_at: string; updated_at: string }
+export type Belief = { name: string; shelf: import('./beliefs').Shelf; from?: 'mandi' | 'past_skits'; card_ids?: number[]; created_at: string }
+
 export type Character = { name: string; aliases?: string[]; status: 'active' | 'brewing'; created_by: 'seed' | 'cap' | 'mandi'; created_at: string }
 
 // An upload into a card that hasn't finished. 'uploading' that stops updating for a few
@@ -1250,6 +1256,8 @@ export type Db = {
   story_seeds?: { at: string; count: number; seeds: string[] }                           // Cora's last read of the Well (pass 1)
   story_rooms?: import('./storyRoom').StoryRoom[]                                       // Dec 2: Cora's Story Room (living stories + Full Send)
   story_interviews?: StoryInterview[]                                                    // Cora interviews Mandi for Medium stories
+  scripts?: ScriptDraft[]                                                               // Dec 8: Create › Script (character + line rows under a belief)
+  beliefs?: Belief[]                                                                     // Dec 8: what her skits are about (lib/beliefs.ts SOP)
   approval_chats?: Record<string, { role: 'mandi' | 'cap'; text: string; at: string; handoff_id?: string | null }[]>   // Talk to Cap, per Approve item
   substack?: SubstackStore                                                               // Phase 6b: Loop 13
   memories: Memory[]

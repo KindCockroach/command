@@ -5,9 +5,9 @@ import { PenLine, Loader2, Sparkles, CheckCheck, Send } from 'lucide-react'
 // Script Studio (Create › Story, beside Cora's Story desk).
 // Mandi submits a script → it comes back improved (embellished, funnier, still hers) plus one new
 // script with the same characters. She can tweak either one and send the ones she likes to Cap.
-type Script = { title: string; script: string; note: string }
+export type Script = { title: string; script: string; note: string }
 
-function ScriptCard({ label, initial }: { label: string; initial: Script }) {
+export function ScriptCard({ label, initial, belief, onSent }: { label: string; initial: Script; belief?: string; onSent?: (contentId: number) => void }) {
   const [title, setTitle] = useState(initial.title)
   const [script, setScript] = useState(initial.script)
   const [sending, setSending] = useState(false)
@@ -19,10 +19,10 @@ function ScriptCard({ label, initial }: { label: string; initial: Script }) {
     try {
       const res = await fetch('/api/story/script', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'send', title, script }),
+        body: JSON.stringify({ action: 'send', title, script, belief }),
       })
       const d = await res.json()
-      if (d.ok) setSent(true)
+      if (d.ok) { setSent(true); onSent?.(d.content_id) }
       else setError(d.error || 'Could not send it to Cap.')
     } catch { setError('Connection failed.') }
     finally { setSending(false) }

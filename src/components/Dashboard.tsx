@@ -27,14 +27,14 @@ import PeoplePanel from './PeoplePanel'
 import CampaignsPanel from './CampaignsPanel'
 import PitchStudio from './PitchStudio'
 import StoryRoom from './StoryRoom'
-import StoryStudio from './StoryStudio'
+import ScriptWriter from './ScriptWriter'   // Dec 8: Create › Script (StoryStudio's paste box retired from Story; its ScriptCard is reused)
 import AuditPanel from './AuditPanel'
 import AudiencePanel from './AudiencePanel'
 import GoalsPanel from './GoalsPanel'
 import SitesPanel from './SitesPanel'
 import WinnersPanel from './WinnersPanel'
 import PlanPanel from './PlanPanel'
-import { Archive, Brain, Zap, Sun, Moon, LayoutGrid, Home as HomeIcon, CheckSquare, Clapperboard, CalendarDays, MoreHorizontal } from 'lucide-react'
+import { Archive, Brain, Sun, Moon, LayoutGrid, Home as HomeIcon, CheckSquare, Clapperboard, CalendarDays, MoreHorizontal } from 'lucide-react'
 import HomeChat from './HomeChat'
 import AgentsRoster from './AgentsRoster'
 import Banner from './glow/Banner'
@@ -62,9 +62,10 @@ const TABS: Tab[] = [
   { id: 'approve', label: 'Approve', sub: 'Everything waiting on your yes, in one list.', subs: [
     { id: 'approve', label: 'Approve', render: () => <ApprovalsPanel /> },
   ] },
-  { id: 'create', label: 'Create', sub: 'Film, write and record. What you make starts here.', links: [{ href: '/repurpose', label: '1→30', icon: <Zap size={14} /> }], subs: [
+  { id: 'create', label: 'Create', sub: 'Film, write and record. What you make starts here.', subs: [   // Dec 8: 1→30 link replaced by the Script sub-tab (/repurpose still works)
     { id: 'contentday', label: 'Content Day', keep: true, render: () => <ContentDay /> },
-    { id: 'story', label: 'Story', render: () => stack(<StoryRoom key="r" />, <LongformDesk key="a" />, <StoryStudio key="b" />) },
+    { id: 'story', label: 'Story', render: () => stack(<StoryRoom key="r" />, <LongformDesk key="a" />) },
+    { id: 'script', label: 'Script', keep: true, render: () => <ScriptWriter /> },
     { id: 'podcast', label: 'Podcast', keep: true, render: () => stack(<PodcastStudio key="a" />, <PodcastEngine key="b" />) },
   ] },
   { id: 'plan', label: 'Plan', sub: 'Cap’s plans, the calendar, your accounts, your goals and what’s working.', subs: [
@@ -103,7 +104,7 @@ const TAB_IDS = TABS.map(t => t.id)
 const FORWARD: Record<string, [TabId, string]> = {
   lines: ['home', 'chat'], command: ['home', 'chat'], pipeline: ['home', 'board'], board: ['home', 'board'],
   approve: ['approve', 'approve'],
-  contentday: ['create', 'contentday'], story: ['create', 'story'], podcast: ['create', 'podcast'],
+  contentday: ['create', 'contentday'], story: ['create', 'story'], script: ['create', 'script'], scripts: ['create', 'script'], podcast: ['create', 'podcast'],
   plan: ['plan', 'plan'], goals: ['plan', 'goals'], winners: ['plan', 'winners'], audit: ['plan', 'trends'], trends: ['plan', 'trends'],
   campaigns: ['campaigns', 'campaigns'], people: ['campaigns', 'people'],
   notes: ['library', 'notes'], media: ['library', 'media'], research: ['library', 'research'], vision: ['library', 'vision'],

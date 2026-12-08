@@ -21,10 +21,11 @@ export async function POST(req: NextRequest) {
     const title = String(body.title ?? '').trim() || 'Script from the Script Studio'
     const script = String(body.script ?? '').trim()
     if (!script) return NextResponse.json({ error: 'There’s no script to send.' }, { status: 400 })
-    const card = createContent({ title: cut(title, 120), script, status: 'idea', type: 'video', platforms: [], tags: ['script-studio'],
-      notes: 'From the Script Studio. Mandi liked this one and sent it to Cap.' })
+    const belief = String(body.belief ?? '').trim()   // Dec 8: from Create › Script, the belief the skit lands
+    const card = createContent({ title: cut(title, 120), script, status: 'idea', type: 'video', platforms: [], tags: belief ? ['script-studio', 'skit'] : ['script-studio'],
+      notes: `From the Script Studio. Mandi liked this one and sent it to Cap.${belief ? ` Belief: “${cut(belief, 90)}”.` : ''}` })
     const h = openHandoff({ kind: 'piece', from: 'mandi', to: 'cap', content_id: card.id,
-      what: cut(`Script from the Script Studio: “${title}”. Place it on the map and schedule it.`, 300),
+      what: cut(`Script from the Script Studio: “${title}”.${belief ? ` Belief: “${belief}”.` : ''} Place it on the map and schedule it.`, 300),
       ref: { type: 'card', id: card.id, label: title } })
     return NextResponse.json({ ok: true, content_id: card.id, handoff_id: h.id })
   }
