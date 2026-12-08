@@ -13,7 +13,8 @@ type GoLink = { label: string; account: string; card?: number }
 type Item = { id: string; source: string; from: string; title: string; detail?: string; body?: string; at: string; view: string; actions: Action[]; chat?: number; moves?: string; links?: GoLink[] }
 type Owed = { kind: 'filming' | 'uploads'; count: number; label: string; moves: string; view: string; cards: { id: number; title: string; date?: string }[]; ids?: number[] }
 type Posts = { account_id: string; handle: string; count: number; questions: number; posts?: { id: number; title: string; question: boolean }[] }
-type Data = { items: Item[]; counts: Record<string, number>; total: number; labels: Record<string, string>; owed?: Owed[]; posts?: Posts[] }
+type Row = { id: number; title: string; account_id: string; handle: string; date: string | null; waiting: boolean; question: boolean; why: string }
+type Data = { items: Item[]; counts: Record<string, number>; total: number; labels: Record<string, string>; owed?: Owed[]; posts?: Posts[]; queue?: Row[] }
 
 const ORDER = ['ask', 'plan', 'notes', 'email', 'story', 'substack', 'send', 'idea', 'question', 'brain', 'health']
 const go = (view: string) => window.dispatchEvent(new CustomEvent('station:navigate', { detail: { view } }))
@@ -45,6 +46,7 @@ export default function ApprovalsPanel() {
   const [open, setOpen] = useState<Record<string, boolean>>({})
   const [ask, setAsk] = useState<{ item: string; action: number; text: string } | null>(null)
   const [showHealth, setShowHealth] = useState(false)
+  const [qShown, setQShown] = useState(12)   // Dec 4: the approve queue, a page at a time
   // Talk to Cap about one item (components/TalkToCap.tsx).
   const [chatOpen, setChatOpen] = useState<string | null>(null)
 
@@ -77,28 +79,27 @@ export default function ApprovalsPanel() {
       </div>
       {msg && <p className="ap-msg">{msg}</p>}
 
-      {/* Dec 4: posts to approve → their account (approve there; approved posts go to Content Day) */}
-      {(d.posts ?? []).length > 0 && (
+      {/* Dec 4: posts to approve, IN ORDER (calendar soonest/overdue → Cap waiting → the rest). Each row
+          opens that exact post in its account; the chips open an account's whole To review list. */}
+      {(d.queue ?? []).length > 0 && (
         <div className="ap-g">
-          <p className="ap-gh">Posts to approve · {(d.posts ?? []).reduce((n, p) => n + p.count, 0)}</p>
-          {(d.posts ?? []).map(p => (
-            <div key={p.account_id} className="ap-i">
-              <span className="ap-from">{p.handle}</span>
-              <b>{p.count} post{p.count === 1 ? '' : 's'} waiting for your approval{p.questions ? ` (${p.questions} with a question for you)` : ''}</b>
-              <span className="ap-wait">Approve them in the account. Once approved, they go to Content Day to film, upload and schedule.</span>
-              {(p.posts ?? []).length > 0 && (
-                <div className="ap-row">
-                  {(p.posts ?? []).slice(0, 8).map(x => (
-                    <button key={x.id} type="button" className="ap-ghost" title="Open this exact post in its account" onClick={() => openPost(x.id, p.account_id)}>
-                      #{x.id} {x.title.length > 38 ? x.title.slice(0, 38) + '…' : x.title}{x.question ? ' ❓' : ''}
-                    </button>
-                  ))}
-                  {(p.posts ?? []).length > 8 && <span className="ap-d">+{(p.posts ?? []).length - 8} more</span>}
-                </div>
-              )}
-              <div className="ap-row"><button type="button" className="ap-p" onClick={() => openAccountReview(p.account_id)}>Review all in {p.handle}</button></div>
+          <p className="ap-gh">Posts to approve · {(d.queue ?? []).length} · in order</p>
+          <span className="ap-d">Top of the list goes out soonest. Approve in the account; approved posts go to Content Day.</span>
+          {(d.queue ?? []).slice(0, qShown).map((r, n) => (
+            <div key={r.id} className="ap-q">
+              <span className="ap-qn">{n + 1}</span>
+              <span className="ap-qt">
+                <span className={`ap-qw${r.date && r.why.startsWith('Overdue') ? ' late' : ''}`}>{r.why}{r.waiting && r.date ? ' · Cap is waiting' : ''}{r.question ? ' · ❓' : ''}</span>
+                <b>#{r.id} {r.title}</b>
+                <span className="ap-d">{r.handle}</span>
+              </span>
+              <button type="button" className="ap-p" onClick={() => openPost(r.id, r.account_id)}>Open post</button>
             </div>
           ))}
+          {(d.queue ?? []).length > qShown && <button type="button" className="ap-ghost" style={{ alignSelf: 'flex-start', marginTop: 6 }} onClick={() => setQShown(x => x + 20)}>Show {Math.min(20, (d.queue ?? []).length - qShown)} more</button>}
+          <div className="ap-row" style={{ marginTop: 10 }}>
+            {(d.posts ?? []).map(p => <button key={p.account_id} type="button" className="ap-ghost" onClick={() => openAccountReview(p.account_id)}>Review all in {p.handle} ({p.count})</button>)}
+          </div>
         </div>
       )}
 
@@ -197,4 +198,10 @@ button.ap-gh{cursor:pointer}
 .ap-p{border:0;background:#5A4FCF;color:#fff}
 .ap-ghost{border:1px solid var(--border);background:var(--surface);color:var(--text)}
 .ap-p:disabled,.ap-ghost:disabled{opacity:.5}
+.ap-q{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--border)}
+.ap-qn{flex-shrink:0;width:24px;height:24px;border-radius:99px;background:var(--surface-raised,#F4F1EC);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:var(--text-subtle)}
+.ap-qt{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;font-size:14px}
+.ap-qt b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+.ap-qw{font-size:11.5px;font-weight:700;color:var(--link)}
+.ap-qw.late{color:var(--needs,#B3125A)}
 `

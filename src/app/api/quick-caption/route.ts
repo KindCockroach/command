@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { quickCaption, postIt, sendQuickToCap, learnFromHerEdit } from '@/lib/quickCaption'
+import { quickCaption, postIt, sendQuickToCap, learnFromHerEdit, scheduleQuick } from '@/lib/quickCaption'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 300
@@ -9,6 +9,11 @@ export const maxDuration = 300
 export async function POST(req: NextRequest) {
   const b = await req.json().catch(() => ({}))
   // Dec 2: Post it and Send to Cap both learn from her edit (original vs her own words) first.
+  // Dec 4: Schedule — Cap answers now with the day/time and puts it on the calendar (skips approval).
+  if (b?.action === 'schedule') {
+    const r = scheduleQuick(Number(b.id), { original: b?.original, mine: b?.mine, note_id: b?.note_id ? Number(b.note_id) : null })
+    return 'error' in r ? NextResponse.json(r, { status: 400 }) : NextResponse.json(r)
+  }
   if (b?.action === 'send') {
     const r = sendQuickToCap(Number(b.id), { original: b?.original, mine: b?.mine, note_id: b?.note_id ? Number(b.note_id) : null, feedback: typeof b?.feedback === 'string' ? b.feedback : undefined })
     return 'error' in r ? NextResponse.json(r, { status: 400 }) : NextResponse.json(r)

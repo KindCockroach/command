@@ -84,6 +84,27 @@ export function owedWork(today = todayCT()): Owed[] {
 
 // Dec 4: posts waiting on her yes, per account. Approve sends her to that account to approve them there.
 export type PostsToApprove = { account_id: string; handle: string; count: number; questions: number; posts: { id: number; title: string; question: boolean }[] }
+// Dec 4: ONE queue in the order to approve them: on the calendar soonest first (overdue at the top),
+// then anything Cap is waiting on her for, then the rest (newest first).
+export type ApproveRow = { id: number; title: string; account_id: string; handle: string; date: string | null; waiting: boolean; question: boolean; why: string }
+export function approveQueue(): ApproveRow[] {
+  const db = readDb()
+  const live = new Map((db.brand_accounts ?? []).filter(a => (a.status === 'active' || a.status === 'restricted') && !a.mirrors_account_id && a.id !== 'aimomatwork').map(a => [a.id, a.handle]))
+  const due = new Map<number, string>()
+  for (const i of db.calendar_items ?? []) { const d = due.get(i.content_id); if (!d || i.date < d) due.set(i.content_id, i.date) }
+  const waitingOn = new Set((db.handoffs ?? []).filter(h => h.status === 'open' && (h.to === 'mandi' || h.from === 'cap') && h.content_id).map(h => h.content_id!))
+  const today = new Date(Date.now() - 6 * 3600000).toISOString().slice(0, 10)
+  const rows = db.content.filter(c => c.account_id && live.has(c.account_id) && (c.status === 'ready' || c.status === 'held')).map(c => {
+    const date = due.get(c.id) ?? (c.scheduled_at ? c.scheduled_at.slice(0, 10) : null)
+    const waiting = waitingOn.has(c.id)
+    const question = (c.open_questions?.length ?? 0) > 0
+    const nd = (x: string) => new Date(x + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })
+    const why = date ? (date < today ? `Overdue (was due ${nd(date)})` : date === today ? 'Due today' : `Due ${nd(date)}`) : waiting ? 'Cap is waiting on you' : question ? 'Has a question for you' : 'Not on the calendar yet'
+    return { id: c.id, title: c.title || 'Untitled', account_id: c.account_id!, handle: live.get(c.account_id!)!, date, waiting, question, why }
+  })
+  const rank = (r: ApproveRow) => r.date ? 0 : r.waiting ? 1 : r.question ? 2 : 3
+  return rows.sort((a, b) => rank(a) - rank(b) || (a.date ?? '').localeCompare(b.date ?? '') || b.id - a.id)
+}
 export function postsToApprove(): PostsToApprove[] {
   const db = readDb()
   const live = (db.brand_accounts ?? []).filter(a => (a.status === 'active' || a.status === 'restricted') && !a.mirrors_account_id && a.id !== 'aimomatwork')
@@ -94,7 +115,7 @@ export function postsToApprove(): PostsToApprove[] {
   }).filter(x => x.count > 0).sort((a, b) => b.count - a.count)
 }
 
-export function getApprovals(): { items: Approval[]; counts: Record<string, number>; total: number; owed: Owed[]; gap: GapItem[]; posts: PostsToApprove[] } {
+export function getApprovals(): { items: Approval[]; counts: Record<string, number>; total: number; owed: Owed[]; gap: GapItem[]; posts: PostsToApprove[]; queue: ApproveRow[] } {
   const db = readDb()
   const items: Approval[] = []
   const handle = new Map(getAllBrandAccounts().map(a => [a.id, a.handle]))
@@ -241,5 +262,5 @@ export function getApprovals(): { items: Approval[]; counts: Record<string, numb
     ...items.filter(i => i.source !== 'health').sort((a, b) => String(a.at).localeCompare(String(b.at))).map(i => ({ label: i.title, who: `You (from ${i.from})`, moves: i.moves ?? '', view: i.view })),
   ]
   const posts = postsToApprove()
-  return { items, counts, total: total + posts.reduce((n, p) => n + p.count, 0), owed, gap, posts }
+  return { items, counts, total: total + posts.reduce((n, p) => n + p.count, 0), owed, gap, posts, queue: approveQueue() }
 }

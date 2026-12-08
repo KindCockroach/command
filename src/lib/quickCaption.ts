@@ -7,7 +7,7 @@
 // Sound = a song only when ticked, from the A8 music field ("trending" only with the scout's source + date).
 // Always creates a normal card (status ready). "Post it" marks it published AND puts it on today's
 // calendar for that account, so Cap counts it toward the week and assesses it with the winners.
-import { readDb, writeDb, createContent, updateContent, branchOfAccount, createNote, updateNote, type ContentPiece, type BranchId } from './db'
+import { readDb, writeDb, createContent, updateContent, branchOfAccount, createNote, updateNote, logActivity, type ContentPiece, type BranchId } from './db'
 import { openHandoff } from './handoffs'
 import { learnFromEdits } from './learn'
 import { fableText } from './fable'
@@ -260,4 +260,61 @@ export function sendQuickToCap(id: number, opts: { original?: Fields; mine?: Fie
     ].filter(Boolean).join('\n') })
   updateContent(id, { notes: `${c.notes ?? ''}\nSent to Cap from Quick Caption (${todayCT()}).`.trim() })
   return { ok: true, handoff_id: h.id }
+}
+
+// ── Dec 4: "Schedule" — Cap answers right away with the day and time it fits, and puts it there. ──
+// She made it herself, so it skips approval: the card goes straight to scheduled, on that account's
+// calendar. Day: the account's next empty planned slot (Cap's placeholder) in the next 3 weeks, else the
+// next day that account has nothing on the calendar. Time: that slot's time, else the time this account
+// usually goes out on the calendar, else the hour she usually posts on it, else 7 PM (said so).
+const nice = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })
+const niceTime = (t: string) => { const [h, m] = t.split(':').map(Number); return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}` }
+const mode = (xs: string[]) => { const m = new Map<string, number>(); for (const x of xs) m.set(x, (m.get(x) ?? 0) + 1); return [...m.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null }
+
+export function scheduleQuick(id: number, opts: { original?: Fields; mine?: Fields; note_id?: number | null } = {}):
+  { ok: true; date: string; time: string; when: string; why: string; calendar_id: string; card: ContentPiece } | { error: string } {
+  const db = readDb()
+  const c = db.content.find(x => x.id === id)
+  if (!c) return { error: 'That card isn’t in RISE any more.' }
+  if (!c.account_id) return { error: 'Pick the account first.' }
+  const acct = (db.brand_accounts ?? []).find(a => a.id === c.account_id)
+  const handle = acct?.handle ?? c.account_id
+  const today = todayCT()
+  db.calendar_items ??= []; db.next_calendar_id ??= 1
+  const mine = db.calendar_items.filter(i => i.account_id === c.account_id)
+  // Time she usually posts here: calendar times first, then the hour of her published posts (Central).
+  const calTime = mode(mine.map(i => i.time).filter((t): t is string => !!t && /^\d{2}:\d{2}$/.test(t)))
+  const pubHour = mode(db.content.filter(x => x.account_id === c.account_id && x.published_at && x.id !== id)
+    .map(x => String(new Date(Date.parse(x.published_at!) - 6 * 3600000).getUTCHours()).padStart(2, '0') + ':00'))
+  const byId = new Map(db.content.map(x => [x.id, x]))
+  let item = mine.find(i => i.content_id === id && i.date >= today)
+  let why = ''
+  if (item) why = 'It was already on the calendar.'
+  if (!item) {
+    const slot = mine.filter(i => i.slot === 'post' && i.date >= today && i.date <= addDays(today, 21)).sort((a, b) => a.date.localeCompare(b.date))
+      .find(i => { const x = byId.get(i.content_id); return x && x.id !== id && x.river_source === 'cap-plan' && !x.script && !x.media_url && !(x.media_urls ?? []).length && (x.status === 'idea' || x.status === 'in_progress') })
+    if (slot) {
+      const blank = byId.get(slot.content_id)!
+      blank.status = 'archived'; blank.notes = `${blank.notes ?? ''}\nCap gave this slot to Mandi's Quick Caption card #${id}.`.trim()
+      slot.content_id = id; item = slot
+      why = `It takes the next empty planned ${handle} slot.`
+    } else {
+      const taken = new Set(mine.map(i => i.date))
+      let d = addDays(today, 1)
+      for (let k = 0; k < 21 && taken.has(d); k++) d = addDays(d, 1)
+      const plan = (db.plans ?? []).find(p => p.level === 'weekly' && p.status === 'approved' && p.weekly?.account_id === c.account_id && p.period_start <= d && p.period_end >= d)
+      item = { id: `cal_${db.next_calendar_id++}`, date: d, branch_id: (branchOfAccount(acct) ?? 'joyful_media') as BranchId, account_id: c.account_id, content_id: id, plan_id: plan?.id ?? null, slot: 'post', time: null, created_at: new Date().toISOString() } as NonNullable<typeof db.calendar_items>[number]
+      db.calendar_items.push(item)
+      why = `No empty planned slot, so it goes on the next day ${handle} has nothing posting.`
+    }
+  }
+  const time = item.time && /^\d{2}:\d{2}$/.test(item.time) ? item.time : calTime ?? pubHour ?? '19:00'
+  const timeWhy = item.time ? '' : calTime ? ` ${niceTime(time)} is when ${handle} usually goes out.` : pubHour ? ` ${niceTime(time)} is when you usually post on ${handle}.` : ' No usual time for this account yet, so 7:00 PM.'
+  item.time = time
+  writeDb(db)
+  learnFromHerEdit(id, opts.original, opts.mine, opts.note_id)
+  const card = updateContent(id, { status: 'scheduled', scheduled_at: `${item.date}T${time}`, notes: `${c.notes ?? ''}\nScheduled from Quick Caption (skips approval: Mandi made it): ${item.date} ${time}.`.trim() })!
+  const when = `${nice(item.date)} at ${niceTime(time)}`
+  logActivity({ type: 'plan', title: `Cap scheduled “${cut(c.title, 60)}”`, detail: `${when} on ${handle}. ${why}`, icon: '🗓️', source: 'cap', account_id: c.account_id, content_id: id })
+  return { ok: true, date: item.date, time, when, why: `${why}${timeWhy}`.trim(), calendar_id: item.id, card }
 }

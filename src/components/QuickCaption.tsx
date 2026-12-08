@@ -5,7 +5,8 @@
 // already saved as a ready card; she can edit it, copy it, and "Post it" (published + today's calendar).
 // Dec 2: her raw context is banked in Notes on every run. While she edits, a live check (after each pause)
 // says what changed, how it got better, and EXACTLY where it tangled. "Review" = Ed's full read + an improved
-// revision of HER revision. "Send to Cap" = Cap places + schedules it. Post it / Send to Cap teach every
+// revision of HER revision. "Schedule" (Dec 4) = Cap answers at once with the day + time and puts it on
+// that account's calendar, skipping approval (she made it). Post it / Send to Cap teach every
 // writer from her edit (voice lessons). Nothing here moves the page while she types.
 // Dec 2: several photos at once (up to 10, a carousel): pick or drop them together, add more, remove any.
 // Ed reads them all, in order; it's one card. A video stays one at a time (it gets transcribed).
@@ -239,6 +240,16 @@ export default function QuickCaption() {
     if (r?.card) { setRes(v => v ? { ...v, card: r.card } : v); setPosted(true); window.dispatchEvent(new Event('rise-data-changed')) }
     else setError(r?.error || 'Couldn’t mark it posted. Try again.')
   }
+  const [sched, setSched] = useState<{ when: string; why: string } | null>(null)
+  const schedule = async () => {
+    if (!res) return
+    setSending(true); setError('')
+    await flush()
+    const r = await fetch('/api/quick-caption', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'schedule', id: res.card.id, original: orig, mine, note_id: res.note_id }) }).then(x => x.json()).catch(() => null)
+    setSending(false)
+    if (r?.ok) { setSched({ when: r.when, why: r.why }); setSent(true); setRes(v => v ? { ...v, card: r.card } : v); window.dispatchEvent(new Event('rise-data-changed')) }
+    else setError(r?.error || 'Cap couldn’t schedule it. Try again.')
+  }
   const sendToCap = async () => {
     if (!res) return
     setSending(true); setError('')
@@ -398,10 +409,13 @@ export default function QuickCaption() {
           <div className="qc-actions">
             {ed.description !== '' && <button type="button" className="rp-pill rp-secondary" onClick={copy}>{copied ? <CheckCircle2 size={14} /> : <Copy size={14} />} {copied ? 'Copied' : 'Copy caption'}</button>}
             <button type="button" className="rp-pill rp-secondary" disabled={reviewing} onClick={runReview}>{reviewing ? <><Loader2 size={14} className="qc-spin" /> Reviewing…</> : <><Sparkles size={14} /> Review</>}</button>
-            <button type="button" className="rp-pill rp-secondary" disabled={sent || sending || posted} onClick={sendToCap}>{sent ? <><CheckCircle2 size={14} /> Sent to Cap</> : sending ? <><Loader2 size={14} className="qc-spin" /> Sending…</> : <><CalendarPlus size={14} /> Send to Cap</>}</button>
           </div>
-          <button type="button" className="qc-go" disabled={posted} onClick={postIt}>{posted ? <><CheckCircle2 size={16} /> Posted · on today’s calendar</> : <><Send size={16} /> Post it</>}</button>
-          <p className="qc-sub">Saved as a ready card (#{res.card.id}){res.note_id ? ` · your words saved to Note #${res.note_id}` : ''}. <b>Review</b>: Ed’s read on your edit plus an improved version of yours. <b>Send to Cap</b>: he places and schedules it. <b>Post it</b>: you posted it now; it goes on today’s calendar. Both teach the writers from your edits.</p>
+          <div className="qc-actions qc-two">
+            <button type="button" className="qc-go qc-sched" disabled={sent || sending || posted} onClick={schedule}>{sent ? <><CheckCircle2 size={16} /> Scheduled</> : sending ? <><Loader2 size={16} className="qc-spin" /> Cap is finding the slot…</> : <><CalendarPlus size={16} /> Schedule</>}</button>
+            <button type="button" className="qc-go" disabled={posted} onClick={postIt}>{posted ? <><CheckCircle2 size={16} /> Posted · on today’s calendar</> : <><Send size={16} /> Post it</>}</button>
+          </div>
+          {sched && <p className="qc-sched-msg" role="status"><b>Cap: it fits {sched.when}.</b> {sched.why} It’s on the calendar and the account as scheduled (no approval needed: you made it).</p>}
+          <p className="qc-sub">Saved as a ready card (#{res.card.id}){res.note_id ? ` · your words saved to Note #${res.note_id}` : ''}. <b>Review</b>: Ed’s read on your edit plus an improved version of yours. <b>Schedule</b>: Cap tells you the day and time and puts it there, no approval needed. <b>Post it</b>: you posted it now; it goes on today’s calendar. Both teach the writers from your edits.</p>
         </div>
       )}
     </section>
