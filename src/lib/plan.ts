@@ -18,6 +18,8 @@ import { formatMinutes, filmBudget, filmMinutes, latestHours, ADMIN_BASE_MINUTES
 import { hasVideo, needsFilming, isLongformAccount } from './shootList'
 import { effectiveUpload } from './cardMedia'
 import { quoteFormatFor } from './quotes'
+import { guardHers, markHers, keepHersOn, logHersMoved, isHers } from './herPosts'
+import { assignJobs, enforceSlotCta } from './capCampaign'
 
 // ── dates (plain YYYY-MM-DD math in UTC so it never drifts with the server's timezone) ──
 const DAY = 86400000
@@ -122,7 +124,7 @@ export function proposeMonthly(from = todayStr(), branches: BranchId[] = BRANCH_
 const cadenceWords = (n: number) => n >= 7 ? '1–2 a day' : n >= 3 ? 'every 2–3 days' : n === 2 ? 'twice a week' : n === 1 ? 'once a week' : 'paused this week'
 
 // The old fixed counts. Still the fallback when Mandi hasn't given her hours.
-function baseChannels(a: { id: string; handle: string }): { format: string; per_week: number }[] {
+export function baseChannels(a: { id: string; handle: string }): { format: string; per_week: number }[] {
   const k = `${a.id} ${a.handle}`.toLowerCase().replace(/[^a-z0-9 ]/g, '')
   let channels: { format: string; per_week: number }[]
   if (k.includes('medium')) channels = [{ format: 'long-form article', per_week: 1 }]
@@ -170,7 +172,7 @@ function weeklyBody(a: { id: string; handle: string }, branch: BranchId, factor:
 
 // How much to scale filmed counts across ALL accounts this round, from her hours (A4) and footage on hand.
 // Protected slots are paid for first. null = no hours given, so the old counts stand.
-function capacityFactor(accounts: { id: string; handle: string }[]): { factor: number | null; basis: string } {
+export function capacityFactor(accounts: { id: string; handle: string }[]): { factor: number | null; basis: string } {
   const hours = latestHours()
   if (hours === null) return { factor: null, basis: '' }
   let protectedMin = 0, flexMin = 0
@@ -241,10 +243,13 @@ export function proposeWeekly(): { plans: Plan[]; skipped: string[] } {
   return { plans: made, skipped }
 }
 
+// The Monday (Central) of this week: the week a hand edit overrides Cap 6 for.
+const mondayStr = () => { const d = new Date(Date.now() - 6 * 3600000).toISOString().slice(0, 10); const dow = new Date(toMs(d)).getUTCDay(); return addDays(d, -((dow + 6) % 7)) }
+
 export function getPlans(): Plan[] { return (readDb().plans ?? []).filter(p => p.status !== 'superseded') }
 
 // Apply new per-week counts to a weekly plan and keep its one-line summary truthful.
-function applyChannels(p: Plan, channels: { format: string; per_week: number }[]) {
+export function applyChannels(p: Plan, channels: { format: string; per_week: number }[]) {
   if (!p.weekly) return
   p.weekly.channels = channels.map(c => ({ format: String(c.format), per_week: Math.max(0, Math.round(Number(c.per_week) || 0)) }))
   const total = p.weekly.channels.reduce((n, c) => n + c.per_week, 0)
@@ -258,7 +263,7 @@ function applyChannels(p: Plan, channels: { format: string; per_week: number }[]
 export function approvePlan(id: string, channels?: { format: string; per_week: number }[] | null): Plan | null {
   const db = readDb()
   const p = (db.plans ?? []).find(x => x.id === id); if (!p || p.status === 'superseded') return null
-  if (channels && Array.isArray(channels)) applyChannels(p, channels)
+  if (channels && Array.isArray(channels)) { applyChannels(p, channels); if (p.weekly) p.weekly.mandi_override_week = mondayStr() }
   p.status = 'approved'; p.approved_at = new Date().toISOString(); p.updated_at = p.approved_at
   writeDb(db); return p
 }
@@ -329,7 +334,7 @@ export function editPlan(id: string, patch: { channels?: { format: string; per_w
   const db = readDb()
   const p = (db.plans ?? []).find(x => x.id === id); if (!p || p.status === 'superseded') return null
   if (patch.summary) p.summary = patch.summary
-  if (p.weekly && patch.channels) applyChannels(p, patch.channels)
+  if (p.weekly && patch.channels) { applyChannels(p, patch.channels); p.weekly.mandi_override_week = mondayStr() }   // Dec 8: her change sticks for this week (Cap 6 leaves it)
   if (p.monthly) { if (patch.goals) p.monthly.goals = patch.goals; if (patch.priorities) p.monthly.priorities = patch.priorities }
   p.status = 'proposed'; p.approved_at = null; p.updated_at = new Date().toISOString()
   writeDb(db); return p
@@ -352,8 +357,11 @@ export function getCalendar(from: string, to: string): CalendarView[] {
 }
 
 // Take an item off the calendar. Only the calendar entry goes; the content card stays in Content Day.
-export function removeCalendarItem(id: string): boolean {
+// Dec 8: an automatic path (by !== 'mandi') can never take one of her requested posts off (herPosts.guardHers).
+export function removeCalendarItem(id: string, by: string = 'mandi'): boolean {
   const db = readDb()
+  const it = (db.calendar_items ?? []).find(i => i.id === id)
+  if (it && !guardHers(it.content_id, 'drop', by, db).ok) return false
   const before = (db.calendar_items ?? []).length
   db.calendar_items = (db.calendar_items ?? []).filter(i => i.id !== id)
   if (db.calendar_items.length === before) return false
@@ -368,6 +376,7 @@ export function moveCalendarItem(id: string, date: string, time: string | null =
   const db = readDb()
   const it = (db.calendar_items ?? []).find(i => i.id === id); if (!it) return null
   it.date = date; it.time = time
+  markHers(it.content_id, db)   // Dec 8: she put it on that date herself, so it's hers (Decision 3)
   writeDb(db); return it
 }
 
@@ -381,7 +390,7 @@ export function bumpCalendarItem(id: string, date: string): CalendarItem | null 
   writeDb(db); return it
 }
 
-export function generateCalendar(from = todayStr(), days = 14): { created: number; reused: number; moved: number; dropped: string[]; held: string[]; window: [string, string] } {
+export function generateCalendar(from = todayStr(), days = 14): { created: number; reused: number; moved: number; dropped: string[]; held: string[]; window: [string, string]; hers_placed: number; hers_moved: string[] } {
   const to = addDays(from, days - 1)
   const cfg = getPlanConfig()
   const db0 = readDb()
@@ -414,9 +423,12 @@ export function generateCalendar(from = todayStr(), days = 14): { created: numbe
   const load: Record<string, number> = {}
   const placed: Need[] = [], dropped: string[] = []
   let moved = 0
+  // Dec 8 Part B: no posts on a day she said she's out (the Reset and the episode stay put).
+  const outDays = new Set(db0.week_capacity?.out_days ?? [])
+  const lightWeek = (d: string) => !!db0.week_capacity?.light_week && weekOfDate(d) === db0.week_capacity.week_start
   for (const n of needs) {
     let d = n.date
-    while (d <= to && (load[d] ?? 0) >= cfg.day_capacity && n.slot === 'post') d = addDays(d, 1)
+    while (d <= to && n.slot === 'post' && ((load[d] ?? 0) >= cfg.day_capacity || outDays.has(d))) d = addDays(d, 1)
     if (d > to) { dropped.push(`${n.label} (${n.date}): no room in this window`); continue }
     if (d !== n.date) moved++
     load[d] = (load[d] ?? 0) + 1
@@ -462,10 +474,13 @@ export function generateCalendar(from = todayStr(), days = 14): { created: numbe
     let card: ContentPiece | undefined
     const qf = n.slot === 'post' ? quoteFormatFor(n.format) : null
     if (n.slot === 'post') {
-      const open = readDb().content.filter(c => c.account_id === n.account_id && (c.status === 'idea' || c.status === 'in_progress') && !usedContent.has(c.id) && !c.scheduled_at)
+      // Dec 8: in a light week a filmed slot takes footage already on hand first.
+      const onHand = fm && lightWeek(n.date) ? readDb().content.find(c => c.account_id === n.account_id && !['published', 'archived'].includes(c.status) && hasVideo(c) && !usedContent.has(c.id) && !isHers(c)) : undefined
+      if (onHand) { card = onHand; reused++ }
+      const open = readDb().content.filter(c => c.account_id === n.account_id && (c.status === 'idea' || c.status === 'in_progress') && !usedContent.has(c.id) && !c.scheduled_at && !isHers(c))
       // A7: a quote slot takes a ready quote card first (her ideas from Notes she approved); other slots leave those for quote slots.
       const fresh = qf ? (open.find(c => c.quote?.text && c.quote_format === qf) ?? open.find(c => c.quote?.text && c.quote_format !== 'film') ?? open.find(c => !c.quote)) : (open.find(c => !c.quote || c.quote_format === 'film') ?? open[0])
-      if (fresh) { card = fresh; reused++ }
+      if (!card && fresh) { card = fresh; reused++ }
     }
     if (!card) {
       card = createContent({
@@ -484,7 +499,12 @@ export function generateCalendar(from = todayStr(), days = 14): { created: numbe
   db.calendar_items ??= []; db.next_calendar_id ??= 1
   const now = new Date().toISOString()
   for (const o of out) db.calendar_items.push({ ...o, id: `cal_${db.next_calendar_id++}`, created_at: now })
+  // Dec 8 · Decision 3: every post she asked for is on the calendar. A full day moves hers to the next open day; never dropped.
+  const hers = keepHersOn(db, from)
+  // Dec 8 · Part D: each post's job (invite or value) from the plan's invite share.
+  assignJobs(db, from, to)
   writeDb(db)
+  logHersMoved(hers.moved)
   // New slots get a real title, a hook, Cap's job pick and what to film (Ed, one at a time, in the background).
   const fresh = out.map(o => o.content_id)
   // A7: a quote slot gets its quote first (Ed: her words from Notes or the Well, else written in her voice, labeled).
@@ -498,11 +518,13 @@ export function generateCalendar(from = todayStr(), days = 14): { created: numbe
       await m.fillCardBasics(id).catch(() => null)
       // The whole post up front: captions (with the one call to action) and, for a video, its song.
       await (await import('./cap')).prewriteCard(id).catch(() => null)
+      enforceSlotCta(id)   // the backstop: an invite slot carries the campaign CTA, a value slot doesn't
     }
   }).catch(() => null)
   if (held.length) logActivity({ type: 'plan', title: `Cap held ${held.length} filmed slot${held.length === 1 ? '' : 's'} to fit your hours`, detail: held.join('; '), icon: '🗓️', source: 'cap' })
-  return { created, reused, moved, dropped, held, window: [from, to] }
+  return { created, reused, moved: moved + hers.moved.length, dropped, held, window: [from, to], hers_placed: hers.placed.length, hers_moved: hers.moved }
 }
+const weekOfDate = (d: string) => { const dow = (new Date(toMs(d)).getUTCDay() + 6) % 7; return addDays(d, -dow) }
 
 // ── retire the Nov 11 quotas into the first approved weekly plan ─────────────────
 export function retireCadenceGoals(opts: { dryRun: boolean }) {

@@ -1,4 +1,5 @@
 'use client'
+import CapReport from './CapReport'
 import { useState, useEffect, useCallback } from 'react'
 import { Target, Plus, Loader2, Trash2, Pause, Play, Pencil, X, Save, Flame, ChevronLeft, ChevronRight, Clock, Sparkles, CalendarPlus, Lightbulb } from 'lucide-react'
 import type { BrandAccount, ContentPiece, CalendarEvent, EventKind } from '@/lib/db'
@@ -174,6 +175,8 @@ function ScheduleCalendar({ goals, accounts }: { goals: GoalRow[]; accounts: Bra
 
   return (
     <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderTop: '3px solid #5a4fcf', borderRadius: '14px', padding: '18px' }}>
+      {/* Dec 8: the live scoreboard (seats, listeners) with where each number came from */}
+      <div style={{ marginBottom: 16 }}><CapReport /></div>
       {/* Header: live clock + month nav */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', marginBottom: '14px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>

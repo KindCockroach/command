@@ -36,6 +36,7 @@ import WinnersPanel from './WinnersPanel'
 import PlanPanel from './PlanPanel'
 import { Archive, Brain, Sun, Moon, LayoutGrid, Home as HomeIcon, CheckSquare, Clapperboard, CalendarDays, MoreHorizontal } from 'lucide-react'
 import HomeChat from './HomeChat'
+import CapReport from './CapReport'
 import AgentsRoster from './AgentsRoster'
 import Banner from './glow/Banner'
 import { showRecord, parseRecord } from '@/lib/openRecord'
@@ -56,7 +57,7 @@ const stack = (...n: React.ReactNode[]) => <div style={{ display: 'flex', flexDi
 
 const TABS: Tab[] = [
   { id: 'home', label: 'Home', sub: 'Talk to Her, Man or Cap. Start here; RISE AI always brings you back.', subs: [
-    { id: 'chat', label: 'Chat', keep: true, render: () => stack(<QuickCaption key="qc" />, <HomeChat key="chat" />) },
+    { id: 'chat', label: 'Chat', keep: true, render: () => stack(<CapReport key="cap" compact />, <QuickCaption key="qc" />, <HomeChat key="chat" />) },
     { id: 'board', label: 'My board', old: 'Daily Command', keep: true, render: () => <HomeScreen /> },
   ] },
   { id: 'approve', label: 'Approve', sub: 'Everything waiting on your yes, in one list.', subs: [

@@ -46,7 +46,7 @@ export type CapacityEstimate = {
   admin: { minutes: number; reset_week: boolean; asks: number }
   total_minutes: number
   hours: { film: number; approvals: number; admin: number; total: number }
-  answer: { hours: number; saved_at: string; short_by_minutes: number; handoff_id?: string | null } | null
+  answer: { hours: number; saved_at: string; short_by_minutes: number; handoff_id?: string | null; out_days?: string[]; light_week?: boolean; note?: string | null } | null
   question: string
 }
 
@@ -81,23 +81,25 @@ export function estimateWeek(today = todayCT()): CapacityEstimate {
   const total = filmMin + approvalsMin + adminMin
   const hours = { film: toHours(filmMin), approvals: toHours(approvalsMin), admin: toHours(adminMin), total: toHours(total) }
   const saved = db.week_capacity?.week_start === start ? db.week_capacity : null
-  const question = `This week needs ${fmtM(filmMin)} of filming (${items.length} card${items.length === 1 ? '' : 's'}), ${approvals} approval${approvals === 1 ? '' : 's'} (${fmtM(approvalsMin)}) and ${fmtM(adminMin)} of admin${resetWeek ? ', with a Reset this week' : ''}. That’s ${fmtM(total)} in all. Where can you fit it? How many hours can you really give it?`
+  const question = `This week needs ${fmtM(filmMin)} of filming (${items.length} card${items.length === 1 ? '' : 's'}), ${approvals} approval${approvals === 1 ? '' : 's'} (${fmtM(approvalsMin)}) and ${fmtM(adminMin)} of admin${resetWeek ? ', with a Reset this week' : ''}. That’s ${fmtM(total)} in all. How many hours can you really give it, any days you’re out, and is it a light week?`
   return {
     week_start: start, week_end: end,
     film: { minutes: filmMin, cards: items.length, items },
     approvals: { minutes: approvalsMin, count: approvals },
     admin: { minutes: adminMin, reset_week: resetWeek, asks },
     total_minutes: total, hours,
-    answer: saved ? { hours: saved.hours, saved_at: saved.saved_at, short_by_minutes: Math.max(0, total - Math.round(saved.hours * 60)), handoff_id: saved.handoff_id ?? null } : null,
+    answer: saved ? { hours: saved.hours, saved_at: saved.saved_at, short_by_minutes: Math.max(0, total - Math.round(saved.hours * 60)), handoff_id: saved.handoff_id ?? null, out_days: saved.out_days ?? [], light_week: !!saved.light_week, note: saved.note ?? null } : null,
     question,
   }
 }
 
-/** Mandi answers: store this week's capacity. If short, hand off to Cap to move the overflow. */
-export function saveCapacity(hours: number): { estimate: CapacityEstimate; handoff: Handoff | null } {
+/** Mandi answers: store this week's capacity (Dec 8 Part B: plus the days she's out, a light week and her words).
+ *  If short, hand off to Cap to move the overflow. */
+export function saveCapacity(hours: number, frame: { out_days?: string[]; light_week?: boolean; note?: string | null } = {}): { estimate: CapacityEstimate; handoff: Handoff | null } {
   const est = estimateWeek()
   const db = readDb()
-  db.week_capacity = { week_start: est.week_start, hours, saved_at: new Date().toISOString(), needed_minutes: est.total_minutes, handoff_id: null }
+  db.week_capacity = { week_start: est.week_start, hours, saved_at: new Date().toISOString(), needed_minutes: est.total_minutes, handoff_id: null,
+    out_days: (frame.out_days ?? []).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)), light_week: !!frame.light_week, note: frame.note ?? null }
   writeDb(db)
   const short = est.total_minutes - Math.round(hours * 60)
   let h: Handoff | null = null

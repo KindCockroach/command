@@ -17,6 +17,7 @@ import { ROLE_LINES } from './roles'
 import { campaignWeek } from './trendPick'
 import { weekStart } from './capacity'
 import { withHashtags } from './hashtags'
+import { isBlankCapSlot } from './herPosts'
 
 export type QuickWants = { caption: boolean; hashtags: boolean; onscreen: boolean; cta: boolean; sound: boolean }
 export type QuickInput = { context: string; wants: QuickWants; mediaUrl?: string; mediaUrls?: string[]; mediaType?: string; frames?: string[]; transcript?: string; accountId?: string }
@@ -277,6 +278,7 @@ export function scheduleQuick(id: number, opts: { original?: Fields; mine?: Fiel
   const c = db.content.find(x => x.id === id)
   if (!c) return { error: 'That card isn’t in RISE any more.' }
   if (!c.account_id) return { error: 'Pick the account first.' }
+  c.mandi_requested = true   // Dec 8 · Decision 3: her Quick Caption post stays on the schedule
   const acct = (db.brand_accounts ?? []).find(a => a.id === c.account_id)
   const handle = acct?.handle ?? c.account_id
   const today = todayCT()
@@ -292,7 +294,7 @@ export function scheduleQuick(id: number, opts: { original?: Fields; mine?: Fiel
   if (item) why = 'It was already on the calendar.'
   if (!item) {
     const slot = mine.filter(i => i.slot === 'post' && i.date >= today && i.date <= addDays(today, 21)).sort((a, b) => a.date.localeCompare(b.date))
-      .find(i => { const x = byId.get(i.content_id); return x && x.id !== id && x.river_source === 'cap-plan' && !x.script && !x.media_url && !(x.media_urls ?? []).length && (x.status === 'idea' || x.status === 'in_progress') })
+      .find(i => { const x = byId.get(i.content_id); return x && x.id !== id && isBlankCapSlot(x) })
     if (slot) {
       const blank = byId.get(slot.content_id)!
       blank.status = 'archived'; blank.notes = `${blank.notes ?? ''}\nCap gave this slot to Mandi's Quick Caption card #${id}.`.trim()

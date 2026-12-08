@@ -10,6 +10,7 @@
 // exception). The bulk fix runs as a Cap → Ed handoff after a backup of db.json.
 
 import { directionsText } from './capPieces'
+import { slotJobText } from './capCampaign'
 import { readDb, updateContent, getBrandAccount, backupDb, type ContentPiece, type Handoff } from './db'
 import { craftFor, HOOK_RULES } from './craft'
 import { fableText } from './fable'
@@ -84,7 +85,7 @@ Reply ONLY with JSON: {"title":"","hook":"","job":"","job_why":"","caption":"","
       input: `NEEDED: ${[needTitle && 'title', needHook && 'hook', needJob && 'job', needCaption && 'caption', needFilm && 'film'].filter(Boolean).join(', ')}
 THE CARD #${c.id} (${c.type}, ${c.status}):
 Title: ${c.title}
-${c.onscreen_text ? `On-screen: ${c.onscreen_text}\n` : ''}${c.script ? `Script: ${cut(c.script, 2500)}\n` : ''}${c.description ? `Caption: ${cut(c.description, 1500)}\n` : ''}${c.transcript ? `Transcript: ${cut(c.transcript, 1500)}\n` : ''}${c.notes ? `Notes: ${cut(c.notes, 800)}\n` : ''}${c.source_context ? `Context: ${cut(c.source_context, 600)}` : ''}${(() => { const d = directionsText(c.account_id); return d ? `\n\n${d}` : '' })()}` }))
+${c.onscreen_text ? `On-screen: ${c.onscreen_text}\n` : ''}${c.script ? `Script: ${cut(c.script, 2500)}\n` : ''}${c.description ? `Caption: ${cut(c.description, 1500)}\n` : ''}${c.transcript ? `Transcript: ${cut(c.transcript, 1500)}\n` : ''}${c.notes ? `Notes: ${cut(c.notes, 800)}\n` : ''}${c.source_context ? `Context: ${cut(c.source_context, 600)}` : ''}${(() => { const d = directionsText(c.account_id); return d ? `\n\n${d}` : '' })()}${(() => { const j = slotJobText(c.id); return j ? `\n\n${j}` : '' })()}` }))
   } catch (e) { return { filled: [], error: e instanceof Error ? e.message : 'no answer' } }
 
   const patch: Partial<ContentPiece> = {}

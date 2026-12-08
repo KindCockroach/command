@@ -46,7 +46,7 @@ export default function BriefPage() {
   const [learning, setLearning] = useState<{ text?: string; ask?: boolean; question?: string } | null>(null)
   const [kidsAnswer, setKidsAnswer] = useState('')
   const [inboxLoaded, setInboxLoaded] = useState(false)
-  const [week, setWeek] = useState<{ question: string; hours: { film: number; approvals: number; admin: number; total: number }; answer: { hours: number; short_by_minutes: number } | null } | null>(null) // Phase 8 A4
+  const [week, setWeek] = useState<{ question: string; hours: { film: number; approvals: number; admin: number; total: number }; answer: { hours: number; short_by_minutes: number; out_days?: string[]; light_week?: boolean } | null } | null>(null) // Phase 8 A4 (+ Dec 8 week frame)
   const [hoursAnswer, setHoursAnswer] = useState('')
   const [weekMsg, setWeekMsg] = useState<string | null>(null)
   const [spendLine, setSpendLine] = useState<string | null>(null) // Phase 8 A0: shows once RISE passes 80% of its monthly AI cap
@@ -165,15 +165,17 @@ export default function BriefPage() {
                 <p style={{ fontSize: '14.5px', color: '#4A3F35', lineHeight: 1.45 }}>
                   The week needs about {week.hours.total} h (filming {week.hours.film}, approvals {week.hours.approvals}, admin {week.hours.admin}). You gave it {week.answer.hours} h.{' '}
                   {week.answer.short_by_minutes > 0 ? 'That’s short, so Cap moves the overflow to next week. Nothing gets dropped; the moves show in Activity.' : 'It fits.'}
+                  {week.answer.out_days?.length ? ` You’re out ${week.answer.out_days.map(d => new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' })).join(', ')}: no posts those days.` : ''}
+                  {week.answer.light_week ? ' A light week: Cap plans lighter and uses footage you have first.' : ''}
                   {' '}<button onClick={() => setWeek({ ...week, answer: null })} style={{ border: 'none', background: 'none', color: '#B5784E', fontWeight: 700, fontSize: '13px', cursor: 'pointer', padding: 0 }}>Change</button>
                 </p>
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                   <p style={{ fontSize: '14.5px', color: '#4A3F35', lineHeight: 1.45 }}>{week.question}</p>
                   <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                    <input inputMode="decimal" value={hoursAnswer} onChange={e => setHoursAnswer(e.target.value)} placeholder="hours" style={{ width: 90, fontSize: '16px', padding: '9px 12px', borderRadius: '10px', border: '1px solid rgba(168,147,126,0.4)', background: '#fff', color: '#2E241D', fontFamily: 'inherit' }} />
-                    <button disabled={!hoursAnswer.trim() || !Number.isFinite(Number(hoursAnswer))} onClick={async () => {
-                      const d = await fetch('/api/capacity', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ hours: Number(hoursAnswer) }) }).then(r => r.json()).catch(() => null)
+                    <input value={hoursAnswer} onChange={e => setHoursAnswer(e.target.value)} placeholder="e.g. 6 hours, out Thursday, light week" style={{ flex: 1, minWidth: 0, fontSize: '16px', padding: '9px 12px', borderRadius: '10px', border: '1px solid rgba(168,147,126,0.4)', background: '#fff', color: '#2E241D', fontFamily: 'inherit' }} />
+                    <button disabled={!/\d/.test(hoursAnswer)} onClick={async () => {
+                      const d = await fetch('/api/capacity', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ answer: hoursAnswer }) }).then(r => r.json()).catch(() => null)
                       if (d?.question) { setWeek(d); setWeekMsg(d.handed_to_cap ? 'Saved. It’s short, so I handed it to Cap to move the overflow to next week.' : 'Saved. It fits.') } else setWeekMsg(d?.error ?? 'Couldn’t save that. Try again.')
                     }} style={{ border: 'none', background: '#6B4A30', color: '#fff', fontWeight: 700, fontSize: '13px', padding: '8px 14px', borderRadius: '10px', cursor: 'pointer', minHeight: 36 }}>Save</button>
                   </div>

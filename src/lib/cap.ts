@@ -17,6 +17,7 @@
 // approval. Nothing is posted by RISE.
 
 import { directionsText } from './capPieces'
+import { slotJobText } from './capCampaign'
 import { parseReply } from './jsonkit'
 import { readDb, writeDb, createContent, type ContentPiece, type EdVerdict, type Handoff, type PlatformPost } from './db'
 import { ownPlatforms, setPlatformPost, normPlatform } from './cardMedia'
@@ -95,6 +96,7 @@ export async function writerDraft(writer: Writer, id: number, opts: { platforms:
   const facts = [
     opts.brief && `CAP'S BRIEF:\n${opts.brief}`,
     directionsText(c.account_id, cal?.date),
+    slotJobText(id),   // Dec 8 Part D: this slot's job (invite = the one campaign CTA; value = no hard sell)
     `Card: ${c.title}`,
     c.post_job && `The one job of this post: ${c.post_job}`,
     c.onscreen_text && `On-screen text in the video (the FIRST hook; the caption must open a different door): ${c.onscreen_text}`,
@@ -349,6 +351,8 @@ export async function resetPromoFor(id: number): Promise<string | null> {
   const cal = readDb().calendar_items ?? []
   const mine = cal.filter(i => i.content_id === id && i.slot === 'post' && i.branch_id === 'joyful_media').sort((a, b) => a.date.localeCompare(b.date))[0]
   if (!mine) return null
+  // Dec 8 Part D: once Cap has tagged the slot, its job decides (invite → that Reset; value → no promo).
+  if (mine.job) return mine.job === 'invite' && mine.job_event ? mine.job_event : null
   const { nextResetDate } = await import('./resetSequence')
   const reset = nextResetDate(plusDays(mine.date, 1))
   if (!reset || reset > plusDays(mine.date, 7)) return null
@@ -379,7 +383,7 @@ export async function prewriteCard(id: number): Promise<{ written: string[]; son
     const mine = targets.filter(p => writerFor(p) === w)
     if (!mine.length) continue
     const plan = whatToFilm(fresh)
-    const r = await writerDraft(w, id, { platforms: mine, prefilm: true, brief: ['Pre-film draft from the plan.', plan && `What she'll film: ${plan}`, promo && `RESET PROMO: this post's ONE call to action invites her to The Reset on ${nice} at 8 PM Central (a live guided hour, every other Sunday; register on Luma). Give value first; the invite is the call to action. Name no price.`].filter(Boolean).join('\n') })
+    const r = await writerDraft(w, id, { platforms: mine, prefilm: true, brief: ['Pre-film draft from the plan.', plan && `What she'll film: ${plan}`, promo && `RESET PROMO: this post's ONE call to action invites her to The Reset on ${nice} at 8 PM Central (a live guided hour, every other Sunday; register on Luma, link in bio). The promise: accessible, low-cost accountability for her new mindfulness practice. Strongest hook you have. Give value first; the invite is the call to action. Name no price.`].filter(Boolean).join('\n') })
     if ('error' in r) return written.length ? { written } : { error: r.error }
     written.push(...r.written)
   }

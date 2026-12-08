@@ -81,6 +81,10 @@ export type ContentPiece = {
   // Phase 8 A7: a quote card. The words on it and where they came from, always labeled.
   quote?: QuoteSource | null
   quote_format?: QuoteFormat | null
+  // Dec 8 (Cap campaign manager, Decision 3): a post Mandi explicitly asked for (Script Studio, a card she made
+  // or filled herself, Man's "said" pieces, anything she dragged onto a date). Every code path may MOVE it,
+  // never drop, hold or archive it (lib/herPosts.ts guardHers).
+  mandi_requested?: boolean
 }
 
 // Phase 8 A7: quotes are a card format. Three kinds, never mixed up:
@@ -201,6 +205,7 @@ export type HandoffKind =
   | 'notes_mine'      // Phase 8 A7: Cap reads her Notes for quotes, lines and skits → the idea bank
   | 'capacity_trim'   // Phase 8 A4: Her → Cap: Mandi's hours this week are short; move the overflow to next week
   | 'trend_pick'      // Phase 8 A6: Ten → Cap: the weekly trend digest; keep/reject each, keepers go on the calendar
+  | 'cap_steer'       // Dec 8: Cap → Cap: steer the week toward the live goals (lib/capCampaign.ts runCapSteer)
   | 'realign'         // Dec 4: Mandi changed things ad hoc while making it → Cap hears the final, Ed matches the on-screen text + captions to it
 export type HandoffRef = { type: 'card' | 'note' | 'thread' | 'results' | 'review' | 'build_log' | 'email' | 'story' | 'substack' | 'reuse' | 'interview'; id: string | number; label?: string }
 // Cap's direction book: what Mandi (via Man) told Cap to do across posts ("push the new episode this week",
@@ -444,9 +449,26 @@ export type Goal = {
   signups_manual?: number | null
   branch_id?: BranchId | null      // null/absent = station-wide
   plan_id?: string | null          // set when this goal was created from an approved Cap weekly plan
+  // Dec 8 · Cap campaign manager (Part A): a goal with a real number. Old goals leave these empty.
+  metric?: GoalMetric | null
+  per?: 'event' | 'week' | 'month' | null
+  target?: number | null           // the stepping stone (Cap sets it; Mandi can change it)
+  target_by?: 'cap' | 'mandi' | null
+  north_star?: number | null       // 100 paying seats a Reset; 500k listeners
+  event_date?: string | null       // YYYY-MM-DD for per-event goals
+  count?: number | null            // the live count
+  count_source?: string | null     // where the number came from, in plain words
+  count_at?: string | null
+  last_pace?: GoalPace | null      // what the daily check saw last (a flip to behind re-steers the week)
+  skipped_asks?: string[]          // Her's questions Mandi skipped (by key)
+  result?: GoalResult | null       // after the event: the number, the mix that ran, Cap's one-line lesson
   created_at: string
   updated_at: string
 }
+
+export type GoalMetric = 'reset_seats' | 'podcast_listeners' | 'list_signups' | 'posts'
+export type GoalPace = 'on_track' | 'behind' | 'ahead' | 'unknown'
+export type GoalResult = { value: number; target: number; hit: boolean; source: string; at: string; mix: { invite_share: number | null; posts: number; invites: number; late_invites: number; by_account: Record<string, number> }; lesson: string }
 
 export type WatchAccount = {
   id: number
@@ -781,6 +803,14 @@ export type WeeklyPlanBody = {
   arc: string
   experiments?: { review_id: string; text: string }[]   // Cap's proposed tests from the latest winners
   basis?: string                                 // A5: how Cap sized it (her hours + footage on hand, or the old counts)
+  // Dec 8 · Cap 6 (steer the week): the share of posts that carry the campaign CTA (Reset for Joyful Media,
+  // the episode for WFH), the days to lean on, and his one plain "why".
+  invite_share?: number | null
+  lean_days?: string[]
+  why?: string | null
+  steered_at?: string | null
+  steer_week?: string | null                     // the Monday of the week Cap steered it for
+  mandi_override_week?: string | null            // she changed this plan by hand for that week: Cap leaves it alone that week
 }
 export type Plan = {
   id: string
@@ -809,12 +839,15 @@ export type CalendarItem = {
   slot: 'reset' | 'podcast' | 'post'
   time?: string | null                           // 'HH:MM' when Mandi drops it on an hour; null = any time that day
   bumped_from?: string | null                    // A5: the date Cap moved it from (it still counts for that week, so a refill never re-adds it)
+  job?: 'invite' | 'value' | null                // Dec 8 Part D: invite = the one campaign CTA; value = story/teaching/humor, no hard sell
+  job_event?: string | null                      // the event date an invite points at
   created_at: string
 }
 export type PlanConfig = {
   reset_anchor: string       // a Sunday a Reset runs on; every 14 days from here
   podcast_anchor: string     // a day a podcast episode lands; every 14 days from here
   day_capacity: number       // how many items Mandi can make/handle per day (joyful first)
+  resets_paused_until?: string | null   // Dec 8: no Reset dates, goals or invites on or before this day (her call)
 }
 export const DEFAULT_PLAN_CONFIG: PlanConfig = { reset_anchor: '2026-11-22', podcast_anchor: '2026-11-24', day_capacity: 6 }
 
@@ -1196,7 +1229,7 @@ export type WellspringStore = { config: WellspringConfig; posts: WellspringPost[
 export type Db = {
   her_profile?: { kids_note?: string; kids_saved_at?: string } // Phase 8 A3: what Her asked Mandi once
   learning_daily?: { date: string; text: string; history: { date: string; text: string }[] } // Phase 8 A3: the Brief's learning thing
-  week_capacity?: { week_start: string; hours: number; saved_at: string; needed_minutes: number; handoff_id?: string | null } // Phase 8 A4: Mandi's hours this week (Her asks)
+  week_capacity?: { week_start: string; hours: number; saved_at: string; needed_minutes: number; handoff_id?: string | null; out_days?: string[]; light_week?: boolean; note?: string | null } // Phase 8 A4: Mandi's hours this week (Her asks); Dec 8 Part B: days she's out, a light week, her words
   brain_audit?: { status: 'proposed' | 'applied' | 'declined'; applied_at?: string; declined_at?: string; backup?: string; merged_id?: number; reason?: string } // Phase 8 A2
   spend_cap?: import('./spendCap').SpendCapState // Phase 8 A0: monthly AI cap settings + paused-job log
   content: ContentPiece[]
@@ -2225,6 +2258,7 @@ export function createContent(data: Partial<ContentPiece>): ContentPiece {
     shoot_plan: data.shoot_plan,
     ...(data.quote ? { quote: data.quote } : {}),            // Phase 8 A7
     ...(data.quote_format ? { quote_format: data.quote_format } : {}),
+    ...(data.mandi_requested ? { mandi_requested: true } : {}),   // Dec 8: a post she asked for (lib/herPosts.ts)
   }
   // Characters are tagged at creation (Content Day batches the shoot by them).
   if (data.characters?.length) setCardCharacters(db, piece, data.characters)

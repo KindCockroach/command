@@ -1,0 +1,16 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { dailyCampaignCheck } from '@/lib/capCampaign'
+
+export const dynamic = 'force-dynamic'
+export const maxDuration = 300
+
+// Dec 8 · Cap 6, daily: goals from the plan dates, close finished events (result + lesson), and steer the
+// week on Monday or when a goal falls behind with a week or less left. No model calls.
+async function run(req: NextRequest) {
+  const key = new URL(req.url).searchParams.get('key')
+  const secret = process.env.CRON_SECRET
+  if (secret && key !== secret) return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
+  return NextResponse.json(await dailyCampaignCheck())
+}
+export async function GET(req: NextRequest) { return run(req) }
+export async function POST(req: NextRequest) { return run(req) }

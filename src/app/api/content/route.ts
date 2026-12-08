@@ -27,7 +27,8 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const body = await req.json()
   if (!body.title) return NextResponse.json({ error: 'title required' }, { status: 400 })
-  return NextResponse.json(createContent(body), { status: 201 })
+  // Dec 8 · Decision 3: a card she made herself in RISE is one she asked for (moved, never dropped by Cap).
+  return NextResponse.json(createContent({ ...body, mandi_requested: body.mandi_requested ?? true }), { status: 201 })
 }
 
 export async function PATCH(req: NextRequest) {
@@ -42,6 +43,8 @@ export async function PATCH(req: NextRequest) {
     const swept = await proofread(text)
     Object.assign(updates, swept.fields); fixes = swept.fixes
   }
+  // Dec 8 · Decision 3: a card she filled in herself (her script, caption or hook) is one she asked for.
+  if (['script', 'description', 'onscreen_text'].some(k => typeof updates[k] === 'string' && updates[k].trim())) updates.mandi_requested = true
   const updated = updateContent(Number(id), updates)
   if (!updated) return NextResponse.json({ error: 'not found' }, { status: 404 })
   return NextResponse.json(sweep === true ? { ...updated, fixes } : updated)

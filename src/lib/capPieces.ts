@@ -12,6 +12,7 @@ import { readDb, writeDb, branchOfAccount, logActivity, createContent, type Hand
 import { startAttempt, completeHandoff, failHandoff } from './handoffs'
 import { fableText } from './fable'
 import { cut, extractJsonObject } from './jsonkit'
+import { isBlankCapSlot } from './herPosts'
 
 const today = () => new Date().toISOString().slice(0, 10)
 const addDays = (d: string, n: number) => new Date(Date.parse(d + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10)
@@ -124,13 +125,15 @@ function placeCard(h: Handoff, cardId: number, acctId: string, date: string | un
   const d = readDb()
   const c = d.content.find(x => x.id === cardId)!
   c.account_id = acctId
+  // Dec 8 · Decision 3: her own script/post (Script Studio, or what Man heard her SAY) stays on the schedule.
+  if (h.from === 'mandi' || !/\(Commander’s reading\)\s*$/.test(h.what ?? '')) c.mandi_requested = true
   if (c.status === 'archived' || c.status === 'held') c.status = 'idea'
   const from = date && /^\d{4}-\d{2}-\d{2}$/.test(date) && date >= t ? date : t
   // Take an empty planned slot for that account (Cap's placeholder: no script, no footage), earliest from that date.
   const byId = new Map(d.content.map(x => [x.id, x]))
   const slot = (d.calendar_items ?? []).filter(i => i.account_id === acctId && i.slot === 'post' && i.date >= from && i.date <= addDays(from, 21))
     .sort((a, b) => a.date.localeCompare(b.date))
-    .find(i => { const x = byId.get(i.content_id); return x && x.river_source === 'cap-plan' && !x.script && !x.media_url && !(x.media_urls ?? []).length && (x.status === 'idea' || x.status === 'in_progress') })
+    .find(i => isBlankCapSlot(byId.get(i.content_id)))
   let where: string
   if (slot) {
     const blank = byId.get(slot.content_id)!
