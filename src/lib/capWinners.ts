@@ -7,7 +7,7 @@
 // account's next weekly plan draft, which Mandi approves. He never clones winners into cards.
 
 import { readDb, writeDb, createMemory, type Handoff, type WinnerReview } from './db'
-import { scoreResults, type ScoredResult } from './results'
+import { scoreResults, herReadLine, type ScoredResult } from './results'
 import { fableText } from './fable'
 import { startAttempt, completeHandoff, failHandoff } from './handoffs'
 import { addIdeas, ideaAsk } from './ideas'
@@ -49,6 +49,7 @@ export async function weighWinners(accountId: string, platform: string): Promise
     const s = shipped(r)
     return `- [${r.verdict}] ${r.views_vs_median.toFixed(1)}× typical · ${r.ig_views} views · ${(r.engagement_rate * 100).toFixed(1)}% engaged · ${r.keep_per_1k.toFixed(1)} saves+shares/1K · ${r.follows} follows · posted ${when(r.posted_at)}
   caption/text in export: "${r.onscreen_text.replace(/\s+/g, ' ').slice(0, 220)}"
+  ${herReadLine(r) ? `MANDI'S READ (she watched the post; weigh this above guesses): ${herReadLine(r)}` : 'Mandi has not given her read of this post yet.'}
   ${s ? `SHIPPED CARD #${s.card}: on-screen "${s.onscreen.slice(0, 120)}" · caption opens "${s.caption_first_line.slice(0, 120)}" · ${s.type}${s.format ? '/' + s.format : ''}${s.job ? ' · job: ' + s.job : ''}` : 'no RISE card matched (only the export text is known)'}`
   }).join('\n')
 
@@ -59,6 +60,7 @@ export async function weighWinners(accountId: string, platform: string): Promise
   const instructions = `You are Cap, weighing a week of results for ${acct?.handle ?? accountId} on ${platform}. Reason like an analyst, not a cheerleader.
 - "evidence": what the numbers in the table actually show (metrics and patterns across posts). Quote numbers. No causes here.
 - "guesses": plausible reasons (hook, on-screen text, visuals, call to action, pacing, timing, format), each labeled with how strong the support is. Never state a cause as fact; one post is an anecdote.
+- Where Mandi gave her read of a post, treat it as the best evidence of what was on screen and why it landed; build your guesses on it and say when you do.
 - "missing": what this data cannot tell us (for example: the export has no on-screen text, no retention curve, few posts matched to a RISE card, small sample).
 - "hypothesis": ONE testable sentence.
 - "experiment": ONE test for next week that changes EXACTLY ONE variable (say which) and holds everything else the same: what, how (which posts, how many, against what control), measure (which number, compared with what). Keep it inside her real cadence (1 to 2 posts a day).

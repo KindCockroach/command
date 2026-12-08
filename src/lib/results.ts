@@ -1,6 +1,6 @@
 import fs from 'fs'
 import path from 'path'
-import { getAllContent } from './db'
+import { getAllContent, updateContent } from './db'
 
 // THE WINNER LOOP — retroactive results. Mandi posts natively (trending audio is
 // easier in-app), so RISE learns AFTER the fact: a weekly export of each
@@ -30,9 +30,33 @@ export type PostResult = {
   pct_from_followers: number | null // 0 = shown only to non-followers (Trial Reel)
   fb_views: number | null
   content_id: number | null        // matched RISE card, if any
+  linked_by?: 'mandi' | null       // she linked (or unlinked) it by hand: re-imports never re-guess it
+  her_read?: HerRead | null        // what only she can tell: the real on-screen text, what was on screen, why it worked
   permalink?: string | null        // the live post link (Instagram exports carry it)
   imported_at: string
   updated_at: string
+}
+
+// The export carries the caption, not what was on screen, and no human read of why it landed.
+// She fills this in while looking at the post. Re-imports never touch it.
+export type HerRead = { onscreen?: string; visual?: string; why?: string; change?: string; at?: string }
+
+export function saveHerRead(id: number, read: HerRead): PostResult | { error: string } {
+  const store = readStore()
+  const r = store.results.find(x => x.id === id)
+  if (!r) return { error: 'result not found' }
+  const clean = (v: unknown) => String(v ?? '').trim().slice(0, 1500)
+  r.her_read = { onscreen: clean(read.onscreen), visual: clean(read.visual), why: clean(read.why), change: clean(read.change), at: new Date().toISOString() }
+  r.updated_at = r.her_read.at!
+  writeStore(store)
+  return r
+}
+
+/** One line for any writer or Cap: her read of a post, or '' when she hasn't given one. */
+export function herReadLine(r: Pick<PostResult, 'her_read'>): string {
+  const h = r.her_read
+  if (!h || !(h.onscreen || h.visual || h.why || h.change)) return ''
+  return [h.onscreen && `on-screen text: "${h.onscreen}"`, h.visual && `what was on screen: ${h.visual}`, h.why && `why she thinks it worked: ${h.why}`, h.change && `what she'd change: ${h.change}`].filter(Boolean).join(' · ')
 }
 
 export type Verdict = 'make_more' | 'rehook' | 'neutral' | 'retire' | 'reupload'
@@ -130,7 +154,8 @@ export function importResults(accountId: string, rows: ImportRow[], platform = '
     const idx = store.results.findIndex(x => x.platform === platform && x.media_id === mediaId)
     if (idx >= 0) {
       const prev = store.results[idx]
-      store.results[idx] = { ...prev, ...fields, content_id: prev.content_id ?? matchContent(accountId, onscreen, fields.permalink), updated_at: now }
+      const content_id = prev.linked_by === 'mandi' ? prev.content_id : prev.content_id ?? matchContent(accountId, onscreen, fields.permalink)
+      store.results[idx] = { ...prev, ...fields, content_id, updated_at: now }
       updated++
     } else {
       store.results.push({ id: store.next_id++, ...fields, content_id: matchContent(accountId, onscreen, fields.permalink), imported_at: now, updated_at: now })
@@ -139,6 +164,32 @@ export function importResults(accountId: string, rows: ImportRow[], platform = '
   }
   writeStore(store)
   return { added, updated, skipped }
+}
+
+// She links an imported post to the card it came from (or clears a wrong guess). A hand link
+// is final: re-imports keep it. Linking also saves the post's live link onto the card, so the
+// next import matches by link, not by guessing at words.
+export function linkResult(id: number, contentId: number | null): PostResult | { error: string } {
+  const store = readStore()
+  const r = store.results.find(x => x.id === id)
+  if (!r) return { error: 'result not found' }
+  if (contentId !== null) {
+    const card = getAllContent().find(c => c.id === contentId)
+    if (!card) return { error: `card #${contentId} not found` }
+    if (r.permalink) {
+      const label = r.platform === 'facebook' ? 'Facebook' : 'Instagram'
+      const posts = [...(card.platform_posts ?? [])]
+      const i = posts.findIndex(p => p.platform === label)
+      if (i >= 0) { if (!posts[i].posted_url) posts[i] = { ...posts[i], posted_url: r.permalink, posted_at: posts[i].posted_at ?? r.posted_at } }
+      else posts.push({ platform: label, caption: '', status: 'posted', posted_url: r.permalink, posted_at: r.posted_at, updated_at: new Date().toISOString() })
+      updateContent(card.id, { platform_posts: posts })
+    }
+  }
+  r.content_id = contentId
+  r.linked_by = 'mandi'
+  r.updated_at = new Date().toISOString()
+  writeStore(store)
+  return r
 }
 
 // Placeholder text ("None on cover…", "couldn't play…") isn't a real hook, so it

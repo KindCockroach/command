@@ -10,7 +10,9 @@ export const maxDuration = 180
 // Spin Another: ONE new card on the same account. Same tone, same characters, same format,
 // a totally new script (new situation, new hook, new lines). The original is left alone.
 export async function POST(req: NextRequest) {
-  const { contentId } = await req.json()
+  const { contentId, won } = await req.json()
+  // From the Winner Loop: how the posted version did, so the new one keeps what worked.
+  const wonLine = typeof won === 'string' && won.trim() ? `\nHOW THE ORIGINAL DID (it beat this account's typical post, so keep what made it work): ${won.trim().slice(0, 300)}` : ''
   const piece = getAllContent().find(c => c.id === Number(contentId))
   if (!piece) return NextResponse.json({ error: 'content not found' }, { status: 404 })
 
@@ -36,7 +38,7 @@ ${getAudienceContext(account?.audience_id)}
 CONTENT AUDIT RULES: lead with HER (reader's) problem, 3-second cold-stranger test, comment-keyword CTA matching the account, no links in captions.
 
 Return ONLY valid JSON: { "title": "...", "onscreen_text": "...", "script": "the spoken/filmed script${piece.script ? '' : ' (empty string if this format has no script)'}", "caption": "full caption with CTA", "hashtags": "15-25 hashtags space-separated", "image_prompt": "visual prompt" }`,
-      input: `ORIGINAL POST (#${piece.id}, ${piece.type.replace(/_/g, ' ')}):\nTitle: ${piece.title}\nOn-screen: ${piece.onscreen_text ?? ''}\nScript: ${piece.script ?? ''}\nCaption: ${piece.description}\nHashtags: ${piece.hashtags ?? ''}\nImage prompt: ${piece.image_prompt ?? ''}`,
+      input: `ORIGINAL POST (#${piece.id}, ${piece.type.replace(/_/g, ' ')}):\nTitle: ${piece.title}\nOn-screen: ${piece.onscreen_text ?? ''}\nScript: ${piece.script ?? ''}\nCaption: ${piece.description}\nHashtags: ${piece.hashtags ?? ''}\nImage prompt: ${piece.image_prompt ?? ''}${wonLine}`,
     })
     const v = JSON.parse(raw.match(/\{[\s\S]*\}/)![0]) as Record<string, string>
     const card = createContent({

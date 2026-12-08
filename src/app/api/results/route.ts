@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { importResults, scoreResults, type ImportRow } from '@/lib/results'
+import { importResults, scoreResults, linkResult, saveHerRead, type ImportRow } from '@/lib/results'
 
 export const dynamic = 'force-dynamic'
 
@@ -17,6 +17,19 @@ export async function GET(req: NextRequest) {
 // read Instagram's insights, or (later) the Meta insights pull.
 export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => null)
+  // { action: 'link', id, content_id } ties an imported post to its card (content_id null = not a card).
+  if (body?.action === 'link') {
+    const id = Number(body.id)
+    const cid = body.content_id === null || body.content_id === '' || body.content_id === undefined ? null : Number(body.content_id)
+    if (!id || (cid !== null && !cid)) return NextResponse.json({ error: 'id and content_id required' }, { status: 400 })
+    const r = linkResult(id, cid)
+    return 'error' in r ? NextResponse.json(r, { status: 404 }) : NextResponse.json(r)
+  }
+  // { action: 'read', id, onscreen, visual, why, change } saves her read of the post.
+  if (body?.action === 'read') {
+    const r = saveHerRead(Number(body.id), body)
+    return 'error' in r ? NextResponse.json(r, { status: 404 }) : NextResponse.json(r)
+  }
   const accountId = String(body?.account_id ?? '').trim()
   const rows = Array.isArray(body?.rows) ? (body.rows as ImportRow[]) : null
   if (!accountId) return NextResponse.json({ error: 'account_id required' }, { status: 400 })
