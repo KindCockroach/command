@@ -5,6 +5,7 @@ import { setFocusCard } from '@/lib/focusCard'
 import { openRecord } from '@/lib/openRecord'
 import { OPEN_IN_ACCOUNT_EVENT } from '@/lib/openCard'
 import MusicLine from './MusicLine'
+import EditableSection, { rememberForUndo } from './EditableSection'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useDataChanged } from "@/lib/useDataChanged"
 import { uploadBig } from '@/lib/uploadBig'
@@ -600,34 +601,10 @@ export function PostCard({ post, accentColor, onApprove, approving, approveNote,
     openRecord('note', noteId)   // B3: one opener for every record (and a Back step)
   }
 
-  // Inline editing of the card's fields
-  const [editing, setEditing] = useState(false)
-  const [savingEdit, setSavingEdit] = useState(false)
-  // Recaption: rewrite just the caption in place — 🔁 fresh version, or 💬 with feedback (which trains it)
-  const [form, setForm] = useState({
-    title: post.title, script: post.script ?? '', onscreen_text: post.onscreen_text ?? '', description: post.description ?? '',
-    hashtags: post.hashtags ?? '', image_prompt: post.image_prompt ?? '', notes: post.notes ?? '',
-  })
+  // Dec 8: every section edits in place (EditableSection) — no big edit mode, no scrolling to a pencil.
   const isVideoPost = post.type === 'video' || post.type === 'podcast'
-  const startEdit = () => {
-    setForm({ title: post.title, script: post.script ?? '', onscreen_text: post.onscreen_text ?? '', description: post.description ?? '', hashtags: post.hashtags ?? '', image_prompt: post.image_prompt ?? '', notes: post.notes ?? '' })
-    setEditing(true); setOpen(true)
-  }
-  const saveEdit = async () => {
-    setSavingEdit(true)
-    // Capture what she changed so RISE can learn her taste from it
-    const before = { onscreen_text: post.onscreen_text ?? '', script: post.script ?? '', description: post.description ?? '' }
-    const after = { onscreen_text: form.onscreen_text, script: form.script, description: form.description }
-    try {
-      const saved = await fetch('/api/content', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: post.id, ...form, proofread: true }) }).then(r => r.json()).catch(() => null)
-      setCapFixes(saved?.fixes?.length ? saved.fixes.join(' · ') : '')
-      setEditing(false)
-      onChanged?.()
-      // Learn from the edit — best-effort, non-blocking; surfaces what RISE picked up
-      fetch('/api/content/learn', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ contentId: post.id, before, after }) })
-        .then(r => r.json()).then(d => { if (Array.isArray(d.learned) && d.learned.length) setLearnedRule(d.learned.join(' · ')) }).catch(() => {})
-    } finally { setSavingEdit(false) }
-  }
+  const cardWords = () => ({ title: post.title, script: post.script ?? '', onscreen_text: post.onscreen_text ?? '', description: post.description ?? '', hashtags: post.hashtags ?? '', image_prompt: post.image_prompt ?? '', notes: post.notes ?? '' })
+  const sectionSaved = (fixes?: string) => { if (fixes) setCapFixes(fixes); onChanged?.() }
 
   // Revise — Fable integrates Mandi's edits (her words win) and re-aligns the rest to the Craft Laws
   // FIX THIS — the one door for changing a post's words (card buttons plan, step 1).
@@ -643,33 +620,24 @@ export function PostCard({ post, accentColor, onApprove, approving, approveNote,
   const fixThis = async (scope: FixScope, o: { note?: string; tidy?: boolean; withEdits?: boolean } = {}) => {
     setFixing(o.tidy ? 'tidy' : o.withEdits ? 'edits' : scope); setFixErr(''); setFixSaid('')
     try {
-      localStorage.setItem(`undo-${post.id}`, JSON.stringify({ title: post.title, onscreen_text: post.onscreen_text ?? '', description: post.description ?? '', hashtags: post.hashtags ?? '', image_prompt: post.image_prompt ?? '' }))
+      // Each section's Undo brings back what was there before Cap rewrote it.
+      const { notes: _n, ...rewritable } = cardWords(); void _n
+      rememberForUndo(post.id, rewritable)
       const res = await fetch('/api/content/fix', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ contentId: post.id, scope, note: o.note ?? '', tidy: !!o.tidy, previousOnscreen: post.onscreen_text ?? '', ...(o.withEdits ? { edits: form } : {}) }),
+        body: JSON.stringify({ contentId: post.id, scope, note: o.note ?? '', tidy: !!o.tidy, previousOnscreen: post.onscreen_text ?? '', ...(o.withEdits ? { edits: cardWords() } : {}) }),
       })
       const d = await res.json().catch(() => ({}))
       if (res.ok) {
         if (Array.isArray(d.learned) && d.learned.length) setLearnedRule(d.learned.join(' · '))
         if (d.reply) setFixSaid(d.reply)
-        setFixNote(''); setEditing(false); setUndoAvail(true); onChanged?.()
+        setFixNote(''); onChanged?.()
       } else setFixErr(d.error || `That didn't work (${res.status}). Nothing was changed.`)
     } catch { setFixErr('Connection error. Nothing was changed.') }
     finally { setFixing('') }
   }
-  const [undoAvail, setUndoAvail] = useState(false)
   const [learnedRule, setLearnedRule] = useState('')
   const [capFixes, setCapFixes] = useState('')   // what Cap's spelling + punctuation sweep fixed on save
-  useEffect(() => { setUndoAvail(typeof window !== 'undefined' && !!localStorage.getItem(`undo-${post.id}`)) }, [post.id, post.description])
-
-  const undoRegen = async () => {
-    const raw = localStorage.getItem(`undo-${post.id}`)
-    if (!raw) return
-    await fetch('/api/content', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: post.id, ...JSON.parse(raw) }) })
-    localStorage.removeItem(`undo-${post.id}`)
-    setUndoAvail(false)
-    onChanged?.()
-  }
 
   const gallery = post.media_urls?.length ? post.media_urls : (post.media_url ? [post.media_url] : [])
 
@@ -1054,9 +1022,6 @@ export function PostCard({ post, accentColor, onApprove, approving, approveNote,
                 ))}
             </div>
           )}
-          <button onClick={e => { e.stopPropagation(); startEdit() }} title="Edit this post" style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: editing ? accentColor : 'var(--text-subtle)', padding: '4px', display: 'flex' }}>
-            <Pencil size={14} />
-          </button>
           {onPreview && (
             <button onClick={e => { e.stopPropagation(); onPreview(post) }} title="Preview on platform" style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: 'var(--text-subtle)', padding: '4px', display: 'flex' }}>
               <Eye size={14} />
@@ -1072,15 +1037,13 @@ export function PostCard({ post, accentColor, onApprove, approving, approveNote,
       {open && (
         <div style={{ padding: '0 14px 14px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
           <CardOps post={post} due={due} accent={accentColor} onChanged={onChanged} />
-          {/* THE HOOK FIRST: every post has a title and an on-screen hook (the line that opens the gap). */}
-          <div style={{ borderRadius: '12px', border: `2px solid ${(post.onscreen_text ?? '').trim() ? accentColor : '#E05252'}`, background: (post.onscreen_text ?? '').trim() ? `${accentColor}0d` : 'rgba(224,82,82,0.06)', padding: '11px 13px' }}>
-            <p style={{ fontSize: '9px', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.1em', color: 'var(--text-subtle)' }}>On-screen hook{post.type === 'carousel' ? ' · slide 1' : ''}</p>
-            {(post.onscreen_text ?? '').trim()
-              ? <p style={{ fontSize: '16px', fontWeight: 900, lineHeight: 1.3, color: 'var(--text)', whiteSpace: 'pre-wrap' }}>{post.type === 'carousel' ? (post.onscreen_text ?? '').split('\n')[0] : post.onscreen_text}</p>
-              : <p style={{ fontSize: '13px', fontWeight: 800, color: '#E05252' }}>⚠ No on-screen hook yet. Every post needs one.</p>}
-            <div style={{ display: 'flex', gap: '6px', marginTop: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
-              {!(post.onscreen_text ?? '').trim() && <button onClick={() => fixThis('hook')} disabled={!!fixing} style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '6px 12px', borderRadius: '999px', border: 'none', background: (post.onscreen_text ?? '').trim() ? 'var(--surface)' : '#E05252', color: (post.onscreen_text ?? '').trim() ? 'var(--text-muted)' : '#fff', fontWeight: 800, fontSize: '11px', cursor: 'pointer', boxShadow: (post.onscreen_text ?? '').trim() ? 'inset 0 0 0 1px var(--border)' : 'none' }}>
-                {fixing === 'hook' ? <RefreshCw size={11} style={{ animation: 'spin 1s linear infinite' }} /> : null}Write the hook
+          {/* THE HOOK FIRST: every post has an on-screen hook (the line that opens the gap). Click it to edit. */}
+          <EditableSection postId={post.id} field="onscreen_text" value={post.onscreen_text ?? ''} accent={accentColor} frame={(post.onscreen_text ?? '').trim() ? 'hook' : 'warn'} big={post.type !== 'carousel'} learn onSaved={sectionSaved}
+            label={post.type === 'carousel' ? '📱 On-screen · slides (one per line, first line = the hook)' : '📱 On-screen hook'}
+            placeholder="⚠ No on-screen hook yet. Every post needs one. Click to write it.">
+            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
+              {!(post.onscreen_text ?? '').trim() && <button onClick={() => fixThis('hook')} disabled={!!fixing} style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '6px 12px', borderRadius: '999px', border: 'none', background: '#E05252', color: '#fff', fontWeight: 800, fontSize: '11px', cursor: 'pointer' }}>
+                {fixing === 'hook' ? <RefreshCw size={11} style={{ animation: 'spin 1s linear infinite' }} /> : null}Have Cap write the hook
               </button>}
               {curJob && (
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' }}>
@@ -1094,7 +1057,7 @@ export function PostCard({ post, accentColor, onApprove, approving, approveNote,
                 </span>
               )}
             </div>
-          </div>
+          </EditableSection>
           {/* A8: the song, right under the hook */}
           <MusicLine p={post} onSaved={() => onChanged?.()} />
           {/* Open questions — answer here, river finishes the post */}
@@ -1116,41 +1079,7 @@ export function PostCard({ post, accentColor, onApprove, approving, approveNote,
             </div>
           )}
 
-          {editing ? (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', padding: '12px', background: 'var(--bg)', borderRadius: '10px', border: `1px solid ${accentColor}` }}>
-              {(([
-                ['title', 'Title', 1],
-                ['image_prompt', isVideoPost
-                  ? '🎬 Video Prompt — motion & scene · 9:16 reel/TikTok · 16:9 YouTube · NO text baked into the frame (captions are always added)'
-                  : '🎨 Image Prompt — 1:1 square · the hook text renders ON the image', 3],
-                ['script', '🎬 Script (spoken — for HeyGen/voiceover)', 4],
-                ['onscreen_text', isVideoPost
-                  ? '📱 On-Screen Hook — ONE line (the scroll-stopping overlay)'
-                  : '📱 On-Screen Text / Slides (overlays — can differ from script)', 4],
-                ['description', '✅ Caption — THIS is what posts (hashtags included)', 5],
-                ['notes', '🗒 Notes — the Commander\'s context & your reminders (never posts)', 3],
-              ]) as [keyof typeof form, string, number][]).map(([key, label, rows]) => (
-                <div key={key}>
-                  <label style={{ display: 'block', fontSize: '9px', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.07em', color: 'var(--text-subtle)', marginBottom: '4px' }}>{label}</label>
-                  <textarea value={form[key]} onChange={e => setForm(f => ({ ...f, [key]: e.target.value }))} rows={rows}
-                    style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid var(--border)', fontSize: '12px', fontFamily: 'inherit', background: 'var(--surface)', color: 'var(--text)', resize: 'vertical', outline: 'none', boxSizing: 'border-box', lineHeight: 1.5 }} />
-                </div>
-              ))}
-              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                <button onClick={saveEdit} disabled={savingEdit}
-                  style={{ display: 'flex', alignItems: 'center', gap: '5px', padding: '9px 16px', borderRadius: '9px', border: 'none', background: accentColor, color: '#fff', fontWeight: 800, fontSize: '12px', cursor: 'pointer' }}>
-                  {savingEdit ? <><RefreshCw size={12} style={{ animation: 'spin 1s linear infinite' }} /> Cap is checking…</> : <><Save size={12} /> Save Changes</>}
-                </button>
-                <button onClick={() => fixThis('post', { withEdits: true })} disabled={!!fixing}
-                  title="Keeps every word you changed and adjusts the rest of the post around it"
-                  style={{ display: 'flex', alignItems: 'center', gap: '5px', padding: '9px 16px', borderRadius: '9px', border: '1px solid rgba(124,58,237,0.4)', background: 'rgba(124,58,237,0.06)', color: '#7C3AED', fontWeight: 800, fontSize: '12px', cursor: 'pointer', opacity: fixing ? 0.7 : 1 }}>
-                  {fixing === 'edits' ? <><RefreshCw size={12} style={{ animation: 'spin 1s linear infinite' }} /> Fixing the rest around your edits…</> : <>✨ Save and fix the rest</>}
-                </button>
-                <button onClick={() => setEditing(false)} style={{ padding: '9px 14px', borderRadius: '9px', border: 'none', background: 'transparent', color: 'var(--text-subtle)', fontWeight: 700, fontSize: '12px', cursor: 'pointer' }}>Cancel</button>
-              </div>
-              {fixErr && <p style={{ fontSize: '10px', color: '#E05252' }}>⚠ {fixErr}</p>}
-            </div>
-          ) : (
+          {(
             <>
               {capFixes && (
                 <p style={{ margin: 0, fontSize: '12px', lineHeight: 1.5, color: 'var(--text)' }}>
@@ -1167,8 +1096,10 @@ export function PostCard({ post, accentColor, onApprove, approving, approveNote,
                   </div>
                 </div>
               )}
-              {post.script && <Section label="🎬 Script (spoken — build, does not post)" text={post.script} bold />}
-              {post.type === 'carousel' && post.onscreen_text && <Section label="📱 Slides (build, does not post)" text={post.onscreen_text} bold />}
+              {(isVideoPost || (post.script ?? '').trim()) && (
+                <EditableSection postId={post.id} field="script" value={post.script ?? ''} accent={accentColor} learn onSaved={sectionSaved}
+                  label="🎬 Script · what you say on camera (does not post)" placeholder="No script yet. Click to write one, or ask Cap." />
+              )}
 
               {/* 🎬 Shoot plan — saved from Content Day's "Plan this shoot", collapsed so the card stays short */}
               {shootPlan && (
@@ -1216,9 +1147,13 @@ export function PostCard({ post, accentColor, onApprove, approving, approveNote,
                   )}
                 </div>
               )}
-              <Section label="✅ Caption — this is what posts" text={post.description} />
+              <EditableSection postId={post.id} field="description" value={post.description ?? ''} accent={accentColor} learn onSaved={sectionSaved}
+                label="✅ Caption · this is what posts" placeholder="No caption yet. Click to write one, or use Fix this below." />
+              {(post.hashtags ?? '').trim() && (
+                <EditableSection postId={post.id} field="hashtags" value={post.hashtags ?? ''} accent={accentColor} proofread={false} onSaved={sectionSaved} label="# Hashtags" />
+              )}
               {(post.description || post.onscreen_text) && (
-                <div style={{ marginTop: '6px', border: '1px solid var(--border)', borderRadius: '10px', padding: '10px 11px', background: 'var(--surface)', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                <div style={{ border: '1px solid var(--border)', borderRadius: '10px', padding: '10px 11px', background: 'var(--surface)', display: 'flex', flexDirection: 'column', gap: '8px' }}>
                   <p style={{ fontSize: '9px', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.07em', color: 'var(--text-subtle)' }}>Fix this</p>
                   <div role="group" aria-label="What to fix" style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
                     {([['hook', 'The hook'], ['caption', 'The caption'], ['post', 'The whole post']] as [FixScope, string][]).map(([k, label]) => (
@@ -1237,6 +1172,11 @@ export function PostCard({ post, accentColor, onApprove, approving, approveNote,
                       {fixing && fixing !== 'tidy' ? <><RefreshCw size={12} style={{ animation: 'spin 1s linear infinite' }} /> Fixing…</>
                         : fixNote.trim() ? 'Fix this' : fixScope === 'post' ? 'Write a fresh one' : fixScope === 'hook' ? 'Give me another hook' : 'Give me another caption'}
                     </button>
+                    <button onClick={() => fixThis('post', { withEdits: true })} disabled={!!fixing}
+                      title="Keeps every word you changed and adjusts the rest of the post around it"
+                      style={{ border: 'none', background: 'transparent', padding: 0, color: 'var(--text-muted)', fontWeight: 700, fontSize: '12px', textDecoration: 'underline', cursor: fixing ? 'default' : 'pointer' }}>
+                      {fixing === 'edits' ? 'Fixing the rest…' : 'Keep my edits, fix the rest'}
+                    </button>
                     {fixScope === 'post' && !fixNote.trim() && (
                       <button onClick={() => fixThis('post', { tidy: true })} disabled={!!fixing}
                         title="Same meaning and words where possible. Fixes the spacing, the first line and the flow."
@@ -1249,12 +1189,17 @@ export function PostCard({ post, accentColor, onApprove, approving, approveNote,
                   {fixErr && <p style={{ fontSize: '10px', color: '#E05252' }}>⚠ {fixErr}</p>}
                 </div>
               )}
-              {post.notes && (
+              {(
                 <div>
                   <button onClick={() => setShowNotes(v => !v)} style={{ display: 'flex', alignItems: 'center', gap: '6px', width: '100%', textAlign: 'left', padding: '8px 11px', borderRadius: '9px', border: '1px dashed var(--border)', background: 'var(--surface)', color: 'var(--text-muted)', fontWeight: 700, fontSize: '11px', cursor: 'pointer' }}>
-                    {showNotes ? '▾' : '▸'} 🗒 Notes — context, not posted
+                    {showNotes ? '▾' : '▸'} 🗒 Notes and title · for you, never posted
                   </button>
-                  {showNotes && <div style={{ marginTop: '6px' }}><Section label="🗒 Notes — context, not posted" text={post.notes} /></div>}
+                  {showNotes && (
+                    <div style={{ marginTop: '6px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                      <EditableSection postId={post.id} field="title" value={post.title} accent={accentColor} copyable={false} onSaved={sectionSaved} label="Title · what this card is called in RISE" />
+                      <EditableSection postId={post.id} field="notes" value={post.notes ?? ''} accent={accentColor} proofread={false} onSaved={sectionSaved} label="🗒 Notes · context and reminders" placeholder="No notes. Click to add one." />
+                    </div>
+                  )}
                 </div>
               )}
               {post.source_context && (
@@ -1313,7 +1258,7 @@ export function PostCard({ post, accentColor, onApprove, approving, approveNote,
             </div>
           ) : (
             <>
-              {post.image_prompt && <Section label={isVideoPost ? '🎬 Video Prompt (motion & scene · no text on frame)' : '🎨 Image Prompt (1:1 · hook on image)'} text={post.image_prompt} />}
+              {post.image_prompt && <EditableSection postId={post.id} field="image_prompt" value={post.image_prompt} accent={accentColor} proofread={false} onSaved={sectionSaved} label={isVideoPost ? '🎬 Video prompt (motion & scene · no text on frame)' : '🎨 Image prompt (1:1 · hook on image)'} />}
               <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                 {post.image_prompt && (
                   <button onClick={generateImage} disabled={genImg}
@@ -1421,16 +1366,6 @@ export function PostCard({ post, accentColor, onApprove, approving, approveNote,
           {/* Everything else, folded so the card stays about the post. */}
           <button onClick={() => setShowTools(v => !v)} style={{ alignSelf: 'flex-start', border: 'none', background: 'transparent', color: 'var(--text-subtle)', fontWeight: 800, fontSize: '11px', cursor: 'pointer', padding: '2px 0' }}>{showTools ? '▲ Fewer tools' : '▼ More tools'} (Canva, frame plan, footage ideas, pins, variations, move)</button>
           {showTools && (<>
-          {/* Undo regeneration — restore the version from before the last regenerate */}
-          {undoAvail && (
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', padding: '8px 12px', background: 'rgba(242,166,90,0.1)', border: '1px solid rgba(242,166,90,0.35)', borderRadius: '8px' }}>
-              <span style={{ fontSize: '11px', color: '#C47A1A', fontWeight: 600 }}>Regenerated. Prefer the previous version?</span>
-              <div style={{ display: 'flex', gap: '6px' }}>
-                <button onClick={undoRegen} style={{ display: 'flex', alignItems: 'center', gap: '4px', padding: '5px 12px', borderRadius: '7px', border: 'none', background: '#F2A65A', color: '#fff', fontWeight: 700, fontSize: '11px', cursor: 'pointer' }}>↩ Undo</button>
-                <button onClick={() => { localStorage.removeItem(`undo-${post.id}`); setUndoAvail(false) }} style={{ padding: '5px 10px', borderRadius: '7px', border: '1px solid var(--border)', background: 'transparent', color: 'var(--text-muted)', fontWeight: 700, fontSize: '11px', cursor: 'pointer' }}>Keep new</button>
-              </div>
-            </div>
-          )}
           {/* ⬇ Canva Bulk Create export — on EVERY post: slide rows for carousels, one row for single posts */}
           {(() => {
             const slideLines = (post.onscreen_text ?? '').split('\n').map(l => l.replace(/^\s*Slide\s*\d+\s*[:.\-–]\s*/i, '').trim()).filter(Boolean)
