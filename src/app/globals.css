@@ -550,7 +550,9 @@ button:active:not(:disabled) { transform: translateY(1px) scale(0.99); }
 /* ── Phase 8 · B2: receipts beside the Home chat (desktop only) ── */
 .hc-wrap { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
 .hr { display: flex; flex-direction: column; gap: 10px; padding: 16px; }   /* phones too: it only appears when something needs her */
-@media (min-width: 1200px) {
+/* Dec 8: follow the chat's own width, not the screen's — the floating panel is narrow on a wide screen. */
+.hc-root { container-type: inline-size; }
+@container (min-width: 900px) {
   .hc-wrap { grid-template-columns: minmax(0, 1fr) auto; }
   .hr { width: 300px; }
   .hr { display: flex; flex-direction: column; gap: 10px; padding: 16px; position: sticky; top: 76px; max-height: calc(100vh - 96px); overflow-y: auto; }
@@ -640,7 +642,7 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adj
 .hc { min-height: 340px; }
 @media (max-width: 767px) { .hc { min-height: 300px; } }
 .hr-empty { display: none; }
-@media (min-width: 1200px) { .hc-wrap { grid-template-columns: minmax(0, 1fr) 300px; } .hr-empty { display: flex; } }
+@container (min-width: 900px) { .hc-wrap { grid-template-columns: minmax(0, 1fr) 300px; } .hr-empty { display: flex; } }
 
 /* ── Dec 2: Quick Caption takes several photos (a carousel) ── */
 .qc-imgs { display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 16px; background: var(--surface-raised); }

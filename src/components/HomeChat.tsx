@@ -87,7 +87,7 @@ export default function HomeChat() {
   const me = WHO.find(w => w.id === who)!
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+    <div className="hc-root" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
         <div className="rp-subtabs" role="tablist" aria-label="Who you're talking to">
           {WHO.map(w => (
