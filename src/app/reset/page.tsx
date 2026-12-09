@@ -15,14 +15,14 @@ export const metadata: Metadata = {
     description: 'The Reset — come set down your brain for an hour, live with Mandi, alternating Sundays at 8 PM CT. $33.',
     url: 'https://www.bethereforher.com/reset',
     siteName: 'Be There For Her',
-    images: [{ url: '/og-reset-nov22.jpg', width: 1200, height: 675 }],
+    images: [{ url: '/reset-jan10.png', width: 1254, height: 1254 }],
     type: 'website',
   },
   twitter: {
     card: 'summary_large_image',
     title: 'You’re invited to reset.',
     description: 'The Reset. Come set down your brain for an hour, alternating Sundays at 8 PM CT.',
-    images: ['/og-reset-nov22.jpg'],
+    images: ['/reset-jan10.png'],
   },
 }
 
@@ -47,8 +47,8 @@ document.addEventListener('click',function(e){var a=e.target.closest&&e.target.c
 function RegisterButton({ label = 'SAVE MY SEAT — $33' }: { label?: string }) {
   return (
     <div className="cta">
-      <a className="buy luma-checkout--button" href="https://luma.com/event/evt-GhumOuY1liSK12P"
-        data-luma-action="checkout" data-luma-event-id="evt-GhumOuY1liSK12P">{label}</a>
+      <a className="buy luma-checkout--button" href="https://luma.com/event/evt-joQLcuNMYn1ph3H"
+        data-luma-action="checkout" data-luma-event-id="evt-joQLcuNMYn1ph3H">{label}</a>
       <p className="tagline">Live · 60 minutes · a reset you&rsquo;ll want to come back to</p>
     </div>
   )
