@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { readDb, writeDb } from '@/lib/db'
+import { readDb, writeDb, getAllBrandAccounts } from '@/lib/db'
 import type { Belief, ScriptDraft, ScriptChatTurn, Db } from '@/lib/db'
 import { ensureRoster, mintCharacter } from '@/lib/characters'
 import { fableText } from '@/lib/fable'
@@ -21,7 +21,7 @@ export const maxDuration = 300
 
 const SOP = `BELIEF NAMING SOP: a belief is a sentence she'd say out loud (not a label), 3–8 words, present tense, sentence case, no period, never "I believe". Name the TRUTH the skit lands on, not the lie it pokes at. One belief = one argument: if a skit fits an existing belief, use that one. Shelves are fixed: ${SHELVES.map(s => `${s.id} (${s.what})`).join(', ')}.`
 
-const asText = (s: Pick<ScriptDraft, 'lines'>) => s.lines.filter(l => l.line.trim()).map(l => `${l.who.trim() || '…'}: ${l.line.trim()}`).join('\n')
+const asText = (s: Pick<ScriptDraft, 'lines'>) => s.lines.filter(l => l.line.trim()).map(l => l.who.trim() ? `${l.who.trim()}: ${l.line.trim()}` : l.line.trim()).join('\n')
 
 function upsertBelief(db: Db, name: string, script = '', from: Belief['from'] = 'mandi'): Belief | null {
   const n = tidyBelief(name)
@@ -43,8 +43,40 @@ function view(db: Db) {
   return { scripts, beliefs, characters: ensureRoster(db).filter(c => c.status === 'active').map(c => c.name), shelves: SHELVES.map(({ id, label, emoji, what }) => ({ id, label, emoji, what })) }
 }
 
-export async function GET() {
+// The Skit Library (?library=1): her Script-tab drafts + the skits already on cards, one list, newest first.
+// A card a draft already sent to Cap is shown on that draft (not twice). Archived cards stay out.
+export type LibraryItem = {
+  key: string; kind: 'draft' | 'card'; id: string | number; belief: string; shelf: Shelf | null
+  title: string; text: string; cast: string[]; status: string; account: string | null; at: string; cards?: number[]
+}
+function library(db: Db): LibraryItem[] {
+  const beliefOf = new Map<number, string>()
+  for (const b of db.beliefs ?? []) for (const id of b.card_ids ?? []) beliefOf.set(id, b.name)
+  const shelfOf = (name: string) => (db.beliefs ?? []).find(b => b.name.toLowerCase() === name.toLowerCase())?.shelf ?? (name ? guessShelf(name) : null)
+  const handle = new Map(getAllBrandAccounts().map(a => [a.id, a.handle]))
+  const fromDrafts = new Set((db.scripts ?? []).flatMap(s => s.content_ids ?? []))
+  const items: LibraryItem[] = []
+  for (const s of db.scripts ?? []) {
+    const text = asText(s)
+    if (!text && !s.belief) continue
+    items.push({ key: `d:${s.id}`, kind: 'draft', id: s.id, belief: s.belief, shelf: shelfOf(s.belief), title: s.lines.find(l => l.line.trim())?.line.slice(0, 90) ?? 'Empty draft',
+      text, cast: Array.from(new Set(s.lines.filter(l => l.line.trim()).map(l => l.who.trim()).filter(Boolean))), status: s.status, account: null, at: s.updated_at, cards: s.content_ids ?? [] })
+  }
+  for (const c of db.content) {
+    const script = (c.script ?? '').trim()
+    if (!script || c.status === 'archived' || fromDrafts.has(c.id)) continue
+    const isSkit = (c.characters ?? []).length >= 2 || (c.tags ?? []).some(t => t === 'skit' || t === 'script-studio')
+    if (!isSkit) continue
+    const belief = beliefOf.get(c.id) ?? (c.notes ?? '').match(/Belief: “([^”]+)”/)?.[1] ?? ''
+    items.push({ key: `c:${c.id}`, kind: 'card', id: c.id, belief, shelf: belief ? shelfOf(belief) : null, title: c.title || script.slice(0, 90),
+      text: cut(script, 6000), cast: c.characters ?? [], status: c.status, account: c.account_id ? handle.get(c.account_id) ?? null : null, at: c.published_at || c.updated_at || c.created_at })
+  }
+  return items.sort((a, b) => (b.at ?? '').localeCompare(a.at ?? ''))
+}
+
+export async function GET(req: NextRequest) {
   const db = readDb()
+  if (req.nextUrl.searchParams.get('library')) return NextResponse.json({ items: library(db) })
   return NextResponse.json(view(db))
 }
 

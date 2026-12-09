@@ -1,6 +1,7 @@
 'use client'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Loader2, Send, Sparkles, Plus, Copy, Check, FilePlus2, ChevronDown, HelpCircle, Trash2, BookOpen } from 'lucide-react'
+import SkitLibrary, { parseScriptText, type LibItem } from './SkitLibrary'
 import DictateButton from './DictateButton'
 import { ScriptCard, type Script } from './StoryStudio'
 import { findTwin, tidyBelief, guessShelf, shelfOf, DIALS, type Shelf } from '@/lib/beliefs'
@@ -27,7 +28,7 @@ const btn = (on = true): React.CSSProperties => ({ display: 'inline-flex', align
 const field: React.CSSProperties = { width: '100%', boxSizing: 'border-box', padding: '10px 12px', borderRadius: '10px', border: '1px solid var(--border)', background: 'var(--bg)', color: 'var(--text)', fontFamily: 'inherit', fontSize: '16px', outline: 'none' }
 
 const api = (body?: Record<string, unknown>) => fetch('/api/scripts', body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : undefined).then(r => r.json()).catch(() => ({ error: 'Connection hiccup. Your words are still here.' }))
-const asText = (rows: Row[]) => rows.filter(r => r.line.trim()).map(r => `${r.who.trim() || '…'}: ${r.line.trim()}`).join('\n')
+const asText = (rows: Row[]) => rows.filter(r => r.line.trim()).map(r => r.who.trim() ? `${r.who.trim()}: ${r.line.trim()}` : r.line.trim()).join('\n')   // a row with no name is a stage direction
 // "Name: line" pairs out of a reply from Ed or Man, so she can drop them into empty rows.
 const parseLines = (t: string): Row[] => t.split('\n').map(l => l.replace(/^\s*[-*•\d.)]+\s*/, '').replace(/\*\*/g, '')).map(l => l.match(/^([A-Z][\w’' .-]{0,28}):\s+(.+)$/)).filter(Boolean).map(m => ({ who: m![1].trim(), line: m![2].trim() }))
 
@@ -45,7 +46,8 @@ function BeliefPicker({ value, onPick, beliefs, shelves, onReadPast, reading }: 
   const [q, setQ] = useState(value)
   const [showSop, setShowSop] = useState(false)
   const box = useRef<HTMLDivElement>(null)
-  useEffect(() => { setQ(value) }, [value])
+  const [seen, setSeen] = useState(value)   // the picked belief changed from outside (opened a draft): show it
+  if (seen !== value) { setSeen(value); setQ(value) }
   useEffect(() => {
     const out = (e: MouseEvent | TouchEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false) }
     document.addEventListener('mousedown', out); document.addEventListener('touchstart', out)
@@ -177,41 +179,46 @@ export default function ScriptWriter() {
   const [edBack, setEdBack] = useState<{ improved: Script; extra: Script; round: number } | null>(null)
   const [err, setErr] = useState('')
   const [reading, setReading] = useState(false)
-  const [listOpen, setListOpen] = useState(false)
+  const session = useRef(0)   // bumps when she switches drafts, so a save still in flight never stamps the old id on the new one
   const [copied, setCopied] = useState(false)
   const dirty = useRef(false)
-  const draftRef = useRef(draft); draftRef.current = draft
+  const draftRef = useRef(draft)
+  useEffect(() => { draftRef.current = draft }, [draft])
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const restored = useRef(false)   // don't overwrite the saved draft on this device before it's been read back
 
   const take = (r: Partial<View>) => setData(d => ({ scripts: r.scripts ?? d.scripts, beliefs: r.beliefs ?? d.beliefs, characters: r.characters ?? d.characters, shelves: r.shelves ?? d.shelves }))
   useEffect(() => {
     api().then(r => { if (!r.error) take(r) })
+    // Restore the draft from this device after mount (not in useState: the server render can't see localStorage).
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     try { const local = localStorage.getItem('rise.scriptDraft'); if (local) { const d = JSON.parse(local) as Draft; if (d?.lines) { draftRef.current = d; setDraft(d) } } } catch { /* fine */ }
     restored.current = true
   }, [])
 
   const hasWords = (d: Draft) => !!(d.belief.trim() || d.lines.some(l => l.line.trim() || l.who.trim()))
   const inflight = useRef<Promise<string | undefined> | null>(null)
+  const saveNow = async (mint = false): Promise<string | undefined> => {
+    const d = draftRef.current, sess = session.current
+    if (!hasWords(d)) return d.id
+    setSaved('saving')
+    const r = await api({ action: 'save', mint, script: { id: d.id, belief: d.belief, dial: d.dial, lines: d.lines, status: d.status, content_ids: d.content_ids } })
+    if (r.error) { setErr(r.error); setSaved('idle'); return d.id }
+    take(r)
+    if (sess === session.current) {
+      dirty.current = false
+      draftRef.current = { ...draftRef.current, id: r.script.id }
+      setDraft(x => ({ ...x, id: r.script.id }))
+      setSaved('saved')
+    }
+    return r.script.id as string
+  }
   const save = useCallback(async (mint = false): Promise<string | undefined> => {
     if (inflight.current) await inflight.current   // one save at a time, so a new draft never gets two ids
     const p = saveNow(mint); inflight.current = p
     try { return await p } finally { if (inflight.current === p) inflight.current = null }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
-  const saveNow = async (mint = false): Promise<string | undefined> => {
-    const d = draftRef.current
-    if (!hasWords(d)) return d.id
-    setSaved('saving')
-    const r = await api({ action: 'save', mint, script: { id: d.id, belief: d.belief, dial: d.dial, lines: d.lines, status: d.status, content_ids: d.content_ids } })
-    if (r.error) { setErr(r.error); setSaved('idle'); return d.id }
-    dirty.current = false
-    take(r)
-    draftRef.current = { ...draftRef.current, id: r.script.id }
-    setDraft(x => ({ ...x, id: r.script.id }))
-    setSaved('saved')
-    return r.script.id as string
-  }
   // Autosave: on this device right away, to RISE a moment after she stops typing.
   useEffect(() => {
     if (restored.current && (hasWords(draft) || draft.id)) try { localStorage.setItem('rise.scriptDraft', JSON.stringify(draft)) } catch { /* fine */ }
@@ -261,15 +268,27 @@ export default function ScriptWriter() {
     setReading(false)
     if (r.error) setErr(r.error); else take(r)
   }
-  const open = (s: Draft) => { if (timer.current) clearTimeout(timer.current); dirty.current = false; setDraft({ ...s, lines: s.lines.length >= START_ROWS ? s.lines : [...s.lines, ...blankRows(START_ROWS - s.lines.length)] }); setEdBack(null); setListOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
-  const startNew = (belief = '', dial: string | null = null) => { if (timer.current) clearTimeout(timer.current); try { localStorage.removeItem('rise.scriptDraft') } catch { /* fine */ } if (dirty.current) save(); dirty.current = false; setDraft({ ...fresh(belief), dial }); setEdBack(null) }
-  const remove = async (id?: string) => { if (!id || !confirm('Delete this script draft? (Anything already sent to Cap stays.)')) return; const r = await api({ action: 'delete', id }); take(r); if (draft.id === id) startNew() }
-
-  const grouped = useMemo(() => {
-    const m = new Map<string, Draft[]>()
-    for (const s of data.scripts) { const k = s.belief || 'No belief yet'; m.set(k, [...(m.get(k) ?? []), s]) }
-    return Array.from(m.entries())
-  }, [data.scripts])
+  // Switching drafts: save what's on screen first (nothing typed is lost), then load the next one.
+  const switchTo = async (next: Draft) => {
+    if (timer.current) clearTimeout(timer.current)
+    if (dirty.current) await save()
+    session.current++
+    dirty.current = false
+    const padded = { ...next, lines: next.lines.length >= START_ROWS ? next.lines : [...next.lines, ...blankRows(START_ROWS - next.lines.length)] }
+    draftRef.current = padded
+    setDraft(padded); setEdBack(null); setSaved('idle')
+    try { if (hasWords(padded) || padded.id) localStorage.setItem('rise.scriptDraft', JSON.stringify(padded)); else localStorage.removeItem('rise.scriptDraft') } catch { /* fine */ }
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+  const open = (s: Draft) => switchTo(s)
+  const startNew = (belief = '', dial: string | null = null) => switchTo({ ...fresh(belief), dial })
+  // A skit from a card becomes a NEW draft (the card itself is never changed).
+  const startFrom = async (it: LibItem) => {
+    await switchTo(fresh(it.belief))
+    edit(d => ({ ...d, lines: [...parseScriptText(it.text).map(r => ({ who: r.who, line: r.line })), ...blankRows(2)] }))
+  }
+  const remove = async (id?: string) => { if (!id || !confirm('Delete this script draft? (Anything already sent to Cap stays.)')) return; const r = await api({ action: 'delete', id }); take(r); if (draft.id === id) { dirty.current = false; await startNew() } }
+  const libStamp = `${data.scripts.length}:${data.scripts.map(s => s.status).join('')}`
   const turnsFor = (to: 'ed' | 'man') => (draft.chat ?? []).filter(t => t.to === to)
 
   return (
@@ -348,25 +367,6 @@ export default function ScriptWriter() {
           </>
         )}
 
-        <div style={card}>
-          <button type="button" onClick={() => setListOpen(v => !v)} style={{ ...ghost, border: 'none', padding: 0, width: '100%', justifyContent: 'space-between', fontSize: '13px', color: 'var(--text)' }}>
-            <span>📂 My scripts ({data.scripts.length})</span><ChevronDown size={16} style={{ transform: listOpen ? 'rotate(180deg)' : 'none' }} />
-          </button>
-          {listOpen && grouped.map(([b, list]) => (
-            <div key={b} style={{ marginTop: '12px' }}>
-              <p style={{ ...label, marginBottom: '4px' }}>{shelfOf(data.beliefs.find(x => x.name === b)?.shelf).emoji} {b}</p>
-              {list.map(s => (
-                <div key={s.id} style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '8px 0', borderTop: '1px solid var(--border)' }}>
-                  <button type="button" onClick={() => open(s)} style={{ flex: 1, textAlign: 'left', border: 'none', background: 'none', cursor: 'pointer', fontFamily: 'inherit', fontSize: '14px', color: s.id === draft.id ? 'var(--purple)' : 'var(--text)', padding: 0 }}>
-                    {(s.lines.find(l => l.line.trim())?.line ?? 'Empty draft').slice(0, 70)}
-                    <span style={{ display: 'block', fontSize: '11px', color: 'var(--text-subtle)' }}>{s.status === 'sent' ? '📅 With Cap' : s.status === 'with_ed' ? '✍️ Ed polished' : 'Draft'} · {new Date(s.updated_at ?? '').toLocaleDateString()}</span>
-                  </button>
-                  <button type="button" aria-label="Delete draft" onClick={() => remove(s.id)} style={{ border: 'none', background: 'none', cursor: 'pointer', color: 'var(--text-subtle)', padding: '6px' }}><Trash2 size={14} /></button>
-                </div>
-              ))}
-            </div>
-          ))}
-        </div>
       </div>
 
       <div className="sw-side" id="sw-buddy">
@@ -379,16 +379,21 @@ export default function ScriptWriter() {
           <Chat key={buddy} to={buddy} turns={turnsFor(buddy)} draft={draft} ensureSaved={() => save()} onAddLines={addLines}
             onTurns={t => setDraft(d => ({ ...d, chat: [...(d.chat ?? []), ...t] }))} />
         </div>
+        <SkitLibrary shelves={data.shelves} stamp={libStamp} currentId={draft.id}
+          onOpenDraft={id => { const s = data.scripts.find(x => x.id === id); if (s) open(s) }}
+          onStartFrom={startFrom} onNewOnBelief={b => startNew(b)} onDeleteDraft={id => remove(id)}
+          onBeliefsChanged={() => api().then(r => { if (!r.error) take(r) })} />
       </div>
 
       <style>{`
         .sw-wrap { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
         .sw-main { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+        .sw-side { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
         .sw-row { display: grid; grid-template-columns: minmax(110px, 37%) minmax(0, 1fr); gap: 8px; margin-bottom: 10px; align-items: start; }
         .sw-head { margin-bottom: 4px; }
         @media (min-width: 1000px) {
           .sw-wrap { grid-template-columns: minmax(0, 1.5fr) minmax(320px, 1fr); }
-          .sw-side { position: sticky; top: 12px; align-self: start; }
+          .sw-side { align-self: start; }
           .sw-row { grid-template-columns: 170px minmax(0, 1fr); }
           .sw-jump { display: none !important; }
         }
