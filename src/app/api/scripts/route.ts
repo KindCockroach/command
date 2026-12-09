@@ -44,7 +44,8 @@ function view(db: Db) {
 }
 
 // The Skit Library (?library=1): her Script-tab drafts + the skits already on cards, one list, newest first.
-// A card a draft already sent to Cap is shown on that draft (not twice). Archived cards stay out.
+// A card a draft already sent to Cap is shown on that draft (not twice). Archived cards are included;
+// the library only shows them under its Archived chip.
 export type LibraryItem = {
   key: string; kind: 'draft' | 'card'; id: string | number; belief: string; shelf: Shelf | null
   title: string; text: string; cast: string[]; status: string; account: string | null; at: string; cards?: number[]
@@ -64,7 +65,7 @@ function library(db: Db): LibraryItem[] {
   }
   for (const c of db.content) {
     const script = (c.script ?? '').trim()
-    if (!script || c.status === 'archived' || fromDrafts.has(c.id)) continue
+    if (!script || fromDrafts.has(c.id)) continue   // archived skits come too: the library hides them behind their own chip
     const isSkit = (c.characters ?? []).length >= 2 || (c.tags ?? []).some(t => t === 'skit' || t === 'script-studio')
     if (!isSkit) continue
     const belief = beliefOf.get(c.id) ?? (c.notes ?? '').match(/Belief: “([^”]+)”/)?.[1] ?? ''

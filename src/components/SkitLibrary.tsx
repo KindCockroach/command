@@ -12,15 +12,15 @@ export type LibItem = {
   title: string; text: string; cast: string[]; status: string; account: string | null; at: string; cards?: number[]
 }
 type ShelfRow = { id: Shelf; label: string; emoji: string }
-type Kind = 'all' | 'draft' | 'card' | 'posted'
+type Kind = 'all' | 'draft' | 'card' | 'posted' | 'archived'
 
 const label: React.CSSProperties = { fontSize: '10px', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.1em', color: 'var(--text-subtle)' }
-const ghost: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '7px 10px', borderRadius: '9px', border: '1px solid var(--border)', background: 'var(--surface)', cursor: 'pointer', fontWeight: 700, fontSize: '12px', fontFamily: 'inherit', color: 'var(--text-muted)', whiteSpace: 'nowrap' }
+const ghost: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '7px 10px', borderRadius: '9px', borderWidth: '1px', borderStyle: 'solid', borderColor: 'var(--border)', background: 'var(--surface)', cursor: 'pointer', fontWeight: 700, fontSize: '12px', fontFamily: 'inherit', color: 'var(--text-muted)', whiteSpace: 'nowrap' }
 const chip = (on: boolean): React.CSSProperties => ({ ...ghost, padding: '5px 10px', borderRadius: '999px', fontSize: '12px', ...(on ? { background: 'var(--purple)', borderColor: 'var(--purple)', color: '#fff' } : {}) })
 
 const STATUS: Record<string, string> = {
   draft: 'Draft', with_ed: 'Ed polished', sent: 'With Cap',
-  idea: 'Idea', in_progress: 'In progress', ready: 'Ready', approved: 'Approved', scheduled: 'Scheduled', published: 'Posted', held: 'On hold',
+  idea: 'Idea', in_progress: 'In progress', ready: 'Ready', approved: 'Approved', scheduled: 'Scheduled', published: 'Posted', held: 'On hold', archived: 'Archived',
 }
 const when = (iso: string) => { const d = new Date(iso); return isNaN(+d) ? '' : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(d.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) }) }
 const norm = (s: string) => s.toLowerCase().replace(/[’']/g, '')
@@ -88,7 +88,8 @@ export default function SkitLibrary({ shelves, stamp, currentId, onOpenDraft, on
   useEffect(() => { if (open) setTimeout(() => searchRef.current?.focus({ preventScroll: true }), 50) }, [open])
 
   const terms = useMemo(() => norm(q).split(/\s+/).filter(t => t.length > 1), [q])
-  const byKind = (it: LibItem, k: Kind) => k === 'all' || (k === 'draft' && it.kind === 'draft') || (k === 'card' && it.kind === 'card' && it.status !== 'published') || (k === 'posted' && it.status === 'published')
+  // Archived skits only show under their own chip (never in All, cards or search counts elsewhere).
+  const byKind = (it: LibItem, k: Kind) => k === 'archived' ? it.status === 'archived' : it.status !== 'archived' && (k === 'all' || (k === 'draft' && it.kind === 'draft') || (k === 'card' && it.kind === 'card' && it.status !== 'published') || (k === 'posted' && it.status === 'published'))
   const matches = (it: LibItem) => !terms.length || terms.every(t => norm(`${it.belief} ${it.title} ${it.text} ${it.cast.join(' ')} ${it.account ?? ''}`).includes(t))
   const searched = useMemo(() => (items ?? []).filter(matches), [items, terms])   // eslint-disable-line react-hooks/exhaustive-deps
   const shown = searched.filter(it => byKind(it, kind) && (shelf === 'all' || it.shelf === shelf))
@@ -103,7 +104,7 @@ export default function SkitLibrary({ shelves, stamp, currentId, onOpenDraft, on
       <button type="button" onClick={() => setOpen(v => !v)} aria-expanded={open}
         style={{ display: 'flex', width: '100%', alignItems: 'center', gap: '8px', padding: '14px 16px', border: 'none', background: 'none', cursor: 'pointer', fontFamily: 'inherit', fontSize: '14px', fontWeight: 800, color: 'var(--text)' }}>
         <Library size={16} color="var(--purple)" /> Skit library
-        {items && <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-subtle)' }}>{items.length}</span>}
+        {items && <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-subtle)' }}>{items.filter(it => it.status !== 'archived').length}</span>}
         <span style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '12px', fontWeight: 700, color: 'var(--text-muted)' }}>{open ? 'Close' : 'Open'} <ChevronDown size={16} style={{ transform: open ? 'rotate(180deg)' : 'none', transition: 'transform .15s' }} /></span>
       </button>
 
@@ -118,7 +119,7 @@ export default function SkitLibrary({ shelves, stamp, currentId, onOpenDraft, on
           </div>
 
           <div className="sl-chips">
-            {([['all', 'All'], ['draft', 'My drafts'], ['card', 'On cards'], ['posted', 'Posted']] as const).map(([k, l]) => (
+            {([['all', 'All'], ['draft', 'My drafts'], ['card', 'On cards'], ['posted', 'Posted'], ['archived', 'Archived']] as const).map(([k, l]) => (
               <button type="button" key={k} style={chip(kind === k)} onClick={() => setKind(k)}>{l} <span style={{ opacity: 0.7 }}>{count(k)}</span></button>
             ))}
           </div>
@@ -145,7 +146,7 @@ export default function SkitLibrary({ shelves, stamp, currentId, onOpenDraft, on
             {!items && <p style={{ fontSize: '13px', color: 'var(--text-subtle)', display: 'flex', alignItems: 'center', gap: '6px', padding: '8px 0' }}><Loader2 size={13} className="spin" /> Opening the library…</p>}
             {items && shown.length === 0 && (
               <div style={{ padding: '18px 4px', textAlign: 'center', fontSize: '13px', color: 'var(--text-subtle)' }}>
-                {items.length === 0 ? 'No skits yet. The ones you write here, and the skits on your cards, land in this list.' : <>Nothing matches. <button type="button" style={{ ...ghost, padding: '4px 9px', marginLeft: '4px' }} onClick={clear}>Clear filters</button></>}
+                {kind === 'archived' && !q && shelf === 'all' ? 'No archived skits.' : items.length === 0 ? 'No skits yet. The ones you write here, and the skits on your cards, land in this list.' : <>Nothing matches. <button type="button" style={{ ...ghost, padding: '4px 9px', marginLeft: '4px' }} onClick={clear}>Clear filters</button></>}
               </div>
             )}
             {shown.map(it => {
@@ -160,7 +161,7 @@ export default function SkitLibrary({ shelves, stamp, currentId, onOpenDraft, on
                     </span>
                     <span style={{ display: 'block', fontSize: '14px', fontWeight: 600, lineHeight: 1.4, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: isOpen ? 'normal' : 'nowrap' }}><Hl text={it.title} terms={terms} /></span>
                     <span style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '4px', fontSize: '11px', color: 'var(--text-subtle)' }}>
-                      <span style={{ fontWeight: 800, color: it.kind === 'draft' ? 'var(--purple)' : it.status === 'published' ? '#3DAA7C' : 'var(--text-muted)' }}>{it.kind === 'draft' ? '✏️' : '🎬'} {STATUS[it.status] ?? it.status}</span>
+                      <span style={{ fontWeight: 800, color: it.kind === 'draft' ? 'var(--purple)' : it.status === 'published' ? '#3DAA7C' : it.status === 'archived' ? 'var(--text-subtle)' : 'var(--text-muted)' }}>{it.kind === 'draft' ? '✏️' : it.status === 'archived' ? '🗄️' : '🎬'} {STATUS[it.status] ?? it.status}</span>
                       {current && <span>· open in writer</span>}
                       {it.account && <span>· {it.account}</span>}
                       {it.cast.length > 0 && <span>· {it.cast.slice(0, 3).join(', ')}{it.cast.length > 3 ? ` +${it.cast.length - 3}` : ''}</span>}
@@ -186,10 +187,10 @@ export default function SkitLibrary({ shelves, stamp, currentId, onOpenDraft, on
               )
             })}
           </div>
-          {items && items.length > 0 && <p style={{ fontSize: '11px', color: 'var(--text-subtle)' }}>Showing {shown.length} of {items.length}. Archived cards stay out.</p>}
+          {items && items.length > 0 && <p style={{ fontSize: '11px', color: 'var(--text-subtle)' }}>Showing {shown.length} of {items.filter(it => kind === 'archived' ? it.status === 'archived' : it.status !== 'archived').length}{kind === 'archived' ? ' archived. These are off the board; Rework copies one into a new draft.' : '. Archived skits are under Archived.'}</p>}
         </div>
       )}
-      <style>{`.sl-chips { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; } .sl-chips::-webkit-scrollbar { display: none; }`}</style>
+      <style>{`.sl-chips { display: flex; flex-wrap: wrap; gap: 6px; }`}</style>
     </div>
   )
 }

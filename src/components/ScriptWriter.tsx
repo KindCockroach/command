@@ -23,7 +23,7 @@ const fresh = (belief = ''): Draft => ({ belief, lines: blankRows(), chat: [], s
 
 const card: React.CSSProperties = { background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: '16px', padding: '16px' }
 const label: React.CSSProperties = { fontSize: '10px', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.1em', color: 'var(--text-subtle)' }
-const ghost: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '8px 11px', borderRadius: '9px', border: '1px solid var(--border)', background: 'var(--surface)', cursor: 'pointer', fontWeight: 700, fontSize: '12px', fontFamily: 'inherit', color: 'var(--text-muted)' }
+const ghost: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '8px 11px', borderRadius: '9px', borderWidth: '1px', borderStyle: 'solid', borderColor: 'var(--border)', background: 'var(--surface)', cursor: 'pointer', fontWeight: 700, fontSize: '12px', fontFamily: 'inherit', color: 'var(--text-muted)' }
 const btn = (on = true): React.CSSProperties => ({ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '10px 15px', borderRadius: '10px', border: 'none', cursor: on ? 'pointer' : 'default', fontWeight: 800, fontSize: '13px', fontFamily: 'inherit', background: on ? 'var(--purple)' : 'var(--border)', color: '#fff' })
 const field: React.CSSProperties = { width: '100%', boxSizing: 'border-box', padding: '10px 12px', borderRadius: '10px', border: '1px solid var(--border)', background: 'var(--bg)', color: 'var(--text)', fontFamily: 'inherit', fontSize: '16px', outline: 'none' }
 
@@ -87,7 +87,7 @@ function BeliefPicker({ value, onPick, beliefs, shelves, onReadPast, reading }: 
       {open && (
         <div style={{ position: 'absolute', zIndex: 30, left: 0, right: 0, top: 'calc(100% + 4px)', background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: '12px', boxShadow: '0 12px 30px rgba(0,0,0,.14)', maxHeight: '55vh', overflowY: 'auto', padding: '6px' }}>
           {typed && !exact && !twin && (
-            <button type="button" onClick={() => pick(typed)} style={{ ...ghost, width: '100%', justifyContent: 'flex-start', border: 'none', color: 'var(--purple)', fontSize: '14px' }}>
+            <button type="button" onClick={() => pick(typed)} style={{ ...ghost, width: '100%', justifyContent: 'flex-start', borderStyle: 'none', color: 'var(--purple)', fontSize: '14px' }}>
               <Plus size={14} /> New belief: “{typed}” <span style={{ color: 'var(--text-subtle)', fontWeight: 600 }}>→ {shelfOf(guessShelf(typed)).emoji} {shelfOf(guessShelf(typed)).label}</span>
             </button>
           )}
