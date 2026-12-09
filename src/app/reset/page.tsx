@@ -66,7 +66,7 @@ const FINEST_WORK = [
 const LEAVE = [
   { t: 'The Audit', d: 'Back to your factory settings. No more obligations for the sake of \u201cshould.\u201d Learn what it looks like to make a to-do list that actually serves YOU.' },
   { t: 'The Somatic Reset', d: 'A reset you can return to whenever life gets too loud.' },
-  { t: 'The Missing Instructions', d: 'Your parents didn\u2019t get a pamphlet for raising kids and neither did you. Two creative and useful AI prompts to be more present with yourself and your kids.' },
+  { t: 'Meet Her Where She Was', d: 'Meet yourself where you are by meeting the little girl in you where she was.' },
 ]
 
 export default function ResetPage() {
@@ -87,28 +87,21 @@ export default function ResetPage() {
 
       <section className="choices">
         <div className="wrap">
-          <p className="review">Let&rsquo;s review some of your finest work.</p>
-          {FINEST_WORK.map(([a, b]) => <p className="choice" key={a}>{a}<br /><strong>{b}</strong></p>)}
-          <hr className="rule" />
+          <p className="ontop">Let&rsquo;s review some of your finest work.</p>
+          {FINEST_WORK.map(([a, b]) => <p className="choice" key={a}><strong>{a}</strong> {b}</p>)}
+          <RegisterButton />
           <p className="ontop">You&rsquo;ve spent your entire life learning how to be a person other people like.</p>
           <p className="one">But have you tried unplugging and plugging yourself back in?</p>
-          <p className="ontop">Then you make a new friend. <strong>I guess they&rsquo;ll do.</strong></p>
-          <p className="date">When was the last time you had a date with yourself?</p>
-          <h2 className="named">The Reset</h2>
-          <p className="savedate">Save the date for a guided hour to step back into yourself.</p>
-          <RegisterButton />
         </div>
       </section>
 
       <section className="promise">
         <div className="wrap">
+          <p>Then you make a new friend. I guess they&rsquo;ll do.</p>
+          <p className="just">When was the last time you had a date with yourself?</p>
+          <h2>The Reset</h2>
+          <p>Save the date for a guided hour to step back into yourself.</p>
           <p className="forgive">Forgive me now.</p>
-          <h2>But I promise this isn&rsquo;t a class.</h2>
-          <p>There is a series you can buy for $9 at the end. But there&rsquo;s no hype cycle. No sales presentation. No Q&amp;A.</p>
-          <p className="just">Just you, your laptop, a notebook + tea, and 60 minutes of guided time to yourself.</p>
-          <p>A chance to think a little less so you can accomplish a little more with what you already got.</p>
-          <p className="like">Like AI. <span>Capable. Imperfect. Done.</span></p>
-          <p className="breathe">Just come breathe.</p>
           <p>Leave with a quieter mind, a little more patience, and one less to-do in your head.</p>
         </div>
       </section>
@@ -161,14 +154,7 @@ const css = `
 .rs .choice { font-size:18.5px; margin:0 0 12px; padding-left:16px; border-left:2px solid rgba(233,196,138,0.55); color:#D9C3BD; }
 .rs .choice strong { color:var(--champ); font-weight:600; }
 .rs .ontop { font-size:18px; margin:30px 0 8px; color:#D9C3BD; }
-.rs .one { font:400 clamp(26px,4.6vw,38px)/1.2 Georgia,serif; letter-spacing:1px; margin:0; color:var(--champ); text-shadow:var(--glow); }
-.rs .review { font:italic 20px/1.5 Georgia,serif; color:var(--champ); margin:0 0 22px; }
-.rs .choice { margin-bottom:18px; }
-.rs .rule { border:0; height:1px; background:linear-gradient(90deg,transparent,var(--gold),transparent); margin:40px auto; max-width:240px; }
-.rs .ontop strong { color:var(--champ); }
-.rs .date { font:italic 22px/1.5 Georgia,serif; color:var(--gold); margin:30px 0 26px; text-align:center; }
-.rs .named { text-align:center; margin:0 0 6px; }
-.rs .savedate { text-align:center; font-size:18.5px; color:var(--champ); margin:0; }
+.rs .one { font:400 clamp(32px,6vw,52px)/1.1 Georgia,serif; letter-spacing:1px; margin:0; color:var(--champ); text-shadow:var(--glow); }
 /* Not a class */
 .rs .promise { text-align:center; background:#33122C; }
 .rs .promise p { font-size:18.5px; color:#D9C3BD; margin:0 0 14px; }
