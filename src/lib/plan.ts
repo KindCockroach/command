@@ -37,6 +37,13 @@ const every14 = (anchor: string, from: string, to: string): string[] => {
 // (resets_paused_until, her call). Calendar, plans, capacity, trend weeks and email dates all use it.
 export const resetPaused = (cfg: Pick<PlanConfig, 'resets_paused_until'>, d: string) => !!cfg.resets_paused_until && d <= cfg.resets_paused_until
 export const resetDates = (cfg: PlanConfig, from: string, to: string): string[] => every14(cfg.reset_anchor, from, to).filter(d => !resetPaused(cfg, d))
+// Dec 8: her daily push. From reset_push_from through the first Reset on or after it, every day gets
+// at least one Joyful Media invite to that Reset. Returns that Reset's date for a day inside the push, else null.
+export function resetPushFor(cfg: PlanConfig, d: string): string | null {
+  if (!cfg.reset_push_from || d < cfg.reset_push_from) return null
+  const ev = resetDates(cfg, cfg.reset_push_from, addDays(cfg.reset_push_from, 70))[0]
+  return ev && d <= ev ? ev : null
+}
 
 export function getPlanConfig(): PlanConfig { return { ...DEFAULT_PLAN_CONFIG, ...(readDb().plan_config ?? {}) } }
 export function setPlanConfig(patch: Partial<PlanConfig>): PlanConfig {

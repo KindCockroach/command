@@ -848,6 +848,7 @@ export type PlanConfig = {
   podcast_anchor: string     // a day a podcast episode lands; every 14 days from here
   day_capacity: number       // how many items Mandi can make/handle per day (joyful first)
   resets_paused_until?: string | null   // Dec 8: no Reset dates, goals or invites on or before this day (her call)
+  reset_push_from?: string | null       // Dec 8: from this day to the next Reset, Joyful Media invites to it EVERY day (her call)
 }
 export const DEFAULT_PLAN_CONFIG: PlanConfig = { reset_anchor: '2026-11-22', podcast_anchor: '2026-11-24', day_capacity: 6 }
 

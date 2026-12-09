@@ -272,6 +272,33 @@ export function assignJobs(db: Db, from: string, to: string): number[] {
     const k = `${i.account_id}|${mondayOf(i.date)}`
     if (!groups.has(k)) groups.set(k, []); groups.get(k)!.push(i)
   }
+  // Dec 8 · her daily push (plan_config.reset_push_from): from that day through the next Reset, EVERY day
+  // gets one Joyful Media invite. Her own Reset-promo card counts as that day's invite; else Cap picks one,
+  // @mandijoybeck first, long-form last. Never one of her other cards (their CTA is hers).
+  const forced = new Map<string, string>()
+  // The Reset it points at comes from her settings (the rhythm + pause), not the monthly plans: her call stands
+  // even before January's plan is approved.
+  const cfg = { ...DEFAULT_PLAN_CONFIG, ...(db.plan_config ?? {}) }
+  const pushFrom = cfg.reset_push_from ?? null
+  let pushEv: string | null = null
+  if (pushFrom && cfg.reset_anchor) {
+    for (let d = addDays(cfg.reset_anchor, Math.ceil(daysBetween(cfg.reset_anchor, pushFrom) / 14) * 14), n = 0; n < 8; d = addDays(d, 14), n++)
+      if (!resetsPaused(db, d)) { pushEv = d; break }
+  }
+  if (pushFrom && pushEv) {
+    const rank = (a: string | null) => a === 'mandijoybeck' ? 0 : a === 'medium' || a === 'substack' ? 2 : 1
+    const byDay = new Map<string, typeof db.calendar_items>()
+    for (const i of db.calendar_items ?? []) {
+      if (i.slot !== 'post' || i.branch_id !== 'joyful_media' || i.date < from || i.date > to || i.date < pushFrom || i.date > pushEv) continue
+      const c = content.get(i.content_id); if (!c || c.status === 'published' || c.status === 'archived' || c.status === 'held') continue
+      if (!byDay.has(i.date)) byDay.set(i.date, []); byDay.get(i.date)!.push(i)
+    }
+    for (const [, day] of byDay) {
+      if (day!.some(i => isHers(content.get(i.content_id)) && (content.get(i.content_id)!.tags ?? []).includes('reset-promo'))) continue
+      const pick = day!.filter(i => !isHers(content.get(i.content_id))).sort((a, b) => rank(a.account_id) - rank(b.account_id) || a.id.localeCompare(b.id))[0]
+      if (pick) forced.set(pick.id, pushEv)
+    }
+  }
   for (const [k, items] of groups) {
     const acct = k.split('|')[0] || null
     const branch = items![0].branch_id
@@ -283,8 +310,8 @@ export function assignJobs(db: Db, from: string, to: string): number[] {
     const n = Math.min(eligible.length, Math.round(share * items!.length))
     const pick = new Set(eligible.slice().sort((a, b) => daysBetween(a.date, ev!) - daysBetween(b.date, ev!) || a.id.localeCompare(b.id)).slice(0, n).map(i => i.id))
     for (const i of items!) {
-      const job = pick.has(i.id) ? 'invite' as const : 'value' as const
-      const jev = job === 'invite' ? ev : null
+      const job = forced.has(i.id) || pick.has(i.id) ? 'invite' as const : 'value' as const
+      const jev = job === 'invite' ? forced.get(i.id) ?? ev : null
       if (i.job !== job || (i.job_event ?? null) !== jev) { i.job = job; i.job_event = jev; changed.push(i.content_id) }
     }
   }
@@ -297,13 +324,13 @@ export function slotJobText(contentId: number): string {
   const i = (db.calendar_items ?? []).filter(x => x.content_id === contentId && x.slot === 'post' && x.job).sort((a, b) => a.date.localeCompare(b.date))[0]
   if (!i) return ''
   if (i.job === 'invite' && i.job_event) {
-    if (i.branch_id === 'joyful_media') return `THIS SLOT'S JOB: INVITE. It is one of Cap's invite posts for The Reset on ${fmt(i.job_event)} at 8 PM Central. Write the strongest hook on the calendar and the most compelling copy: the promise is accessible, low-cost accountability for her new mindfulness practice. Her words from the Well first. The ONE call to action: register for The Reset on Luma (link in bio). Name no price.`
+    if (i.branch_id === 'joyful_media') return `THIS SLOT'S JOB: INVITE. It is one of Cap's invite posts for The Reset on ${fmt(i.job_event)} at 8 PM Central. Write the strongest hook on the calendar and the most compelling copy: the promise is The Reset's why, in her words: a guided experience to quiet the noise, reconnect with yourself, and remember who you are beneath who you've learned to be. Her words from the Well first. The ONE call to action: register for The Reset on Luma (link in bio). Name no price.`
     return `THIS SLOT'S JOB: INVITE. It points at the AI Mom episode landing ${fmt(i.job_event)}. Strongest hook you have; the ONE call to action: listen to the new episode. Podcast only, never the Reset.`
   }
   return `THIS SLOT'S JOB: VALUE (story, teaching or humor). No hard sell: do not invite to the Reset or ask for a purchase here. Keep the one call to action soft (save, share, follow, comment).`
 }
 
-export const RESET_CTA = (date: string) => `Save your seat for The Reset, ${fmt(date)} at 8 PM Central: accessible, low-cost accountability for your new mindfulness practice. Register on Luma (link in bio).`
+export const RESET_CTA = (date: string) => `Save your seat for The Reset, ${fmt(date)} at 8 PM Central: a guided experience to quiet the noise, reconnect with yourself, and remember who you are beneath who you've learned to be. Register on Luma (link in bio).`
 export const EPISODE_CTA = (date: string) => `New AI Mom episode out ${fmt(date)}. Listen wherever you get your podcasts.`
 const RESET_LINE = /\bluma\b|save your seat|register for the reset|join (me|us) (at|for) the reset/i
 
