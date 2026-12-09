@@ -28,19 +28,36 @@ export default function ResearchBrief({ compact }: { compact?: boolean }) {
   const [fetched, setFetched] = useState(false)
   const [error, setError] = useState('')
 
+  // The pull runs in the background on the server (~3 min of live web search), so the
+  // button starts it and then checks back every few seconds until today's brief lands.
+  const poll = useCallback(async () => {
+    setLoading(true); setError('')
+    const started = Date.now()
+    while (Date.now() - started < 8 * 60 * 1000) {
+      await new Promise(r => setTimeout(r, 5000))
+      const d = await fetch('/api/research').then(r => r.json()).catch(() => null)
+      if (!d) continue // a dropped check is fine, try again
+      if (d.today) { setBrief(d.today); setLoading(false); return }
+      if (!d.pending) { setError(d.briefError || 'Research stopped before it finished — try again'); setLoading(false); return }
+    }
+    setError('Still working after 8 minutes — refresh in a bit to see if it landed')
+    setLoading(false)
+  }, [])
+
   const load = useCallback(async () => {
     const d = await fetch('/api/research').then(r => r.json()).catch(() => null)
     if (d?.today) setBrief(d.today)
     setFetched(true)
-  }, [])
+    if (!d?.today && d?.pending) poll() // a pull is already running (started earlier or on another device)
+  }, [poll])
   useEffect(() => { load() }, [load])
 
   const generate = async () => {
     setLoading(true); setError('')
     const d = await fetch('/api/research', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'brief' }) }).then(r => r.json()).catch(() => ({ error: 'connection failed' }))
-    if (d.brief) setBrief(d.brief)
-    else setError(d.error || 'Research failed')
-    setLoading(false)
+    if (d.brief) { setBrief(d.brief); setLoading(false) }
+    else if (d.pending) poll()
+    else { setError(d.error || 'Research failed'); setLoading(false) }
   }
 
   return (
@@ -51,7 +68,7 @@ export default function ResearchBrief({ compact }: { compact?: boolean }) {
         <span style={{ fontSize: '10px', color: 'var(--text-subtle)' }}>AI · job market · education — what informs your economic awareness</span>
         <button onClick={generate} disabled={loading}
           style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: '5px', padding: '6px 12px', borderRadius: '8px', border: 'none', background: brief ? 'var(--surface-raised)' : 'var(--purple)', color: brief ? 'var(--text-muted)' : '#fff', fontWeight: 700, fontSize: '11px', cursor: 'pointer' }}>
-          {loading ? <><Loader2 size={12} style={{ animation: 'spin 1s linear infinite' }} /> Reading the world…</>
+          {loading ? <><Loader2 size={12} style={{ animation: 'spin 1s linear infinite' }} /> Reading the world… (about 3 min)</>
             : brief ? <><RefreshCw size={11} /> Re-run</>
             : <>Get today&apos;s brief</>}
         </button>

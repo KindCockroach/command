@@ -86,6 +86,40 @@ ${ITEM_SHAPE}`,
   return brief
 }
 
+// The daily brief takes ~3 minutes (live web search). Holding one HTTP request open that long
+// failed whenever the connection dropped (phone sleeps, tab switches, proxy limits), so it runs
+// in the background: POST starts it, the button polls GET until today's brief is there.
+let briefJob: Promise<unknown> | null = null
+let briefError: { message: string; at: number } | null = null
+
+async function generateDailyBrief() {
+  const raw = await researchWithWeb({
+    maxSearches: 6, // was 10 — keep the daily brief under the 300s platform cap so it doesn't time out to nothing
+    instructions: `You are RISE's research desk — a very intelligent reader curating for Mandi Beck: mom of four, AI educator, host of AI Mom Podcast, building AI-powered content businesses. Today is ${new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', timeZone: 'America/Chicago' })}.
+
+Search the live web and pick the 3-5 articles she MUST be aware of today across: (1) AI news — real developments, not hype cycles; (2) the job market — especially how AI is reshaping work; (3) nationwide trends in education relevant to report on. The bar: does this inform her economic awareness, or is it something she'd speak to on the podcast? Skip press releases, listicles, and anything a week stale unless it's still the story.
+
+Return ONLY valid JSON: { "summary": "one-paragraph read of today's landscape in plain English", "items": [ ...3 to 5 items... ] }
+${ITEM_SHAPE}`,
+    input: 'Curate today\'s must-read brief.',
+  })
+  const { items, summary } = parseItems(raw)
+  if (!items.length) throw new Error('Research came back empty — try again in a minute')
+  const brief = saveResearchBrief({
+    date: new Date().toLocaleDateString('en-CA', { timeZone: 'America/Chicago' }),
+    kind: 'daily', topic: 'daily brief', account_id: null, items, summary,
+  })
+  return brief
+}
+
+function startDailyBrief() {
+  if (briefJob) return
+  briefError = null
+  briefJob = generateDailyBrief()
+    .catch(e => { briefError = { message: e instanceof Error ? e.message : 'research failed', at: Date.now() } })
+    .finally(() => { briefJob = null })
+}
+
 // GET → today's daily brief (or latest) + recent digs + suggested searches
 export async function GET() {
   const recent = getResearchBriefs(undefined, 12)
@@ -100,6 +134,8 @@ export async function GET() {
   }
   return NextResponse.json({
     today: getTodaysBrief(),
+    pending: !!briefJob,
+    briefError: briefError?.message ?? null,
     recent,
     suggestions: suggestions.slice(0, 8),
   })
@@ -115,24 +151,8 @@ export async function POST(req: NextRequest) {
     if (action === 'brief') {
       const existing = getTodaysBrief()
       if (existing) return NextResponse.json({ brief: existing, cached: true })
-
-      const raw = await researchWithWeb({
-        maxSearches: 6, // was 10 — keep the daily brief under the 300s platform cap so it doesn't time out to nothing
-        instructions: `You are RISE's research desk — a very intelligent reader curating for Mandi Beck: mom of four, AI educator, host of AI Mom Podcast, building AI-powered content businesses. Today is ${new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', timeZone: 'America/Chicago' })}.
-
-Search the live web and pick the 3-5 articles she MUST be aware of today across: (1) AI news — real developments, not hype cycles; (2) the job market — especially how AI is reshaping work; (3) nationwide trends in education relevant to report on. The bar: does this inform her economic awareness, or is it something she'd speak to on the podcast? Skip press releases, listicles, and anything a week stale unless it's still the story.
-
-Return ONLY valid JSON: { "summary": "one-paragraph read of today's landscape in plain English", "items": [ ...3 to 5 items... ] }
-${ITEM_SHAPE}`,
-        input: 'Curate today\'s must-read brief.',
-      })
-      const { items, summary } = parseItems(raw)
-      if (!items.length) return NextResponse.json({ error: 'Research came back empty — try again in a minute', raw }, { status: 502 })
-      const brief = saveResearchBrief({
-        date: new Date().toLocaleDateString('en-CA', { timeZone: 'America/Chicago' }),
-        kind: 'daily', topic: 'daily brief', account_id: null, items, summary,
-      })
-      return NextResponse.json({ brief })
+      startDailyBrief()
+      return NextResponse.json({ pending: true })
     }
 
     if (action === 'dig') {
