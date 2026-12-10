@@ -60,7 +60,6 @@ const FINEST_WORK = [
   ['A friend hasn\u2019t texted in a month.', 'That\u2019s it. I\u2019m fired.'],
   ['You ask for help.', 'Sorry. Sorry. Thank you. Sorry.'],
   ['You tell someone what you need.', 'Well, that felt aggressive.'],
-  ['You have an entire afternoon to yourself.', 'Perfect. I can finally clean the house.'],
 ]
 
 const LEAVE = [
