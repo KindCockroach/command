@@ -57,7 +57,7 @@ function RegisterButton({ label = 'SAVE MY SEAT — $33' }: { label?: string }) 
 const FINEST_WORK = [
   ['Someone\u2019s in a bad mood.', 'Better make that my problem.'],
   ['Someone asks for a favor.', 'Of course! (But actually?)'],
-  ['Someone hasn\u2019t texted back in a month.', 'I\u2019ve been fired.'],
+  ['A friend hasn\u2019t texted in a month.', 'That\u2019s it. I\u2019m fired.'],
   ['You ask for help.', 'Sorry. Sorry. Thank you. Sorry.'],
   ['You tell someone what you need.', 'Well, that felt aggressive.'],
   ['You have an entire afternoon to yourself.', 'Perfect. I can finally clean the house.'],
