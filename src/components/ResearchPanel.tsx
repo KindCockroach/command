@@ -2,6 +2,7 @@
 import { useState, useEffect } from 'react'
 import { Loader2, Search, ExternalLink } from 'lucide-react'
 import ResearchBrief, { type ResearchBriefT } from './ResearchBrief'
+import { openRecord } from '@/lib/openRecord'
 
 interface AccountLite { id: string; handle: string; emoji: string; topic: string }
 
@@ -15,10 +16,15 @@ export default function ResearchPanel() {
   const [digResult, setDigResult] = useState<ResearchBriefT | null>(null)
   const [error, setError] = useState('')
   const [recent, setRecent] = useState<ResearchBriefT[]>([])
+  const [pastDaily, setPastDaily] = useState<ResearchBriefT[]>([])
+  const [savingNote, setSavingNote] = useState<number | null>(null)
 
   useEffect(() => {
     fetch('/api/accounts').then(r => r.json()).then(d => setAccounts(Array.isArray(d) ? d : d.accounts ?? [])).catch(() => {})
-    fetch('/api/research').then(r => r.json()).then(d => setRecent((d?.recent ?? []).filter((b: ResearchBriefT) => b.kind === 'dig'))).catch(() => {})
+    fetch('/api/research').then(r => r.json()).then(d => {
+      setRecent((d?.recent ?? []).filter((b: ResearchBriefT) => b.kind === 'dig'))
+      setPastDaily(d?.pastDaily ?? [])
+    }).catch(() => {})
   }, [])
 
   const dig = async () => {
@@ -31,6 +37,14 @@ export default function ResearchPanel() {
     if (d.brief) { setDigResult(d.brief); setRecent(prev => [d.brief, ...prev]) }
     else setError(d.error || 'Research failed')
     setDigging(false)
+  }
+
+  // File a brief from before this feature into Notes (new briefs file themselves).
+  const saveToNotes = async (id: number) => {
+    setSavingNote(id)
+    const d = await fetch('/api/research', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'note', id }) }).then(r => r.json()).catch(() => null)
+    if (d?.note_id) setPastDaily(prev => prev.map(b => b.id === id ? { ...b, note_id: d.note_id } : b))
+    setSavingNote(null)
   }
 
   const Items = ({ b }: { b: ResearchBriefT }) => (
@@ -84,6 +98,29 @@ export default function ResearchPanel() {
         {error && <p style={{ fontSize: '12px', color: '#E05252', fontWeight: 600 }}>⚠ {error}</p>}
         {digResult && <Items b={digResult} />}
       </div>
+
+      {/* Past daily briefs — every day's must-reads, each also filed in Notes */}
+      {pastDaily.length > 0 && (
+        <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: '16px', padding: '16px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+          <span style={{ fontSize: '11px', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.1em', color: 'var(--text-muted)' }}>📚 Past briefs</span>
+          {pastDaily.map(b => (
+            <details key={b.id} style={{ border: '1px solid var(--border)', borderRadius: '10px', padding: '10px 12px' }}>
+              <summary style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text)', cursor: 'pointer' }}>
+                {new Date(b.date + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
+                <span style={{ fontSize: '10px', color: 'var(--text-subtle)', fontWeight: 600 }}> · {b.items.length} reads{b.items[0] ? ` · ${b.items[0].headline.slice(0, 70)}${b.items[0].headline.length > 70 ? '…' : ''}` : ''}</span>
+              </summary>
+              <div style={{ marginTop: '10px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                <div>
+                  {b.note_id
+                    ? <button onClick={() => openRecord('note', b.note_id!)} style={{ fontSize: '11px', fontWeight: 700, padding: '5px 10px', borderRadius: '8px', border: 'none', background: 'var(--surface-raised)', color: 'var(--purple)', cursor: 'pointer', fontFamily: 'inherit' }}>📝 Open in Notes →</button>
+                    : <button onClick={() => saveToNotes(b.id)} disabled={savingNote === b.id} style={{ fontSize: '11px', fontWeight: 700, padding: '5px 10px', borderRadius: '8px', border: 'none', background: 'var(--purple)', color: '#fff', cursor: 'pointer', fontFamily: 'inherit' }}>{savingNote === b.id ? 'Saving…' : '📝 Save to Notes'}</button>}
+                </div>
+                <Items b={b} />
+              </div>
+            </details>
+          ))}
+        </div>
+      )}
 
       {/* Past digs */}
       {recent.length > 0 && (

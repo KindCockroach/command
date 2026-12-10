@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { researchWithWeb } from '@/lib/fable'
 import {
-  getResearchBriefs, getTodaysBrief, saveResearchBrief,
+  getResearchBriefs, getTodaysBrief, saveResearchBrief, getResearchBrief, setResearchBriefNote,
   getBrandAccount, getAudienceContext, createNote,
 } from '@/lib/db'
-import type { ResearchItem } from '@/lib/db'
+import type { ResearchItem, ResearchBrief } from '@/lib/db'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 300
@@ -86,6 +86,24 @@ ${ITEM_SHAPE}`,
   return brief
 }
 
+// Every daily brief is filed as a Note so the headlines and links are kept for good and
+// searchable with the rest of her notes. Safe to call twice: a brief files once.
+function fileBriefAsNote(brief: ResearchBrief): number | null {
+  if (brief.note_id) return brief.note_id
+  try {
+    const day = new Date(brief.date + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
+    const body = [
+      brief.summary ? `## Today's read\n${brief.summary}` : '',
+      '## Must-reads',
+      ...brief.items.map((it, n) => `${n + 1}. **${it.headline}** (${it.source})\n   ${it.url}\n   Why it matters: ${it.why_it_matters}\n   🎙 Angle: ${it.talk_track}`),
+    ].filter(Boolean).join('\n\n')
+    const note = createNote({ title: `🔬 Daily brief: ${day}`, body, category: 'idea', source: 'rise', tags: ['research', 'daily-brief'] })
+    setResearchBriefNote(brief.id, note.id)
+    brief.note_id = note.id
+    return note.id
+  } catch { return null }
+}
+
 // The daily brief takes ~3 minutes (live web search). Holding one HTTP request open that long
 // failed whenever the connection dropped (phone sleeps, tab switches, proxy limits), so it runs
 // in the background: POST starts it, the button polls GET until today's brief is there.
@@ -109,6 +127,7 @@ ${ITEM_SHAPE}`,
     date: new Date().toLocaleDateString('en-CA', { timeZone: 'America/Chicago' }),
     kind: 'daily', topic: 'daily brief', account_id: null, items, summary,
   })
+  fileBriefAsNote(brief)
   return brief
 }
 
@@ -135,6 +154,7 @@ export async function GET() {
   return NextResponse.json({
     today: getTodaysBrief(),
     pending: !!briefJob,
+    pastDaily: getResearchBriefs('daily', 30),
     briefError: briefError?.message ?? null,
     recent,
     suggestions: suggestions.slice(0, 8),
@@ -153,6 +173,15 @@ export async function POST(req: NextRequest) {
       if (existing) return NextResponse.json({ brief: existing, cached: true })
       startDailyBrief()
       return NextResponse.json({ pending: true })
+    }
+
+    // POST { action: 'note', id } → file a past daily brief into Notes (if it isn't already)
+    if (action === 'note') {
+      const b = getResearchBrief(Number(body.id))
+      if (!b) return NextResponse.json({ error: 'brief not found' }, { status: 404 })
+      const noteId = fileBriefAsNote(b)
+      if (!noteId) return NextResponse.json({ error: 'could not save the note' }, { status: 500 })
+      return NextResponse.json({ ok: true, note_id: noteId })
     }
 
     if (action === 'dig') {

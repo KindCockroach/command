@@ -1,6 +1,7 @@
 'use client'
 import { useState, useEffect, useCallback } from 'react'
 import { Loader2, RefreshCw, ExternalLink } from 'lucide-react'
+import { openRecord } from '@/lib/openRecord'
 
 export interface ResearchItemT {
   headline: string
@@ -17,6 +18,7 @@ export interface ResearchBriefT {
   account_id: string | null
   items: ResearchItemT[]
   summary: string
+  note_id?: number
   created_at: string
 }
 
@@ -84,6 +86,9 @@ export default function ResearchBrief({ compact }: { compact?: boolean }) {
         <div style={{ padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
           {brief.summary && !compact && (
             <p style={{ fontSize: '13px', color: 'var(--text-muted)', lineHeight: 1.6, paddingBottom: '4px', borderBottom: '1px dashed var(--border)' }}>{brief.summary}</p>
+          )}
+          {brief.note_id && (
+            <button onClick={() => openRecord('note', brief.note_id!)} style={{ alignSelf: 'flex-start', fontSize: '11px', fontWeight: 700, padding: '4px 10px', borderRadius: '8px', border: 'none', background: 'var(--surface-raised)', color: 'var(--purple)', cursor: 'pointer', fontFamily: 'inherit' }}>📝 Saved in Notes →</button>
           )}
           <div style={{ display: 'grid', gridTemplateColumns: compact ? '1fr' : 'repeat(auto-fit, minmax(280px, 1fr))', gap: '10px' }}>
             {brief.items.map((it, i) => (

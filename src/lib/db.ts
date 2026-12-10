@@ -544,6 +544,7 @@ export type ResearchBrief = {
   account_id: string | null
   items: ResearchItem[]
   summary: string                  // the researcher's one-paragraph read of the landscape
+  note_id?: number                 // the Note this brief was filed as (daily briefs file themselves)
   created_at: string
 }
 
@@ -3034,6 +3035,18 @@ export function getTodaysBrief(): ResearchBrief | null {
   return getResearchBriefs('daily', 5).find(b => b.date === today) ?? null
 }
 
+export function getResearchBrief(id: number): ResearchBrief | null {
+  return (readDb().research_briefs ?? []).find(b => b.id === id) ?? null
+}
+
+export function setResearchBriefNote(id: number, noteId: number): void {
+  const db = readDb()
+  const b = (db.research_briefs ?? []).find(x => x.id === id)
+  if (!b) return
+  b.note_id = noteId
+  writeDb(db)
+}
+
 export function saveResearchBrief(data: Omit<ResearchBrief, 'id' | 'created_at'>): ResearchBrief {
   const db = readDb()
   if (!db.research_briefs) db.research_briefs = []
@@ -3041,8 +3054,8 @@ export function saveResearchBrief(data: Omit<ResearchBrief, 'id' | 'created_at'>
   db.next_research_id = id + 1
   const brief: ResearchBrief = { ...data, id, created_at: new Date().toISOString() }
   db.research_briefs.push(brief)
-  // keep the archive lean — last 60 briefs is plenty
-  if (db.research_briefs.length > 60) db.research_briefs = db.research_briefs.slice(-60)
+  // keep the archive lean — every daily brief is also filed as a Note, which is the permanent copy
+  if (db.research_briefs.length > 200) db.research_briefs = db.research_briefs.slice(-200)
   writeDb(db)
   return brief
 }
