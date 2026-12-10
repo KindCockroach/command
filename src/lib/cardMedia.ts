@@ -8,6 +8,7 @@
 // Accounts that mirror this card's account (a Facebook page fed by Instagram) are
 // listed as "reposts automatically", never as another caption to write.
 
+import { ensureScheduledOnCalendar, scheduleOf } from './db'
 import { readDb, writeDb, logActivity, type ContentPiece, type Handoff, type HandoffMissing, type PlatformPost, type PlatformPostStatus, type UploadRecord, type BrandAccount } from './db'
 import { makeFormat } from './cardFormat'
 import { abortMultipart, headObject, keyFromPublicUrl, listOpenMultipart } from './r2'
@@ -232,7 +233,7 @@ export function setPlatformPost(id: number, platform: string, patch: Partial<Pic
     if (patch.status === 'posted' && !pp.posted_at) pp.posted_at = now
     if (patch.status !== 'posted') pp.posted_at = null
   }
-  if ('scheduled_at' in patch) pp.scheduled_at = patch.scheduled_at || null
+  if ('scheduled_at' in patch) { pp.scheduled_at = patch.scheduled_at || null; if (pp.scheduled_at) ensureScheduledOnCalendar(db, c, scheduleOf(c)) }
   if ('posted_url' in patch) pp.posted_url = patch.posted_url || null
   pp.updated_at = now
   if (!(c.platforms ?? []).map(normPlatform).includes(name)) c.platforms = [...(c.platforms ?? []), name]

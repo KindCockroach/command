@@ -1295,6 +1295,7 @@ export type Db = {
   winner_reviews?: WinnerReview[]
   next_plan_id?: number
   next_calendar_id?: number
+  flags?: Record<string, boolean>   // one-time migrations that already ran
   plan_config?: PlanConfig
   guest_kit_config?: GuestKitConfig
   wellspring?: WellspringStore
@@ -1681,6 +1682,34 @@ export function syncCardCaptions(db: Db) {
     if (mp) { mp.caption = text; mp.updated_at = now; if (!hasMedia && !mp.written_by) mp.prefilm = true }
     else c.platform_posts = [...posts, { platform: main, caption: text, status: 'draft', updated_at: now, ...(hasMedia ? {} : { prefilm: true }) }]
   }
+}
+
+// Dec 10: due dates live on the calendar. Scheduling a card (its own time or a platform's) puts it
+// on the calendar that day, so Accounts and the calendar show the same due posts. Only an explicit
+// schedule does this (and a one-time backfill); taking it off the calendar afterward is respected.
+const DONE_CARD = new Set(['published', 'archived', 'declined', 'trash', 'deleted'])
+export function ensureScheduledOnCalendar(db: Db, c: ContentPiece, whenIso: string | null | undefined): boolean {
+  if (!whenIso || !c.account_id || DONE_CARD.has(c.status)) return false
+  if ((db.calendar_items ?? []).some(i => i.content_id === c.id)) return false
+  const branch = branchOfAccount((db.brand_accounts ?? []).find(a => a.id === c.account_id))
+  if (!branch) return false
+  // 'YYYY-MM-DD' → that day; 'YYYY-MM-DDTHH:MM' (her picker, no zone) → that day and time as typed;
+  // a full ISO time with a zone → her day and time in Central.
+  let date: string, time: string | null = null
+  const plain = whenIso.match(/^(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2}))?(?::\d{2}(?:\.\d+)?)?$/)
+  if (plain) { date = plain[1]; time = plain[2] ?? null }
+  else {
+    const d = new Date(whenIso); if (isNaN(d.getTime())) return false
+    date = d.toLocaleDateString('en-CA', { timeZone: 'America/Chicago' })
+    time = d.toLocaleTimeString('en-GB', { timeZone: 'America/Chicago', hour: '2-digit', minute: '2-digit' })
+  }
+  db.calendar_items ??= []
+  db.next_calendar_id ??= db.calendar_items.length + 1
+  db.calendar_items.push({ id: `cal_${db.next_calendar_id++}`, date, branch_id: branch, account_id: c.account_id, content_id: c.id, plan_id: 'scheduled', slot: 'post', time, created_at: new Date().toISOString() })
+  return true
+}
+export function scheduleOf(c: ContentPiece): string | null {
+  return (c.platform_posts ?? []).map(p => p.scheduled_at).filter((x): x is string => !!x).sort()[0] || c.scheduled_at || null
 }
 
 export function writeDb(db: Db) {
@@ -2374,6 +2403,7 @@ export function updateContent(id: number, updates: Partial<ContentPiece>, opts: 
     }
   }
   db.content[idx] = updated
+  if (typeof updates.scheduled_at === 'string' && updates.scheduled_at) ensureScheduledOnCalendar(db, updated, scheduleOf(updated))
   writeDb(db)
   return db.content[idx]
 }

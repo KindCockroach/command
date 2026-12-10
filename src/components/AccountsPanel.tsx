@@ -1992,17 +1992,24 @@ export default function AccountsPanel() {
         const theme = themeFor(acct.platform)
         const posts = postsFor(acct.id)
         const queued = posts.filter(p => ['idea', 'in_progress', 'ready', 'held'].includes(p.status))
+        // Dec 10: the stages she works by. Approved (or scheduled) splits on whether it's complete:
+        // waiting for footage, or complete (footage + caption) and waiting to post. Long-form text
+        // accounts (Medium, Substack, email) need no footage, only the writing.
+        const textOnly = /medium|substack|email|newsletter/i.test(acct.platform ?? '')
+        const complete = (p: ContentPiece) => (textOnly || !!(p.media_url || p.media_urls?.length)) && !!((p.description ?? '').trim() || (p.platform_posts ?? []).some(x => x.caption.trim()))
         const approved = posts.filter(p => p.status === 'approved')
         const scheduled = posts.filter(p => p.status === 'scheduled')
+        const waitingContent = [...approved, ...scheduled].filter(p => !complete(p))
+        const readyToPost = [...approved, ...scheduled].filter(complete)
         const posted = posts.filter(p => p.status === 'published' || p.status === 'archived')
         const needsAnswers = queued.filter(p => (p.open_questions?.length ?? 0) > 0)
         const reviewable = queued.filter(p => !(p.open_questions?.length ?? 0))
         const buckets = [
           { key: 'all', label: 'All active', count: queued.length + approved.length + scheduled.length, posts: [...needsAnswers, ...reviewable, ...approved, ...scheduled] },
           { key: 'answers', label: '❓ Needs answers', count: needsAnswers.length, posts: needsAnswers },
-          { key: 'review', label: 'To review', count: reviewable.length, posts: reviewable },
-          { key: 'approved', label: 'Approved', count: approved.length, posts: approved },
-          { key: 'scheduled', label: 'Scheduled', count: scheduled.length, posts: scheduled },
+          { key: 'review', label: 'Needs approval', count: reviewable.length, posts: reviewable },
+          { key: 'approved', label: 'Approved · waiting for footage', count: waitingContent.length, posts: waitingContent },
+          { key: 'ready', label: 'Complete · waiting to post', count: readyToPost.length, posts: readyToPost },
         ]
         const active = buckets.find(b => b.key === queueFilter) ?? buckets[0]
         const shownAll = showArchive ? posted : active.posts
@@ -2088,7 +2095,7 @@ export default function AccountsPanel() {
               <div className={`acct-controls${controlsOpen ? ' open' : ''}`}>
               {/* Queue filter chips */}
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '10px 16px', flexWrap: 'wrap', borderBottom: '1px solid var(--border)', flexShrink: 0 }}>
-                {buckets.filter(b => b.key === 'all' || b.count > 0).map(b => (
+                {buckets.filter(b => b.key !== 'answers' || b.count > 0).map(b => (
                   <button key={b.key} onClick={() => { setQueueFilter(b.key); setShowArchive(false) }}
                     style={{ padding: '5px 11px', borderRadius: '20px', border: `2px solid ${!showArchive && queueFilter === b.key ? theme.color : 'var(--border)'}`, background: !showArchive && queueFilter === b.key ? `${theme.color}12` : 'transparent', fontSize: '11px', fontWeight: 700, cursor: 'pointer', color: !showArchive && queueFilter === b.key ? theme.color : 'var(--text-muted)', fontFamily: 'inherit' }}>
                     {b.label} · {b.count}

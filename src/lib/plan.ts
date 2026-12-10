@@ -12,6 +12,7 @@ import {
   PHASE2_PRODUCT_PATCHES, DEFAULT_PLAN_CONFIG, BRANCH_IDS,
   type BranchId, type Plan, type PlanNote, type CalendarItem, type PlanConfig, type MonthlyPlanBody, type WeeklyPlanBody, type ContentPiece,
   logActivity,
+  ensureScheduledOnCalendar, scheduleOf,
 } from './db'
 import { protectedFor, isProtectedFormat } from './protectedFormats'
 import { formatMinutes, filmBudget, filmMinutes, latestHours, ADMIN_BASE_MINUTES } from './capacity'
@@ -358,11 +359,22 @@ type Need = { date: string; branch: BranchId; account_id: string | null; slot: C
 export type CalendarView = CalendarItem & { title: string; status: string; has_script: boolean; has_media: boolean; handle: string; upload_state: 'uploading' | 'incomplete' | null; waiting_on_cap: boolean }
 
 export function getCalendar(from: string, to: string): CalendarView[] {
-  const db = readDb()
+  let db = readDb()
+  // Dec 10 one-time: every scheduled open card goes on the calendar (Accounts already called it due).
+  if (!db.flags?.sched_on_calendar_dec10) {
+    let n = 0
+    for (const c of db.content) if (ensureScheduledOnCalendar(db, c, scheduleOf(c))) n++
+    db.flags = { ...(db.flags ?? {}), sched_on_calendar_dec10: true }
+    writeDb(db); db = readDb()
+    if (n) console.log(`[calendar] put ${n} scheduled cards on the calendar`)
+  }
   const content = new Map(db.content.map(c => [c.id, c]))
+  // Dec 10: the calendar lists what Accounts lists. A deleted card, or one archived, declined or
+  // trashed, isn't a post to make, so it doesn't show (the entry stays in the data, untouched).
+  const GONE = new Set(['archived', 'declined', 'trash', 'deleted'])
   const acct = new Map((db.brand_accounts ?? []).map(a => [a.id, a]))
   const waiting = new Set((db.handoffs ?? []).filter(h => h.status === 'open' && h.to === 'cap').map(h => h.content_id))
-  return (db.calendar_items ?? []).filter(i => i.date >= from && i.date <= to).sort((a, b) => a.date.localeCompare(b.date) || (a.time ?? '').localeCompare(b.time ?? '') || a.id.localeCompare(b.id)).map(i => {
+  return (db.calendar_items ?? []).filter(i => i.date >= from && i.date <= to && (i.slot !== 'post' || (content.has(i.content_id) && !GONE.has(content.get(i.content_id)!.status)))).sort((a, b) => a.date.localeCompare(b.date) || (a.time ?? '').localeCompare(b.time ?? '') || a.id.localeCompare(b.id)).map(i => {
     const c = content.get(i.content_id)
     return { ...i, title: c?.title ?? '(content record missing)', status: c?.status ?? 'missing', has_script: !!c?.script, has_media: !!(c?.media_url || c?.media_urls?.length), handle: i.account_id ? (acct.get(i.account_id)?.handle || i.account_id) : '', upload_state: effectiveUpload(c?.upload)?.state ?? null, waiting_on_cap: waiting.has(i.content_id) }
   })
