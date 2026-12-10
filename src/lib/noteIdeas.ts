@@ -22,6 +22,7 @@ import { cut, extractJsonObject } from './jsonkit'
 import { ensureRoster, matchCharacter, setCardCharacters } from './characters'
 import { QUOTE_RULES, FORMAT_LABEL, quoteLabel, isHerWords, normWords, pointsAtRealPerson, softenLine } from './quotes'
 import { PROTECT_PEOPLE } from './craft'
+import { readIdeas, ideaDue, dueRank, readLine } from './ideaRead'
 
 const nowIso = () => new Date().toISOString()
 
@@ -186,6 +187,13 @@ export async function runNotesMine(h: Handoff) {
     }
   }
 
+  // 12-10: Cap reads each newly banked idea (account, when, why). Older unread ones get read a few a day.
+  let readN = 0, readStop: string | null = null
+  if (!stopped) {
+    try { readN = await readIdeas(null, mode === 'backfill' ? 60 : 24) }
+    catch (e) { readStop = e instanceof Error ? e.message.replace(/^💸 RISE budget:\s*/, '') : 'no answer' }
+  }
+
   const db = readDb(); const s = store(db)
   if (mode === 'backfill' && s.backfill) {
     s.backfill = { ...s.backfill, status: stopped ? 'failed' : 'done', finished_at: nowIso(), notes_read: read, found, error: stopped }
@@ -198,7 +206,7 @@ export async function runNotesMine(h: Handoff) {
     try { picked = (await proposePicks()).length } catch { /* the bank keeps them; the next run picks */ }
   }
   const left = unminedNotes().length
-  const receipt = `Read ${read} notes: banked ${found} (${countKinds(s.ideas.slice(-found))}).${picked ? ` Picked ${picked} for you in Approve.` : ''}${left ? ` ${left} notes left${mode === 'daily' ? ' for the next runs' : ''}.` : ''}${stopped ? ` Stopped: ${stopped}` : ''}`
+  const receipt = `Read ${read} notes: banked ${found} (${countKinds(s.ideas.slice(-found))}).${readN ? ` Cap read ${readN} idea${readN === 1 ? '' : 's'} for when and why.` : ''}${readStop ? ` Cap's read paused: ${readStop}` : ''}${picked ? ` Picked ${picked} for you in Approve.` : ''}${left ? ` ${left} notes left${mode === 'daily' ? ' for the next runs' : ''}.` : ''}${stopped ? ` Stopped: ${stopped}` : ''}`
   if (found || mode === 'backfill') logActivity({ type: 'note', title: mode === 'backfill' ? 'Cap read your notes for anything usable' : 'Cap checked your new notes', detail: receipt, icon: '📝', source: 'notes-ideas' })
   if (stopped && !read) return failHandoff(h.id, stopped)
   return completeHandoff(h.id, 'cap', receipt, [])
@@ -220,15 +228,18 @@ export async function proposePicks(): Promise<NoteIdea[]> {
   const db = readDb()
   const s = store(db)
   // Formats and topics aren't posts on their own: Ed builds new calendar slots from them (bankForSlot).
-  const banked = s.ideas.filter(i => i.status === 'banked' && (i.kind === 'quote' || i.kind === 'line' || i.kind === 'skit')).slice(-80)
+  // 12-10: only ideas whose window is open (Cap holds the rest until then); the ones he held for now go first.
+  const banked = s.ideas.filter(i => i.status === 'banked' && (i.kind === 'quote' || i.kind === 'line' || i.kind === 'skit') && ideaDue(i, undefined, db)).slice(-80)
+    .sort((a, b) => dueRank(a) - dueRank(b))
   if (!banked.length) return []
   const { text: acctText, ids } = accountsBlock()
   const lastNo = s.review?.status === 'declined' && s.review.reason ? `Last time Mandi said no to the picks. Her reason (follow it): ${s.review.reason}\n` : ''
   const raw = await fableText({ job: 'plan_judge', json: true, useClaude: true, maxTokens: 2000,
     instructions: `You are Cap. These are Mandi's own ideas, found in her notes. Pick the best ${PICKS} to turn into posts first. The bar: the reader says "BITCH, ME TOO!" (funny-true, specific, original). Mix the kinds when the bank allows (quotes, lines, skits). Prefer ideas without a "careful" flag; a careful one gets softened by Ed first.
 For each pick: the account (by id, keep the two companies apart) and the format: "still" (her photo + her words), "carousel", "broll_overlay" (b-roll with the words over it) or "film" (skits are always "film"). "why": one short line for Mandi.
+Some ideas carry your own earlier read (when it fits and why); ideas you held for this window come first, and the "why" you give her names the goal or purpose.
 Accounts:\n${acctText}\n${lastNo}Reply ONLY with JSON: {"picks":[{"id":"","account":"","format":"","why":""}]}`,
-    input: banked.map(i => `[${i.id}] ${i.kind.toUpperCase()}${i.account_id ? ` · ${i.account_id}` : ''}${i.careful ? ` · careful: ${i.careful}` : ''}\n${cut(i.text, 500)}`).join('\n\n') })
+    input: banked.map(i => `[${i.id}] ${i.kind.toUpperCase()}${i.account_id ? ` · ${i.account_id}` : ''}${i.careful ? ` · careful: ${i.careful}` : ''}${i.cap_read ? `\n${readLine(i)}` : ''}\n${cut(i.text, 500)}`).join('\n\n') })
   let picks: Pick[] = []
   try { picks = (JSON.parse(extractJsonObject(raw)) as { picks?: Pick[] }).picks ?? [] } catch { picks = [] }
 
@@ -260,7 +271,7 @@ export function reviewBody(db: Db = readDb()): string {
   const s = store(db)
   const picks = (s.review?.pick_ids ?? []).map(id => s.ideas.find(i => i.id === id)).filter((i): i is NoteIdea => !!i)
   const handle = new Map(getAllBrandAccounts().map(a => [a.id, a.handle]))
-  return picks.map((i, k) => `${k + 1}. ${i.kind.toUpperCase()} · ${i.account_id ? handle.get(i.account_id) ?? i.account_id : 'account: yours to pick'} · ${FORMAT_LABEL[i.format ?? 'still']}\n   “${cut(i.text, 400)}”\n   From Note #${i.note_id} (${i.note_title})${i.pick_why ? `\n   Why: ${i.pick_why}` : ''}${i.careful ? `\n   Careful: ${i.careful} Ed softens it before it goes on the card.` : ''}`).join('\n\n')
+  return picks.map((i, k) => `${k + 1}. ${i.kind.toUpperCase()} · ${i.account_id ? handle.get(i.account_id) ?? i.account_id : 'account: yours to pick'} · ${FORMAT_LABEL[i.format ?? 'still']}\n   “${cut(i.text, 400)}”\n   From Note #${i.note_id} (${i.note_title})${i.pick_why ? `\n   Why: ${i.pick_why}` : ''}${i.cap_read ? `\n   ${readLine(i)}` : ''}${i.careful ? `\n   Careful: ${i.careful} Ed softens it before it goes on the card.` : ''}`).join('\n\n')
 }
 
 /** Her yes: each pick becomes a card. Quotes/lines → quote cards; skits → Content Day film cards. */
@@ -329,7 +340,9 @@ export function noteIdeasView() {
   const byStatus: Record<string, number> = {}
   for (const i of s.ideas) { if (i.status !== 'passed') counts[i.kind]++; byStatus[i.status] = (byStatus[i.status] ?? 0) + 1 }
   const est = estimateBackfill(db)
-  return { counts, by_status: byStatus, notes_mineable: mineableNotes(db).length, notes_unread: est.notes, estimate_usd: est.usd, backfill: s.backfill ?? null, review: s.review ?? null, last_daily: s.last_daily ?? null }
+  const held = s.ideas.filter(i => i.status === 'banked' && !ideaDue(i, undefined, db)).length   // 12-10: waiting for their window
+  const read = s.ideas.filter(i => i.status === 'banked' && i.cap_read).length
+  return { counts, held, read, by_status: byStatus, notes_mineable: mineableNotes(db).length, notes_unread: est.notes, estimate_usd: est.usd, backfill: s.backfill ?? null, review: s.review ?? null, last_daily: s.last_daily ?? null }
 }
 
 
@@ -341,8 +354,9 @@ export function bankForSlot(accountId: string, limit = 8): NoteIdea[] {
   const branch = acct ? branchOfAccount(acct) : null
   return store(db).ideas
     .filter(i => i.status === 'banked' && (i.kind === 'format' || i.kind === 'topic')
-      && (i.account_id === accountId || (!i.account_id && (!i.branch || i.branch === branch))))
-    .slice(-limit).reverse()
+      && (i.account_id === accountId || (!i.account_id && (!i.branch || i.branch === branch)))
+      && ideaDue(i, undefined, db))   // 12-10: held ideas wait for their window
+    .reverse().sort((a, b) => dueRank(a) - dueRank(b)).slice(0, limit)
 }
 
 /** Ed built a slot from this idea: it leaves the bank, linked to its card. */
