@@ -56,7 +56,7 @@ function RegisterButton({ label = 'SAVE MY SEAT — $33' }: { label?: string }) 
 
 const FINEST_WORK = [
   ['Someone\u2019s in a bad mood.', 'Better make that my problem.'],
-  ['Someone asks for a favor.', 'Of course! (Absolutely not.)'],
+  ['Someone asks for a favor.', 'Of course! (But actually?)'],
   ['Someone hasn\u2019t texted back in a month.', 'I\u2019ve been fired.'],
   ['You ask for help.', 'Sorry. Sorry. Thank you. Sorry.'],
   ['You tell someone what you need.', 'Well, that felt aggressive.'],
@@ -81,23 +81,25 @@ export default function ResetPage() {
         <div className="wrap">
           <p className="eyebrow">THE RESET · LIVE WITH MANDI</p>
           <h1>Have you forgotten what it feels like to <em>belong to yourself?</em></h1>
-          <p className="sub">You&rsquo;ve gotten pretty good at being useful to everyone else.</p>
+          <p className="sub">Because you&rsquo;ve gotten pretty good at being useful to everyone else.</p>
         </div>
       </section>
 
       <section className="choices">
         <div className="wrap">
-          <p className="ontop">Let&rsquo;s review some of your finest work.</p>
-          {FINEST_WORK.map(([a, b]) => <p className="choice" key={a}><strong>{a}</strong> {b}</p>)}
+          <p className="review">Let&rsquo;s review some of your finest work.</p>
+          <div className="beats">
+            {FINEST_WORK.map(([a, b]) => <p className="beat" key={a}><span className="set">{a}</span><span className="punch">{b}</span></p>)}
+          </div>
           <RegisterButton />
-          <p className="ontop">You&rsquo;ve spent your entire life learning how to be a person other people like.</p>
+          <p className="lead">You&rsquo;ve spent your entire life learning how to be a person other people like.</p>
           <p className="one">But have you tried unplugging and plugging yourself back in?</p>
         </div>
       </section>
 
       <section className="promise">
         <div className="wrap">
-          <p>Then you make a new friend. I guess they&rsquo;ll do.</p>
+          <p className="beat"><span className="set">Then you make a new friend.</span><span className="punch">I guess they&rsquo;ll do.</span></p>
           <p className="just">When was the last time you had a date with yourself?</p>
           <h2>The Reset</h2>
           <p>Save the date for a guided hour to step back into yourself.</p>
@@ -141,7 +143,7 @@ const css = `
 .rs h1 { font-size:clamp(30px,5.4vw,48px); line-height:1.15; letter-spacing:-0.3px; margin:0 0 18px; }
 .rs h2 { font-size:clamp(24px,4vw,34px); margin:0 0 18px; }
 .rs section { padding:56px 0; }
-.rs .hero { text-align:center; padding:88px 0 72px;
+.rs .hero { text-align:center; padding:88px 0 36px;
   background:radial-gradient(ellipse at 50% 18%,rgba(240,165,92,0.32),transparent 55%),linear-gradient(180deg,var(--wine),var(--plum)); }
 .rs .hero h1 em { color:var(--gold); }
 .rs .eyebrow { display:flex; align-items:center; justify-content:center; gap:14px; letter-spacing:4px; font-size:12.5px; font-weight:600; color:var(--champ); margin:0 0 22px; }
@@ -154,7 +156,22 @@ const css = `
 .rs .choice { font-size:18.5px; margin:0 0 12px; padding-left:16px; border-left:2px solid rgba(233,196,138,0.55); color:#D9C3BD; }
 .rs .choice strong { color:var(--champ); font-weight:600; }
 .rs .ontop { font-size:18px; margin:30px 0 8px; color:#D9C3BD; }
-.rs .one { font:400 clamp(32px,6vw,52px)/1.1 Georgia,serif; letter-spacing:1px; margin:0; color:var(--champ); text-shadow:var(--glow); }
+.rs .one { font:400 clamp(28px,4.6vw,40px)/1.2 Georgia,serif; letter-spacing:0.3px; margin:0 auto; max-width:640px; color:var(--champ); text-shadow:var(--glow); }
+/* Finest work: centered setup → punchline beats */
+.rs .choices { text-align:center; padding-top:28px; }
+.rs .review { font:italic 21px/1.5 Georgia,serif; color:var(--champ); margin:0 0 30px; }
+.rs .beats { display:grid; gap:0; max-width:560px; margin:0 auto; }
+.rs .beat { margin:0; padding:18px 0; }
+.rs .beats .beat + .beat { border-top:1px solid rgba(233,196,138,0.18); }
+.rs .beat .set { display:block; font-size:17px; color:#D9C3BD; letter-spacing:0.2px; }
+.rs .beat .punch { display:block; font:italic 23px/1.35 Georgia,serif; color:var(--gold); margin-top:4px; }
+.rs .lead { font:400 20px/1.5 Georgia,serif; color:#E9D3CB; margin:12px auto 10px; max-width:560px; }
+.rs .promise .beat { padding:0 0 8px; }
+.rs .choices { padding-bottom:28px; }
+.rs .promise { padding-top:28px; }
+.rs .promise .forgive { margin-top:34px !important; }
+.rs .buy { white-space:nowrap; }
+@media (max-width:480px){ .rs .buy { font-size:15px; letter-spacing:1.5px; padding:16px 28px; } }
 /* Not a class */
 .rs .promise { text-align:center; background:#33122C; }
 .rs .promise p { font-size:18.5px; color:#D9C3BD; margin:0 0 14px; }
