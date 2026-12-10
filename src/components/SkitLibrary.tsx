@@ -4,7 +4,7 @@ import { Search, X, ChevronDown, Copy, Check, PenLine, FilePlus2, ExternalLink, 
 import { openRecord } from '@/lib/openRecord'
 import type { Shelf } from '@/lib/beliefs'
 
-// The Skit Library (Create › Script, under the Ed/Man chat). Her Script-tab drafts + every skit already
+// The Skit Library (Create › Script, under the Ed/Dar chat). Her Script-tab drafts + every skit already
 // on a card, in one quiet list: search, filter, tap to read, then open, copy, reuse or spin a new one.
 
 export type LibItem = {

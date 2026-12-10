@@ -8,11 +8,12 @@ import { ScriptCard, type Script } from './StoryStudio'
 import { findTwin, tidyBelief, guessShelf, shelfOf, DIALS, type Shelf } from '@/lib/beliefs'
 
 // Create › Script (Dec 8). Belief at the top (not a title), then rows of  character | line.
-// Ed (script doctor) and Man (brainstorm buddy) sit beside it. "Hand to Ed" runs Ed's writer's room
+// Ed (script doctor) and Dar (brainstorm partner; replaced Man 12-09) sit beside it. "Hand to Ed" runs Ed's writer's room
 // (/api/story/script): her draft comes back tightened + one more on the same belief; Send to Cap schedules it.
 
 type Row = { who: string; line: string }
-type Turn = { who: 'ed' | 'man' | 'mandi'; to: 'ed' | 'man'; text: string; at: string }
+type Turn = { who: 'ed' | 'dar' | 'man' | 'mandi'; to: 'ed' | 'dar' | 'man'; text: string; at: string }   // 'man' = old brainstorm turns, shown under Dar
+type Buddy = 'ed' | 'dar'
 type Draft = { id?: string; belief: string; dial?: string | null; lines: Row[]; chat?: Turn[]; status?: 'draft' | 'with_ed' | 'sent'; content_ids?: number[]; updated_at?: string }
 type BeliefRow = { name: string; shelf: Shelf; from?: string; count: number; last: string }
 type ShelfRow = { id: Shelf; label: string; emoji: string; what: string }
@@ -30,7 +31,7 @@ const field: React.CSSProperties = { width: '100%', boxSizing: 'border-box', pad
 
 const api = (body?: Record<string, unknown>) => fetch('/api/scripts', body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : undefined).then(r => r.json()).catch(() => ({ error: 'Connection hiccup. Your words are still here.' }))
 const asText = (rows: Row[]) => rows.filter(r => r.line.trim()).map(r => r.who.trim() ? `${r.who.trim()}: ${r.line.trim()}` : r.line.trim()).join('\n')   // a row with no name is a stage direction
-// "Name: line" pairs out of a reply from Ed or Man, so she can drop them into empty rows.
+// "Name: line" pairs out of a reply from Ed or Dar, so she can drop them into empty rows.
 const parseLines = (t: string): Row[] => t.split('\n').map(l => l.replace(/^\s*[-*•\d.)]+\s*/, '').replace(/\*\*/g, '')).map(l => l.match(/^([A-Z][\w’' .-]{0,28}):\s+(.+)$/)).filter(Boolean).map(m => ({ who: m![1].trim(), line: m![2].trim() }))
 
 const SOP_RULES = [
@@ -117,13 +118,13 @@ function BeliefPicker({ value, onPick, beliefs, shelves, onReadPast, reading }: 
   )
 }
 
-function Chat({ to, turns, draft, ensureSaved, onTurns, onAddLines }: { to: 'ed' | 'man'; turns: Turn[]; draft: Draft; ensureSaved: () => Promise<string | undefined>; onTurns: (t: Turn[]) => void; onAddLines: (rows: Row[]) => void }) {
+function Chat({ to, turns, draft, ensureSaved, onTurns, onAddLines }: { to: Buddy; turns: Turn[]; draft: Draft; ensureSaved: () => Promise<string | undefined>; onTurns: (t: Turn[]) => void; onAddLines: (rows: Row[]) => void }) {
   const [say, setSay] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const end = useRef<HTMLDivElement>(null)
   useEffect(() => { const el = end.current?.parentElement; if (el) el.scrollTop = el.scrollHeight }, [turns.length, busy])
-  const name = to === 'ed' ? 'Ed' : 'Man'
+  const name = to === 'ed' ? 'Ed' : 'Dar'
   const talk = async (text = say) => {
     const t = text.trim(); if (!t || busy) return
     setBusy(true); setErr(''); setSay('')
@@ -136,11 +137,11 @@ function Chat({ to, turns, draft, ensureSaved, onTurns, onAddLines }: { to: 'ed'
   }
   const starters = to === 'ed'
     ? ['Make the ending land harder', 'Which line is weakest?', 'Make it funnier', 'Cut it to 30 seconds']
-    : ['Give me 5 skit ideas on this belief', 'Turn one dial: new characters', 'Where else could this happen?', 'Is this belief a duplicate?']
+    : ['Interview me for this skit', 'Give me 5 skit ideas on this belief', 'Turn one dial: new characters', 'Is this belief a duplicate?']
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
       <p style={{ fontSize: '12px', color: 'var(--text-muted)', lineHeight: 1.5 }}>
-        {to === 'ed' ? 'Ed is your script doctor. He reads what’s in your rows and helps it land.' : 'Man is your brainstorm buddy. Riff on premises, twists and new skits on the same belief.'}
+        {to === 'ed' ? 'Ed is your script doctor. He reads what’s in your rows and helps it land.' : 'Dar is your brainstorm partner. She asks the questions that pull the skit out of you, and dares to say what needs said.'}
       </p>
       <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '46vh', minHeight: '120px', overflowY: 'auto', paddingRight: '4px' }}>
         {turns.length === 0 && (
@@ -175,7 +176,7 @@ export default function ScriptWriter() {
   const [data, setData] = useState<View>({ scripts: [], beliefs: [], characters: [], shelves: [] })
   const [draft, setDraft] = useState<Draft>(fresh())
   const [saved, setSaved] = useState<'idle' | 'saving' | 'saved'>('idle')
-  const [buddy, setBuddy] = useState<'ed' | 'man'>('ed')
+  const [buddy, setBuddy] = useState<Buddy>('ed')
   const [toEd, setToEd] = useState<'idle' | 'working'>('idle')
   const [edBack, setEdBack] = useState<{ improved: Script; extra: Script; round: number } | null>(null)
   const [err, setErr] = useState('')
@@ -296,7 +297,7 @@ export default function ScriptWriter() {
   }
   const remove = async (id?: string) => { if (!id || !confirm('Delete this script draft? (Anything already sent to Cap stays.)')) return; const r = await api({ action: 'delete', id }); take(r); if (draft.id === id) { dirty.current = false; await startNew() } }
   const libStamp = `${data.scripts.length}:${data.scripts.map(s => s.status).join('')}`
-  const turnsFor = (to: 'ed' | 'man') => (draft.chat ?? []).filter(t => t.to === to)
+  const turnsFor = (to: Buddy) => (draft.chat ?? []).filter(t => t.to === to || (to === 'dar' && t.to === 'man'))
 
   return (
     <div className="sw-wrap">
@@ -326,7 +327,7 @@ export default function ScriptWriter() {
                     style={{ ...ghost, ...(draft.dial === dl.key ? { borderColor: 'var(--purple)', color: 'var(--purple)' } : {}) }}>{dl.label}</button>
                 ))}
               </div>
-              {draft.dial && <p style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '6px' }}>{DIALS.find(x => x.key === draft.dial)?.hint} <button type="button" style={{ ...ghost, padding: '3px 8px', fontSize: '11px' }} onClick={() => { setBuddy('man'); document.getElementById('sw-buddy')?.scrollIntoView({ behavior: 'smooth' }) }}>Ask Man for ideas</button></p>}
+              {draft.dial && <p style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '6px' }}>{DIALS.find(x => x.key === draft.dial)?.hint} <button type="button" style={{ ...ghost, padding: '3px 8px', fontSize: '11px' }} onClick={() => { setBuddy('dar'); document.getElementById('sw-buddy')?.scrollIntoView({ behavior: 'smooth' }) }}>Ask Dar for ideas</button></p>}
             </div>
           )}
 
@@ -358,7 +359,7 @@ export default function ScriptWriter() {
               {toEd === 'working' ? <><Loader2 size={14} className="spin" /> Ed is polishing…</> : <><Sparkles size={14} /> Hand to Ed</>}
             </button>
             <button type="button" style={ghost} disabled={!text} onClick={() => { navigator.clipboard?.writeText(`${draft.belief ? `${draft.belief}\n\n` : ''}${text}`); setCopied(true); setTimeout(() => setCopied(false), 1500) }}>{copied ? <Check size={13} /> : <Copy size={13} />} {copied ? 'Copied' : 'Copy'}</button>
-            <button type="button" className="sw-jump" style={ghost} onClick={() => document.getElementById('sw-buddy')?.scrollIntoView({ behavior: 'smooth' })}>💬 Ask Ed or Man</button>
+            <button type="button" className="sw-jump" style={ghost} onClick={() => document.getElementById('sw-buddy')?.scrollIntoView({ behavior: 'smooth' })}>💬 Ask Ed or Dar</button>
             <button type="button" style={ghost} onClick={() => startNew(draft.belief)} title="Start a fresh script on the same belief"><FilePlus2 size={13} /> New on this belief</button>
             <button type="button" style={ghost} onClick={() => startNew()}><FilePlus2 size={13} /> Blank</button>
             <span style={{ fontSize: '11px', color: 'var(--text-subtle)', marginLeft: 'auto' }}>{saved === 'saving' ? 'Saving…' : saved === 'saved' ? 'Saved ✓' : hasWords(draft) ? 'Saves as you type' : ''}</span>
@@ -381,7 +382,7 @@ export default function ScriptWriter() {
       <div className="sw-side" id="sw-buddy">
         <div style={{ ...card, borderTop: '3px solid var(--purple)' }}>
           <div style={{ display: 'flex', gap: '6px', marginBottom: '10px' }}>
-            {([['ed', '✍️ Ed · script doctor'], ['man', '💡 Man · brainstorm']] as const).map(([k, l]) => (
+            {([['ed', '✍️ Ed · script doctor'], ['dar', '💡 Dar · brainstorm']] as const).map(([k, l]) => (
               <button type="button" key={k} onClick={() => setBuddy(k)} style={{ ...ghost, flex: 1, justifyContent: 'center', ...(buddy === k ? { background: 'var(--purple)', color: '#fff', borderColor: 'var(--purple)' } : {}) }}>{l}</button>
             ))}
           </div>

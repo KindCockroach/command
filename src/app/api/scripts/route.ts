@@ -15,7 +15,7 @@ export const maxDuration = 300
 //   POST save   {script}      → upsert a draft (and its belief; a new character name joins the roster)
 //   POST delete {id}
 //   POST belief {name, shelf} → move a belief to another shelf
-//   POST chat   {id, to: 'ed'|'man', text, script} → Ed (script doctor) or Man (brainstorm buddy) answers
+//   POST chat   {id, to: 'ed'|'dar', text, script} → Ed (script doctor) or Dar (brainstorm partner) answers. 'man' still maps to Dar.
 //   POST past   → one read of her past skit cards: names the beliefs they were about (SOP), once
 // "Hand to Ed" reuses /api/story/script (Ed's writer's room) and its Send to Cap (existing Cap runner).
 
@@ -127,19 +127,19 @@ export async function POST(req: NextRequest) {
   }
 
   if (body.action === 'chat') {
-    const to: 'ed' | 'man' = body.to === 'man' ? 'man' : 'ed'
+    const to: 'ed' | 'dar' = body.to === 'dar' || body.to === 'man' ? 'dar' : 'ed'   // 12-09: Dar replaced Man as the brainstorm partner
     const text = String(body.text ?? '').trim()
     if (!text) return NextResponse.json({ error: 'Say something first.' }, { status: 400 })
     const draft = body.script as Partial<ScriptDraft> | undefined
     const belief = tidyBelief(String(draft?.belief ?? ''))
     const lines = asText({ lines: Array.isArray(draft?.lines) ? draft!.lines as ScriptDraft['lines'] : [] })
     const row = draft?.id ? db.scripts.find(x => x.id === draft.id) : undefined
-    const history = (row?.chat ?? []).filter(t => t.to === to).slice(-12).map(t => `${t.who === 'mandi' ? 'MANDI' : to.toUpperCase()}: ${t.text}`).join('\n')
+    const history = (row?.chat ?? []).filter(t => t.to === to || (to === 'dar' && t.to === 'man')).slice(-12).map(t => `${t.who === 'mandi' ? 'MANDI' : to.toUpperCase()}: ${t.text}`).join('\n')
     const sameBelief = belief ? db.scripts.filter(s => s.id !== draft?.id && s.belief.toLowerCase() === belief.toLowerCase()).slice(0, 3).map(s => `---\n${cut(asText(s), 700)}`).join('\n') : ''
     const otherBeliefs = (db.beliefs ?? []).slice(0, 40).map(b => b.name).join(' · ')
     const who = to === 'ed'
       ? `You are Ed, Mandi's short-form writer and script doctor. She is writing a skit line by line (character: line). Help her make it land: tighter lines that are easy to say out loud, a clear turn, escalation, a better button at the end, and funnier through surprise and strangely specific detail. Keep HER voice and HER characters. When you suggest lines, write them as "Character: line" so she can paste them straight into a row. Be brief: a few sentences or a few lines, never an essay. Never name a real person or a child; use the role.`
-      : `You are Man, Mandi's brainstorm buddy. She's writing skits. Riff with her: throw out premises, twists, settings, characters, what-ifs, and new skits on the same belief by turning ONE dial (who's in it, where it happens, what's at stake). Quick, energetic, a little daring; short bullets beat paragraphs. Offer 3–5 options, then ask which one has heat. Also keep her belief names tidy: if the belief she typed duplicates one she already has, say so and suggest the old name. Never name a real person or a child.`
+      : `You are Dar (said "Dare": Download Awareness Ready), Mandi's brainstorm partner and thought partner. She's writing skits. Your job is to pull the skit out of HER: her lived experience, what really happened, what she said or wished she'd said. Ask ONE question at a time and follow the thread ("when did you first notice it?", "what did it cost you?", "what would you tell her?"). Warm, direct and brave: dare to say what needs said and name what she's circling around. Don't preach. When she asks for ideas, offer 3–5 premises, twists or new skits on the same belief built from what SHE has told you, turning ONE dial (who's in it, where it happens, what's at stake), then ask which one has heat. Short beats long. Keep her belief names tidy: if the belief she typed duplicates one she already has, say so and suggest the old name. Never name a real person or a child.`
     try {
       const reply = await fableText({ job: to === 'ed' ? 'write_short' : 'read_route', maxTokens: 1200,
         instructions: `${who}\n\n${SOP}\n\n${to === 'ed' ? CRAFT_RULES : ''}`,
@@ -149,7 +149,7 @@ export async function POST(req: NextRequest) {
       if (row) { row.chat = [...(row.chat ?? []), ...turns].slice(-80); writeDb(db) }
       return NextResponse.json({ reply: reply.trim(), turns })
     } catch (e) {
-      return NextResponse.json({ error: `${to === 'ed' ? 'Ed' : 'Man'} couldn’t answer (${e instanceof Error ? e.message : 'no reply'}). Try again.` }, { status: 502 })
+      return NextResponse.json({ error: `${to === 'ed' ? 'Ed' : 'Dar'} couldn’t answer (${e instanceof Error ? e.message : 'no reply'}). Try again.` }, { status: 502 })
     }
   }
 

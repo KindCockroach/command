@@ -130,7 +130,7 @@ export type NoteIdeaStore = {
 // moment it appears in a script. 'brewing' = named but not filmed yet.
 // Dec 8: Create › Script. A skit she writes line by line under one belief (lib/beliefs.ts has the naming SOP).
 export type ScriptLineRow = { who: string; line: string }
-export type ScriptChatTurn = { who: 'ed' | 'man' | 'mandi'; to: 'ed' | 'man'; text: string; at: string }
+export type ScriptChatTurn = { who: 'ed' | 'dar' | 'man' | 'mandi'; to: 'ed' | 'dar' | 'man'; text: string; at: string }   // 'man' = old turns from before Dar took the brainstorm seat (12-09)
 export type ScriptDraft = { id: string; belief: string; dial?: string | null; lines: ScriptLineRow[]; chat?: ScriptChatTurn[]; status: 'draft' | 'with_ed' | 'sent'; content_ids?: number[]; created_at: string; updated_at: string }
 export type Belief = { name: string; shelf: import('./beliefs').Shelf; from?: 'mandi' | 'past_skits'; card_ids?: number[]; created_at: string }
 
