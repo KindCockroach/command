@@ -9,7 +9,7 @@
 // Pieces run one at a time (a queue), so two never write the database over each other.
 
 import { readDb, writeDb, branchOfAccount, logActivity, createContent, type Handoff, type CapDirection, type BranchId } from './db'
-import { startAttempt, completeHandoff, failHandoff } from './handoffs'
+import { startAttempt, completeHandoff, failHandoff, isCapPiece } from './handoffs'
 import { fableText } from './fable'
 import { cut, extractJsonObject } from './jsonkit'
 import { isBlankCapSlot } from './herPosts'
@@ -30,7 +30,7 @@ export function directionsText(accountId: string | null | undefined, on?: string
   return ds.length ? `CAP'S STANDING DIRECTION (from Mandi, via Man; follow it where it fits this post):\n${ds.map(d => `- ${d.text}${d.until ? ` (through ${d.until})` : ''}`).join('\n')}` : ''
 }
 
-export const isCapPiece = (h: Pick<Handoff, 'kind' | 'to'>) => h.kind === 'piece' && h.to === 'cap'
+export { isCapPiece } from './handoffs'
 
 let chain: Promise<unknown> = Promise.resolve()
 /** Queue one piece; resolves when it has run. */
@@ -68,7 +68,7 @@ export async function runCapPiece(h0: Handoff) {
 Keep the branches apart: Joyful Media (mindfulness, @mandijoybeck, the Reset) never promotes the AI Mom podcast, and WFH (the AI Mom podcast) never promotes the Reset.
 Reply ONLY with JSON: {"action":"place|direction|done|outdated|ask","reason":"one plain line","account_id":"","date":"","direction":{"text":"","account_id":null,"branch":null,"until":null},"question":""}`,
       input: `TODAY: ${t}
-THE PIECE (handed over ${h.created_at.slice(0, 10)}, from ${h.from}): ${h.what ?? ''}
+THE PIECE (handed over ${h.created_at.slice(0, 10)}, from ${h.from}${h.to === 'biz' ? '; meant for Biz, the business agent, who isn’t built yet, so it’s yours to decide' : ''}): ${h.what ?? ''}
 ${h.note ? `MAN'S NOTE: ${cut(h.note, 800)}\n` : ''}${card ? `THE CARD #${card.id}: "${card.title}" · status ${card.status} · account ${card.account_id || '(none yet)'}${onCal ? ` · already on the calendar for ${onCal.date}` : ' · not on the calendar'}\n${cut(card.script || card.notes || '', 1200)}\n` : ''}
 ACCOUNTS:\n${accounts.map(a => `- ${a.id} = ${a.handle} (${branchOfAccount(a) ?? 'no branch'})`).join('\n')}
 WEEKLY PLAN NOW:\n${weekly.map(p => `- ${p.weekly!.handle}: ${p.weekly!.posts_per_week}/week (${p.weekly!.channels.map(c => `${c.per_week} ${c.format}`).join(', ')})`).join('\n') || '(none approved)'}

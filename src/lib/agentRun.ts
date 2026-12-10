@@ -8,7 +8,7 @@ import { runCommanderPickup } from './her'
 import { runWeighWinners } from './capWinners'
 import { runEmailWrite, runEmailReview } from './resetSequence'
 import { runSweep } from './sweep'
-import { runStory, runFindStories } from './storyDesk'
+import { runStory, runFindStories, runStoryCheck } from './storyDesk'
 import { runLongformWrite, runLongformCheck } from './longform'
 import { runSeries, runOutline } from './substack'
 
@@ -17,7 +17,13 @@ const running = new Set<string>()
 export async function runHandoff(id: string): Promise<{ ok: boolean; error?: string }> {
   const h = getHandoff(id)
   if (!h) return { ok: false, error: 'No such handoff.' }
-  if (h.kind === 'piece' && h.to === 'cap') {
+  if (h.kind === 'story_check') {   // a failed Owl/Ten check: re-run just that check
+    if (h.status === 'done') return { ok: false, error: 'This one is already done.' }
+    await runStoryCheck(h)
+    const after = getHandoff(id)
+    return after?.status === 'failed' ? { ok: false, error: after.error ?? 'failed' } : { ok: true }
+  }
+  if (h.kind === 'piece' && (h.to === 'cap' || h.to === 'biz')) {
     if (h.status === 'done') return { ok: false, error: 'This one is already done.' }
     const m = await import('./capPieces'); await m.queueCapPiece(h)
     const after = getHandoff(id)

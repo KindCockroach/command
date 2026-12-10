@@ -182,6 +182,7 @@ export function logResponse(n: number, kind: 'reply' | 'signup', text: string): 
   if (!i) return { error: 'No such issue.' }
   if (!text?.trim()) return { error: 'What came in?' }
   const s = save(x => { const y = x.issues.find(z => z.n === n)!; y.replies = [...(y.replies ?? []), { at: nowIso(), kind, text: cut(text.trim(), 1500) }] })
-  for (const to of ['cap', 'biz'] as const) openHandoff({ kind: 'piece', from: 'mandi', to, what: cut(`Substack issue ${n} ${kind}: ${text}`, 280), ref: { type: 'substack', id: n, label: i.title } }, { log: to === 'cap' })
+  // One piece to Cap (a second copy to Biz would now run twice: Cap runs Biz pieces until Biz is built).
+  openHandoff({ kind: 'piece', from: 'mandi', to: 'cap', what: cut(`Substack issue ${n} ${kind}: ${text}`, 280), ref: { type: 'substack', id: n, label: i.title } })
   return s
 }

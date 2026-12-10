@@ -15,7 +15,10 @@ const nowIso = () => new Date().toISOString()
 export const AUTO_KINDS: HandoffKind[] = ['footage_in', 'write', 'review', 'ed_check', 'rewrite', 'her_note', 'winners_in', 'film_now', 'email_write', 'email_review', 'email_rewrite', 'sweep', 'story', 'longform_write', 'longform_check', 'substack_series', 'substack_outline', 'story_find', 'interview_prep', 'interview_shape', 'card_fix', 'notes_mine', 'capacity_trim', 'trend_pick', 'script_rewrite', 'fill_gap', 'realign', 'cap_steer']
 // Does code actually run this handoff? The ONLY honest answer to "who picks it up". A kind/agent pair
 // with no runner is a gap: the health check flags it within a day, by name, instead of promising a pickup.
-export const hasRunner = (h: Pick<Handoff, 'kind' | 'to'>) => (AUTO_KINDS.includes(h.kind) && (h.kind !== 'cap_steer' || h.to === 'cap')) || (h.kind === 'piece' && h.to === 'cap')
+// Biz isn't built yet (12-10): a piece for Biz used to sit open forever ("Gap: nothing in RISE runs this").
+// Until Biz has its own runner, Cap runs Biz pieces too (told they were meant for Biz).
+export const isCapPiece = (h: Pick<Handoff, 'kind' | 'to'>) => h.kind === 'piece' && (h.to === 'cap' || h.to === 'biz')
+export const hasRunner = (h: Pick<Handoff, 'kind' | 'to'>) => (AUTO_KINDS.includes(h.kind) && (h.kind !== 'cap_steer' || h.to === 'cap')) || isCapPiece(h)
 export const STUCK_MS = 10 * 60 * 1000
 
 export const AGENT_LABEL: Record<HandoffAgent, string> = {
@@ -30,7 +33,7 @@ export function viewHandoff(h: Handoff, titles?: Map<number, string>): HandoffVi
   const auto = AUTO_KINDS.includes(h.kind)
   let state: HandoffView['state'] = h.status
   if (h.status === 'open') state = auto ? (Date.now() - Date.parse(h.updated_at) > STUCK_MS ? 'stuck' : 'open') : 'waiting'
-  return { ...h, state, can_retry: auto && (state === 'failed' || state === 'stuck'), title: h.content_id && titles ? titles.get(h.content_id) : undefined }
+  return { ...h, state, can_retry: (auto && (state === 'failed' || state === 'stuck')) || (h.kind === 'story_check' && state === 'failed') || (isCapPiece(h) && state === 'failed'), title: h.content_id && titles ? titles.get(h.content_id) : undefined }
 }
 
 export function listHandoffs(f: { to?: string; from?: string; status?: string; content_id?: number; thread_id?: string; kind?: string; limit?: number; hideDismissed?: boolean } = {}): HandoffView[] {
@@ -79,7 +82,7 @@ export function openHandoff(data: {
   if (opts.log !== false) logActivity({ type: 'handoff', icon: '↪︎', source: data.from, account_id: h.account_id, content_id: h.content_id,
     title: `${AGENT_LABEL[h.from]} → ${AGENT_LABEL[h.to]}: ${h.what}`.slice(0, 140) })
   // Cap works Man's pieces on his own, right away (queued one at a time; lib/capPieces.ts).
-  if (h.kind === 'piece' && h.to === 'cap') setTimeout(() => { void import('./capPieces').then(m => m.queueCapPiece(h)).catch(() => null) }, 50)
+  if (isCapPiece(h)) setTimeout(() => { void import('./capPieces').then(m => m.queueCapPiece(h)).catch(() => null) }, 50)
   return h
 }
 

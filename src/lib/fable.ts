@@ -120,7 +120,9 @@ async function fableTextLegacy(opts: Parameters<typeof fableText>[0]): Promise<s
   // Quality caption-writing (no image to see) → Claude (WRITER_CLAUDE). gpt-4o swings between
   // flat-paraphrase and purple prose; Claude holds "elevated AND plain".
   if (opts.useClaude && !opts.cheap && images.length === 0 && process.env.ANTHROPIC_API_KEY) {
-    return (await claudeText({ model: WRITER_CLAUDE, system: opts.instructions, input: opts.input, maxTokens: opts.maxTokens ?? 4000, kind: 'content' })).text
+    // Thinking is always on (adaptive) and counts against max_tokens: a 900-token cap let thinking eat it
+    // all and the script came back empty (12-10: "Ed came back empty", card #1253). Give it room; it's a cap, not a cost.
+    return (await claudeText({ model: WRITER_CLAUDE, system: opts.instructions, input: opts.input, maxTokens: withThinkingRoom(opts.maxTokens ?? 4000, 'high'), kind: 'content' })).text
   }
 
   if (!process.env.OPENAI_API_KEY) {

@@ -402,7 +402,39 @@ export function bumpCalendarItem(id: string, date: string): CalendarItem | null 
   writeDb(db); return it
 }
 
+/** Passed post slots with nothing made (no footage, not posted). Health said "Cap re-dates or drops them at
+ *  the next plan fill" and no code did (12-10: 38 of them). Now the fill does it first: a post SHE asked for
+ *  comes off its passed date and keepHersOn puts it on the next open day (never dropped); Cap's own slot comes
+ *  off the calendar and its card goes back to the waiting pool for the fill to reuse. Reset and episode
+ *  slots are events, not footage, and stay as the record. One receipt in Activity. */
+export function clearPassedPosts(today = todayStr()): { redated: number; dropped: number } {
+  const db = readDb()
+  const byId = new Map(db.content.map(c => [c.id, c]))
+  const gone: CalendarItem[] = []
+  db.calendar_items = (db.calendar_items ?? []).filter(i => {
+    if (i.slot !== 'post' || i.date >= today) return true
+    const c = byId.get(i.content_id)
+    if (c && (['published', 'archived'].includes(c.status) || (c.platform_posts ?? []).some(p => p.status === 'posted' || p.status === 'scheduled'))) return true
+    if (c && (c.media_url || (c.media_urls ?? []).length || c.filmed_at)) return true
+    gone.push(i); return false
+  })
+  if (!gone.length) return { redated: 0, dropped: 0 }
+  const hers = gone.filter(i => { const c = byId.get(i.content_id); return c && isHers(c) })
+  writeDb(db)
+  logActivity({ type: 'plan', icon: '🗓️', source: 'cap', title: `Cap cleared ${gone.length} passed post${gone.length === 1 ? '' : 's'} with no footage`,
+    detail: `${hers.length ? `${hers.length} of yours move to the next open day (never dropped). ` : ''}${gone.length - hers.length ? `${gone.length - hers.length} of Cap's empty slots came off; their cards wait for the next fill. ` : ''}Dates: ${[...new Set(gone.map(i => i.date))].sort().join(', ')}.` })
+  return { redated: hers.length, dropped: gone.length - hers.length }
+}
+
+/** Daily (cron/cap-steer): clear passed posts, then put hers straight back on the next open day. */
+export function dailyCalendarTidy(): { redated: number; dropped: number } {
+  const r = clearPassedPosts()
+  if (r.redated) { const db = readDb(); const hers = keepHersOn(db, todayStr()); writeDb(db); logHersMoved(hers.moved) }
+  return r
+}
+
 export function generateCalendar(from = todayStr(), days = 14): { created: number; reused: number; moved: number; dropped: string[]; held: string[]; window: [string, string]; hers_placed: number; hers_moved: string[] } {
+  if (from <= todayStr()) clearPassedPosts()
   const to = addDays(from, days - 1)
   const cfg = getPlanConfig()
   const db0 = readDb()

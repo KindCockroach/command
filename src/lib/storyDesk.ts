@@ -17,7 +17,7 @@ import { fableText, researchWithWeb } from './fable'
 import { skillPrompt } from './skills'
 import { addIdeas, ideaAsk } from './ideas'
 import { startLongform } from './longform'
-import { cut, extractJsonObject, asLines } from './jsonkit'
+import { cut, extractJsonObject, asLines, escapeStringBreaks } from './jsonkit'
 
 const nowIso = () => new Date().toISOString()
 const newId = () => `st_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
@@ -59,13 +59,26 @@ async function research(kind: 'owl' | 'ten', s: Story): Promise<{ text: string; 
     : `You are Ten, the trend reader. For Cora: what headlines and takes already exist on this story's subject, what angle is taken, what angle is open (the take only this mom has), and would it be shared and why. Cite sources. Reply ONLY with JSON: {"taken":[],"open":"","shareable":"","sources":[]}`
   const input = `The story (Mandi's words):\n${cut(s.raw, 4000)}\n\nGoal it serves: ${s.goal}`
   if (process.env.ANTHROPIC_API_KEY) {
-    try { return { text: await researchWithWeb({ instructions: ask, input, maxTokens: 1500, maxSearches: 3 }), live: true } }
+    try { return { text: await researchWithWeb({ instructions: ask, input, maxTokens: 3000, maxSearches: 3 }), live: true } }
     catch { /* fall through to knowledge-only */ }
   }
   return { text: await fableText({ job: 'scout', instructions: `${ask}\nYou have NO live web access right now: say what you know, mark it as not checked live, and leave sources empty rather than invent them.`, input, json: true, maxTokens: 800 }), live: false }
 }
 
 const parse = <T,>(t: string): T => JSON.parse(extractJsonObject(t)) as T
+
+// Owl and Ten search the live web, and a web-search reply often opens with a line of chatter ("Good,
+// various sources…") or runs long and gets cut mid-string. Both failed the check outright (12-10 health:
+// "Unexpected token 'G'", "Unterminated string"). Read it straight when it parses; otherwise one cheap
+// pass turns the write-up into the asked-for JSON, keeping only what it says.
+async function readCheck<T>(who: 'owl' | 'ten', text: string): Promise<T> {
+  try { return JSON.parse(escapeStringBreaks(extractJsonObject(text))) as T } catch { /* reshape below */ }
+  const shape = who === 'owl' ? '{"solid":[],"uncertain":[],"sources":[]}' : '{"taken":[],"open":"","shareable":"","sources":[]}'
+  const fixed = await fableText({ job: 'extract', json: true, maxTokens: 1500,
+    instructions: `Turn this research write-up into JSON in exactly this shape: ${shape}. Keep its findings and source URLs word for word; add nothing. If it was cut off, keep only what is complete. Reply ONLY with the JSON.`,
+    input: cut(text, 12000) })
+  return JSON.parse(escapeStringBreaks(extractJsonObject(fixed))) as T
+}
 
 export async function runStory(h: Handoff) {
   startAttempt(h.id)
@@ -104,8 +117,8 @@ export async function runStory(h: Handoff) {
     const ch = openHandoff({ kind: 'story_check', from: 'cora', to: who, what: cut(`${who === 'owl' ? 'Facts and sources' : 'Headlines and the open angle'}: ${s.title}`, 280), ref: { type: 'story', id: s.id, label: s.title }, parent_id: h.id }, { log: false })
     try {
       const r = await research(who, s)
-      if (who === 'owl') { const o = parse<{ solid?: string[]; uncertain?: string[]; sources?: string[] }>(r.text); Object.assign(facts, { solid: (o.solid ?? []).slice(0, 8), uncertain: (o.uncertain ?? []).slice(0, 8), sources: (o.sources ?? []).slice(0, 8), live: r.live }) }
-      else { const o = parse<{ taken?: string[]; open?: string; shareable?: string; sources?: string[] }>(r.text); Object.assign(angle, { taken: (o.taken ?? []).slice(0, 6), open: cut(o.open ?? '', 400), shareable: cut(o.shareable ?? '', 300), sources: (o.sources ?? []).slice(0, 8), live: r.live }) }
+      if (who === 'owl') { const o = await readCheck<{ solid?: string[]; uncertain?: string[]; sources?: string[] }>('owl', r.text); Object.assign(facts, { solid: (o.solid ?? []).slice(0, 8), uncertain: (o.uncertain ?? []).slice(0, 8), sources: (o.sources ?? []).slice(0, 8), live: r.live }) }
+      else { const o = await readCheck<{ taken?: string[]; open?: string; shareable?: string; sources?: string[] }>('ten', r.text); Object.assign(angle, { taken: (o.taken ?? []).slice(0, 6), open: cut(o.open ?? '', 400), shareable: cut(o.shareable ?? '', 300), sources: (o.sources ?? []).slice(0, 8), live: r.live }) }
       completeHandoff(ch.id, who, who === 'owl'
         ? `${facts.solid.length} solid, ${facts.uncertain.length} uncertain, ${facts.sources.length} sources${r.live ? '' : ' (no live web: not checked live)'}.`
         : `Open angle: ${angle.open || '(none found)'}${r.live ? '' : ' (no live web: from what Ten knows)'}.`, [], who === 'owl' ? 'owl-dig' : 'ten-story-check')
@@ -271,4 +284,28 @@ export function passPitch(id: string, reason: string): StoryPitch | { error: str
   const d2 = readDb(); const x = d2.story_pitches!.find(y => y.id === id)!
   Object.assign(x, { status: 'passed', reason: why, note_id: n.id, updated_at: nowIso() }); writeDb(d2)
   return x
+}
+
+// Retry one failed Owl/Ten check (story_check). Before, Retry answered "picks this up in planning;
+// nothing to run", so a failed check could never clear. Now it re-runs that check and saves the result
+// on the story (Cora already formed it without; the facts/angle are there for the next pass).
+export async function runStoryCheck(h: Handoff) {
+  const who = h.to === 'ten' ? 'ten' : 'owl'
+  const id = h.ref?.type === 'story' ? String(h.ref.id) : ''
+  const s = (readDb().stories ?? []).find(x => x.id === id)
+  if (!s) return failHandoff(h.id, 'The story isn’t in RISE any more.')
+  startAttempt(h.id)
+  try {
+    const r = await research(who, s)
+    if (who === 'owl') {
+      const o = await readCheck<{ solid?: string[]; uncertain?: string[]; sources?: string[] }>('owl', r.text)
+      const facts = { solid: (o.solid ?? []).slice(0, 8), uncertain: (o.uncertain ?? []).slice(0, 8), sources: (o.sources ?? []).slice(0, 8), live: r.live }
+      patchStory(s.id, { facts })
+      return completeHandoff(h.id, 'owl', `${facts.solid.length} solid, ${facts.uncertain.length} uncertain, ${facts.sources.length} sources${r.live ? '' : ' (no live web: not checked live)'}. Saved on the story.`, [], 'owl-dig')
+    }
+    const o = await readCheck<{ taken?: string[]; open?: string; shareable?: string; sources?: string[] }>('ten', r.text)
+    const angle = { taken: (o.taken ?? []).slice(0, 6), open: cut(o.open ?? '', 400), shareable: cut(o.shareable ?? '', 300), sources: (o.sources ?? []).slice(0, 8), live: r.live }
+    patchStory(s.id, { angle })
+    return completeHandoff(h.id, 'ten', `Open angle: ${angle.open || '(none found)'}${r.live ? '' : ' (no live web: from what Ten knows)'}. Saved on the story.`, [], 'ten-story-check')
+  } catch (e) { return failHandoff(h.id, `${who === 'owl' ? 'Owl' : 'Ten'} couldn’t answer: ${e instanceof Error ? e.message : 'no answer'}`) }
 }

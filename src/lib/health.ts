@@ -146,13 +146,13 @@ const stuck: Check = ({ db, today }, f) => {
   // Calendar items past their date with nothing made.
   const byId = new Map(db.content.map(c => [c.id, c]))
   const empty = (db.calendar_items ?? []).filter(i => {
-    if (i.date >= today || ago(`${i.date}T23:59:00Z`) > 21 * DAY) return false
+    if (i.slot !== 'post' || i.date >= today || ago(`${i.date}T23:59:00Z`) > 21 * DAY) return false   // a Reset/episode slot is an event, not footage
     const c = byId.get(i.content_id)
     if (!c) return true
     if (['published', 'archived'].includes(c.status) || (c.platform_posts ?? []).some(p => p.status === 'posted')) return false
     return !(c.media_url || (c.media_urls ?? []).length || c.filmed_at)
   })
-  if (empty.length) f.push({ key: 'stuck:calendar-empty', area: 'stuck', level: 'agents', count: empty.length, title: `${empty.length} calendar item${empty.length > 1 ? 's passed their dates' : ' passed its date'} with no footage`, detail: empty.slice(0, 5).map(i => `${i.date}: ${titles.get(i.content_id) ?? `card ${i.content_id}`}`).join(' · '), fix: 'Cap re-dates or drops them at the next plan fill (his call). Film any you still want.' })
+  if (empty.length) f.push({ key: 'stuck:calendar-empty', area: 'stuck', level: 'agents', count: empty.length, title: `${empty.length} calendar item${empty.length > 1 ? 's passed their dates' : ' passed its date'} with no footage`, detail: empty.slice(0, 5).map(i => `${i.date}: ${titles.get(i.content_id) ?? `card ${i.content_id}`}`).join(' · '), fix: 'Cap clears them at the next plan fill (daily): yours move to the next open day, his empty slots come off. Film any you still want.' })
 
   // Questions Commander sent back that she never answered.
   const qs = (db.her_threads ?? []).flatMap(t => t.questions.filter(q => !q.answered && !q.retired && !(q.snooze_until && q.snooze_until > new Date().toISOString())).map(q => ({ q, t }))).filter(x => ago(x.t.updated_at) > 3 * DAY)
