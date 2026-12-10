@@ -16,7 +16,7 @@ type Person = {
   instagram?: string; website?: string; phone?: string; why?: string; notes?: string
   guest_id?: string; contact_id?: string; signup_note?: string; events?: PEvent[]; created_at: string
   lists?: ('joyful_media' | 'wfh')[]; consent_luma?: 'yes' | 'no' | 'unknown'; attendance_count?: number; unsubscribed?: boolean; bounced?: boolean
-  product_history?: { product_id: string; name: string; how: 'signed_up' | 'downloaded' | 'registered' | 'attended' | 'bought'; at: string }[]
+  product_history?: { product_id: string; name: string; how: 'signed_up' | 'downloaded' | 'registered' | 'attended' | 'bought'; at: string; ref?: string }[]
   tags?: string[]   // C2: her own tags
   resets?: { event_id: string; status: string; attended: boolean; paid?: string; edited_at?: string }[]
 }
@@ -76,22 +76,73 @@ function TagChip({ t, active, onClick, onRemove }: { t: string; active?: boolean
 const EVENT_ICON: Record<PEvent['kind'], string> = { signup: '✍️', download: '📥', sent: '📤', received: '📨', note: '📝', event: '🌙', skipped: '⏭️' }
 const fmtDate = (iso: string) => { try { return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) } catch { return '' } }
 
-// Which branch email lists she's on, plus Reset attendance and consent. Lists never cross branches.
-function ListLine({ p }: { p: Person }) {
-  const bits: string[] = []
-  if (p.lists?.includes('joyful_media')) bits.push('✉︎ Joyful Media list')
-  if (p.lists?.includes('wfh')) bits.push('✉︎ AI Mom list')
-  if (!p.lists?.length && p.email) bits.push('no email list')
-  // C1: each product once, at the furthest thing she did with it.
-  const RANK = { signed_up: 1, downloaded: 2, registered: 3, attended: 4, bought: 5 } as const
-  const best = new Map<string, { name: string; how: keyof typeof RANK }>()
-  for (const h of p.product_history ?? []) { const b = best.get(h.product_id); if (!b || RANK[h.how] > RANK[b.how]) best.set(h.product_id, { name: h.name, how: h.how }) }
-  for (const b of best.values()) bits.push(`${b.name}: ${b.how.replace('_', ' ')}`)
-  if (p.attendance_count) bits.push(`🌙 ${p.attendance_count} Reset${p.attendance_count === 1 ? '' : 's'}`)
-  if (p.consent_luma) bits.push(`Luma consent: ${p.consent_luma}`)
-  if (p.unsubscribed) bits.push('unsubscribed')
-  if (p.bounced) bits.push('bounced')
-  return <div style={{ fontSize: '10.5px', color: 'var(--text-subtle)', marginTop: '2px' }}>{bits.join(' · ')}</div>
+// THE JOURNEY — one step per person: the furthest she's reached. Each step is the next email you'd send her.
+// Programs don't get their own filters; they show as small tags on the person.
+type Stage = 'invited' | 'subscriber' | 'registered' | 'came' | 'came_back' | 'member'
+const STAGES: { id: Stage; name: string; hint: string }[] = [
+  { id: 'invited', name: 'Invited', hint: 'Got an invite but never signed up for anything. Not on a list, so invites only.' },
+  { id: 'subscriber', name: 'Subscriber', hint: 'On a list, hasn’t registered for a program yet.' },
+  { id: 'registered', name: 'Registered', hint: 'Signed up for a program but hasn’t come yet.' },
+  { id: 'came', name: 'Came', hint: 'Came once.' },
+  { id: 'came_back', name: 'Came back', hint: 'Came two or more times.' },
+  { id: 'member', name: 'Member', hint: 'A member (The Wellspring or the Reset pass).' },
+]
+const timesCame = (p: Person) => {
+  const seen = new Set<string>()
+  for (const h of p.product_history ?? []) if (h.how === 'attended') seen.add(`${h.product_id}:${h.ref ?? h.at.slice(0, 10)}`)
+  for (const r of p.resets ?? []) if (r.attended) seen.add(`reset:${r.event_id}`)
+  return seen.size
+}
+function stageOf(p: Person): Stage | null {
+  if (p.labels.includes('member_wellspring') || p.labels.includes('reset_pass')) return 'member'
+  const came = timesCame(p)
+  if (came >= 2) return 'came_back'
+  if (came === 1) return 'came'
+  if ((p.product_history ?? []).some(h => h.how === 'registered' || h.how === 'bought') || (p.resets ?? []).some(r => r.status === 'registered')) return 'registered'
+  if (subscriptions(p).length) return 'subscriber'
+  if (p.labels.includes('invited') || (p.resets ?? []).some(r => r.status === 'invited')) return 'invited'
+  return null
+}
+// What she subscribed to: the lists, plus anything free she signed up for or downloaded.
+function subscriptions(p: Person): string[] {
+  const out: string[] = []
+  if (p.lists?.includes('joyful_media') || p.labels.includes('sub_joyful') || p.labels.includes('sub_btfh')) out.push('Joyful Media')
+  if (p.lists?.includes('wfh') || p.labels.includes('sub_podcast')) out.push('AI Mom Podcast')
+  for (const h of p.product_history ?? []) if ((h.how === 'signed_up' || h.how === 'downloaded') && !out.includes(h.name)) out.push(h.name)
+  return out
+}
+const isPaid = (p: Person) => p.labels.includes('paid_customer') || (p.product_history ?? []).some(h => h.how === 'bought') || (p.resets ?? []).some(r => !!r.paid && r.paid !== '$0.00')
+// Each program once, at the furthest thing she did with it ("The Reset · came 2×").
+function programTags(p: Person): string[] {
+  const RANK = { signed_up: 1, downloaded: 2, registered: 3, bought: 3, attended: 4 } as const
+  const WORD = { signed_up: 'signed up', downloaded: 'downloaded', registered: 'registered', bought: 'registered', attended: 'came' } as const
+  const best = new Map<string, { name: string; how: keyof typeof RANK; times: number }>()
+  const times = new Map<string, Set<string>>()
+  for (const h of p.product_history ?? []) {
+    if (h.how === 'signed_up' || h.how === 'downloaded') continue   // those show as subscriptions
+    if (h.how === 'attended') { const t = times.get(h.product_id) ?? new Set(); t.add(h.ref ?? h.at.slice(0, 10)); times.set(h.product_id, t) }
+    const b = best.get(h.product_id); if (!b || RANK[h.how] > RANK[b.how]) best.set(h.product_id, { name: h.name, how: h.how, times: 0 })
+  }
+  return [...best.entries()].map(([id, b]) => { const n = times.get(id)?.size ?? 0; return `${b.name} · ${WORD[b.how]}${b.how === 'attended' && n > 1 ? ` ${n}×` : ''}` })
+}
+const miniTag = { display: 'inline-block', border: '1px solid var(--border)', borderRadius: '999px', padding: '1px 8px', fontSize: '10.5px', fontWeight: 700, color: 'var(--text-subtle)', whiteSpace: 'nowrap' as const }
+function TagLine({ p }: { p: Person }) {
+  const subs = subscriptions(p), progs = programTags(p)
+  const extra: string[] = []
+  if (p.labels.includes('guest')) extra.push('Podcast guest')
+  if (p.labels.includes('poi')) extra.push('Person of interest')
+  const warn: string[] = []
+  if (p.unsubscribed) warn.push('unsubscribed')
+  if (p.bounced) warn.push('bounced')
+  if (!subs.length && !progs.length && !extra.length && !warn.length) return null
+  return (
+    <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap', marginTop: '4px' }}>
+      {subs.map(t => <span key={'s' + t} style={miniTag}>✉︎ {t}</span>)}
+      {progs.map(t => <span key={'p' + t} style={miniTag}>{t}</span>)}
+      {extra.map(t => <span key={'x' + t} style={miniTag}>{t}</span>)}
+      {warn.map(t => <span key={'w' + t} style={{ ...miniTag, color: '#b23b3b', borderColor: '#b23b3b' }}>{t}</span>)}
+    </div>
+  )
 }
 
 // A person's history timeline — what they signed up for, downloaded, and what we sent.
@@ -113,14 +164,15 @@ function Timeline({ events }: { events?: PEvent[] }) {
 const LABEL_TEXT: Record<Label, string> = {
   free_customer: 'Free Customer', paid_customer: 'Paid Customer',
   member_wellspring: 'Member · Wellspring',
-  sub_podcast: 'Subscriber · Podcast', sub_btfh: 'Subscriber · Be There For Her', sub_joyful: 'Subscriber · Joyful Media',
+  sub_podcast: 'Subscriber · AI Mom Podcast', sub_btfh: 'Subscriber · Joyful Media', sub_joyful: 'Subscriber · Joyful Media',
   reset_attendee: 'Reset · attended', reset_pass: 'Reset pass ($44/mo)',
   guest: 'Guest', poi: 'Person of Interest', invited: 'Invited',
 }
 const LABEL_COLOR: Record<Label, string> = {
   free_customer: '#3DAA7C', paid_customer: '#D97706', member_wellspring: '#8B5CF6', sub_podcast: '#5A4FCF', sub_btfh: '#C2693F', sub_joyful: '#E2508A', reset_attendee: '#7C3AED', reset_pass: '#B45309', guest: '#2D6E3E', poi: '#6B7280', invited: '#2563EB',
 }
-const ALL_LABELS = Object.keys(LABEL_TEXT) as Label[]
+// Be There For Her is merged into Joyful Media (12-09), so its old label isn't offered any more.
+const ALL_LABELS = (Object.keys(LABEL_TEXT) as Label[]).filter(l => l !== 'sub_btfh')
 
 const label = { fontSize: '10.5px', fontWeight: 800, textTransform: 'uppercase' as const, letterSpacing: '0.05em', color: 'var(--text-subtle)' }
 const input = { width: '100%', border: '1px solid var(--border)', borderRadius: '9px', padding: '8px 11px', fontSize: '13px', background: 'var(--bg)', color: 'var(--text)', fontFamily: 'inherit' as const }
@@ -146,7 +198,8 @@ export default function PeoplePanel() {
   const [people, setPeople] = useState<Person[]>([])
   const [loading, setLoading] = useState(true)
   const [q, setQ] = useState('')
-  const [filters, setFilters] = useState<Label[]>([])
+  const [stage, setStage] = useState<Stage | 'all' | 'none'>('all')
+  const [subFilter, setSubFilter] = useState<string | null>(null)
   const [tagFilter, setTagFilter] = useState<string | null>(null)
   const [bulkTag, setBulkTag] = useState('')
   const [tagMsg, setTagMsg] = useState('')
@@ -171,15 +224,18 @@ export default function PeoplePanel() {
   useEffect(() => { load() }, [load])
   useDataChanged(load)
 
-  const toggleFilter = (l: Label) => setFilters(f => f.includes(l) ? f.filter(x => x !== l) : [...f, l])
+  const stageCount = (s: Stage | 'none') => people.filter(p => (stageOf(p) ?? 'none') === s).length
+  const inStage = (p: Person) => stage === 'all' || (stageOf(p) ?? 'none') === stage
+  const subNames = stage === 'subscriber' ? [...new Set(people.filter(inStage).flatMap(subscriptions))] : []
+  const pickStage = (s: Stage | 'all' | 'none') => { setStage(s); setSubFilter(null) }
   const shown = people.filter(p => {
-    if (filters.length && !filters.every(l => p.labels.includes(l))) return false
+    if (!inStage(p)) return false
+    if (subFilter && !subscriptions(p).includes(subFilter)) return false
     if (tagFilter && !(p.tags ?? []).includes(tagFilter)) return false
     if (q.trim()) { const s = q.toLowerCase(); return (p.name + ' ' + (p.email || '') + ' ' + (p.instagram || '')).toLowerCase().includes(s) }
     return true
   })
   const open = people.find(p => p.key === openKey) || null
-  const count = (l: Label) => people.filter(p => p.labels.includes(l)).length
   const tagNames = [...new Set(people.flatMap(p => p.tags ?? []))].sort((a, b) => a.localeCompare(b))
   const tagSelected = async () => {
     const t = bulkTag.trim(); if (!t || !sel.size) return
@@ -218,18 +274,39 @@ export default function PeoplePanel() {
             </button>
           </div>
 
-          {/* Filter chips */}
-          <div style={{ display: 'flex', gap: '7px', flexWrap: 'wrap', marginBottom: '16px' }}>
-            {ALL_LABELS.map(l => count(l) > 0 || filters.includes(l) ? (
-              <span key={l} style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-                <Chip l={l} active={filters.includes(l)} onClick={() => toggleFilter(l)} />
-                <span style={{ fontSize: '10.5px', color: 'var(--text-subtle)', fontWeight: 700 }}>{count(l)}</span>
+          {/* The journey, in order. One step per person. */}
+          <div role="tablist" aria-label="Customer journey" style={{ display: 'flex', alignItems: 'center', gap: '2px', flexWrap: 'wrap', marginBottom: '6px' }}>
+            {([['all', 'Everyone', people.length, 'Everyone in People.'] as const, ...STAGES.map(st => [st.id, st.name, stageCount(st.id), st.hint] as const)]).map(([id, name, n, hint], i) => (
+              <span key={id} style={{ display: 'inline-flex', alignItems: 'center' }}>
+                {i > 1 && <span aria-hidden style={{ color: 'var(--text-subtle)', fontSize: '12px', padding: '0 1px' }}>›</span>}
+                <button role="tab" aria-selected={stage === id} title={hint} onClick={() => pickStage(id)} style={{ border: 0, borderRadius: '8px', padding: '6px 11px', fontSize: '12.5px', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit',
+                  background: stage === id ? 'var(--accent, #5A4FCF)' : 'transparent', color: stage === id ? '#fff' : n ? 'var(--text)' : 'var(--text-subtle)', marginRight: i === 0 ? '8px' : 0 }}>
+                  {name} <span style={{ opacity: 0.7, fontWeight: 800 }}>{n}</span>
+                </button>
               </span>
-            ) : null)}
-            {tagNames.map(t => <span key={t} style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}><TagChip t={t} active={tagFilter === t} onClick={() => setTagFilter(f => f === t ? null : t)} /><span style={{ fontSize: '10.5px', color: 'var(--text-subtle)', fontWeight: 700 }}>{people.filter(p => (p.tags ?? []).includes(t)).length}</span></span>)}
-            {tagFilter && !filters.length && <button onClick={() => setTagFilter(null)} style={{ border: 0, background: 'transparent', color: 'var(--text-subtle)', fontSize: '11.5px', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>clear</button>}
-            {filters.length > 0 && <button onClick={() => { setFilters([]); setTagFilter(null) }} style={{ border: 0, background: 'transparent', color: 'var(--text-subtle)', fontSize: '11.5px', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>clear</button>}
+            ))}
+            {stageCount('none') > 0 && <button role="tab" aria-selected={stage === 'none'} title="Not on the journey yet: guests, people of interest, anyone added by hand with nothing else." onClick={() => pickStage('none')} style={{ border: 0, borderRadius: '8px', padding: '6px 11px', fontSize: '12.5px', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', marginLeft: '8px', background: stage === 'none' ? 'var(--accent, #5A4FCF)' : 'transparent', color: stage === 'none' ? '#fff' : 'var(--text-subtle)' }}>Not on it yet <span style={{ opacity: 0.7, fontWeight: 800 }}>{stageCount('none')}</span></button>}
           </div>
+          {stage !== 'all' && <p style={{ fontSize: '11.5px', color: 'var(--text-subtle)', margin: '0 0 8px' }}>{stage === 'none' ? 'Not on the journey yet: guests, people of interest, anyone added by hand with nothing else.' : STAGES.find(x => x.id === stage)?.hint}</p>}
+
+          {/* Inside Subscriber: what they subscribed to. */}
+          {subNames.length > 0 && (
+            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center', marginBottom: '10px' }}>
+              <span style={label}>Subscribed to</span>
+              {subNames.map(t => { const on = subFilter === t; const n = people.filter(p => inStage(p) && subscriptions(p).includes(t)).length; return (
+                <button key={t} onClick={() => setSubFilter(on ? null : t)} style={{ border: '1px solid var(--border)', borderRadius: '999px', padding: '3px 10px', fontSize: '11.5px', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', background: on ? 'var(--text)' : 'transparent', color: on ? 'var(--bg)' : 'var(--text)' }}>✉︎ {t} <span style={{ opacity: 0.7 }}>{n}</span></button>
+              ) })}
+            </div>
+          )}
+
+          {/* Her own tags: groups she makes. */}
+          {tagNames.length > 0 && (
+            <div style={{ display: 'flex', gap: '7px', flexWrap: 'wrap', alignItems: 'center', marginBottom: '16px' }}>
+              <span style={label}>Your tags</span>
+              {tagNames.map(t => <span key={t} style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}><TagChip t={t} active={tagFilter === t} onClick={() => setTagFilter(f => f === t ? null : t)} /><span style={{ fontSize: '10.5px', color: 'var(--text-subtle)', fontWeight: 700 }}>{people.filter(p => (p.tags ?? []).includes(t)).length}</span></span>)}
+              {tagFilter && <button onClick={() => setTagFilter(null)} style={{ border: 0, background: 'transparent', color: 'var(--text-subtle)', fontSize: '11.5px', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>clear</button>}
+            </div>
+          )}
 
           {!loading && shown.length > 0 && (
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', marginBottom: '10px', fontSize: '12.5px' }}>
@@ -270,12 +347,12 @@ export default function PeoplePanel() {
                         border: 0, padding: '11px 14px', background: 'transparent', color: 'var(--text)',
                       }}>
                         <div style={{ flex: 1, minWidth: 0 }}>
-                          <div style={{ fontSize: '14px', fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.name || p.email || 'Unnamed'}</div>
+                          <div style={{ fontSize: '14px', fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.name || p.email || 'Unnamed'}{isPaid(p) && <span title="Paid" style={{ marginLeft: '6px' }}>💲</span>}</div>
                           {p.email && <div style={{ fontSize: '11.5px', color: 'var(--text-subtle)' }}>{p.email}</div>}
-                          <ListLine p={p} />
+                          <TagLine p={p} />
                         </div>
-                        <div style={{ display: 'flex', gap: '5px', flexWrap: 'wrap', justifyContent: 'flex-end', maxWidth: '55%' }}>
-                          {p.labels.map(l => <Chip key={l} l={l} />)}
+                        <div style={{ display: 'flex', gap: '5px', flexWrap: 'wrap', justifyContent: 'flex-end', alignItems: 'center', maxWidth: '45%' }}>
+                          {stage === 'all' && (() => { const st = stageOf(p); return st ? <span style={{ fontSize: '11px', fontWeight: 800, color: 'var(--accent, #5A4FCF)' }}>{STAGES.find(x => x.id === st)?.name}</span> : null })()}
                           {(p.tags ?? []).map(t => <TagChip key={t} t={t} />)}
                         </div>
                       </button>

@@ -1683,7 +1683,7 @@ export function addWaitlistEntry(data: { email: string; name?: string; source?: 
 // --- People (the CRM) ---
 // Which newsletter a signup source subscribes to.
 const SOURCE_SUB: Record<string, ContactLabel> = {
-  kitchen: 'sub_btfh', 'cookbook-funnel': 'sub_btfh', 'podcast-listeners': 'sub_podcast', 'joyful-media': 'sub_joyful',
+  kitchen: 'sub_joyful', 'cookbook-funnel': 'sub_joyful', 'podcast-listeners': 'sub_podcast', 'joyful-media': 'sub_joyful',
 }
 // Derive labels from a waitlist signup: a claimed cookbook = free customer; a checked
 // newsletter box = subscriber to that source's list.
@@ -2173,6 +2173,8 @@ export function getPeople(): PersonView[] {
   const optedOut = new Set((db.unsubscribes ?? []).map(u => u.email))
   for (const p of people) if (p.email && optedOut.has(p.email.trim().toLowerCase())) p.unsubscribed = true
   for (const p of people) p.lists = listsOf(p.labels, p.consent_luma)
+  // 12-09: Be There For Her merged into Joyful Media — one subscription, one name, everywhere.
+  for (const p of people) if (p.labels.includes('sub_btfh')) p.labels = [...new Set(p.labels.map(l => l === 'sub_btfh' ? 'sub_joyful' : l))] as ContactLabel[]
   const hist = new Map<string, NonNullable<PersonView['product_history']>>()
   const pname = new Map((db.products ?? []).map(x => [x.id, x.name]))
   for (const h of (db.product_history ?? [])) { const k = `e:${h.email}`; const l = hist.get(k) ?? []; l.push({ product_id: h.product_id, name: pname.get(h.product_id) ?? h.product_id, how: h.how, at: h.at, source: h.source, ...(h.ref ? { ref: h.ref } : {}) }); hist.set(k, l) }
