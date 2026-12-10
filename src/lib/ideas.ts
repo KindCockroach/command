@@ -24,6 +24,7 @@ export const IDEA_LANES: Record<SkillOwner, string> = {
   rex: 'hooks and angles',
   pod: 'episodes and long-form pieces',
   cora: 'stories, from the headlines',
+  dar: 'skit premises, from what Mandi tells her',
   ten: 'what only Mandi can film this week',
   owl: 'openings found while researching',
   biz: 'new businesses, offers and partners',

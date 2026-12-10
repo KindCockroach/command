@@ -9,6 +9,7 @@ export const AGENTS: AgentCard[] = [
   { key: 'ed', name: 'Ed', role: 'Short-form writer', answers: 'Cap', does: 'Writes cards, captions, hooks, on-screen text and emails from Cap’s brief. Checks Pod’s work for punch and clarity.' },
   { key: 'pod', name: 'Pod', role: 'Long-form writer', answers: 'Cap', does: 'Writes podcast and teleprompter scripts, Medium and Substack pieces, and meditation scripts.' },
   { key: 'cora', name: 'Cora', role: 'Journalist', answers: 'Cap', does: 'Finds the stories in your life and captions, interviews you, and outlines the story for Pod. Lives in Create › Story.' },
+  { key: 'dar', name: 'Dar', role: 'Brainstorm partner · Script', answers: 'You', does: 'Your thought partner in Create › Script (said “Dare”: Download Awareness Ready). Interviews you one question at a time to pull the skit out of your own life, dares to name what you’re circling, and offers premises and one-dial twists on the same belief when you ask. Flags a belief that duplicates one you already have. Hands nothing on: you take the draft to Ed.' },
   { key: 'biz', name: 'Biz', role: 'CFO', answers: 'Her', does: 'Tracks progress across all your income streams.' },
   { key: 'fin', name: 'Fin', role: 'Assistant to the CFO', answers: 'Biz', does: 'Gives Biz the numbers: what came in, what went out, and whether a spend is worth it.' },
   { key: 'owl', name: 'Owl', role: 'Research', answers: 'Whoever asks', does: 'Live web search with sources. Lives in Library › Research.' },

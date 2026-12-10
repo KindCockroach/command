@@ -907,7 +907,7 @@ export type HealthReportRecord = { mode: 'quick' | 'full'; ran_at: string; ok: s
 
 // Skills (Loop 10): Notes = material, Brain = rules, Skills = procedures an agent RUNS.
 // Plain English. `wired` is honest: true only when code in the app actually runs it.
-export type SkillOwner = 'her' | 'commander' | 'cap' | 'rex' | 'pod' | 'cora' | 'ed' | 'biz' | 'fin' | 'ten' | 'owl' | 'tool'
+export type SkillOwner = 'her' | 'commander' | 'cap' | 'rex' | 'pod' | 'cora' | 'dar' | 'ed' | 'biz' | 'fin' | 'ten' | 'owl' | 'tool'
 export type Skill = {
   id: string                 // stable slug, e.g. 'cap-sweep-notes'
   name: string

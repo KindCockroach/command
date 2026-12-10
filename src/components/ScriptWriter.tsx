@@ -200,9 +200,10 @@ export default function ScriptWriter() {
 
   const hasWords = (d: Draft) => !!(d.belief.trim() || d.lines.some(l => l.line.trim() || l.who.trim()))
   const inflight = useRef<Promise<string | undefined> | null>(null)
-  const saveNow = async (mint = false): Promise<string | undefined> => {
+  // force: a chat with Ed or Dar on a blank draft still gets a row, so the talk is kept (Dar often interviews before any words).
+  const saveNow = async (mint = false, force = false): Promise<string | undefined> => {
     const d = draftRef.current, sess = session.current
-    if (!hasWords(d)) return d.id
+    if (!hasWords(d) && !(force && !d.id)) return d.id
     setSaved('saving')
     const r = await api({ action: 'save', mint, script: { id: d.id, belief: d.belief, dial: d.dial, lines: d.lines, status: d.status, content_ids: d.content_ids } })
     if (r.error) { setErr(r.error); setSaved('idle'); return d.id }
@@ -215,9 +216,9 @@ export default function ScriptWriter() {
     }
     return r.script.id as string
   }
-  const save = useCallback(async (mint = false): Promise<string | undefined> => {
+  const save = useCallback(async (mint = false, force = false): Promise<string | undefined> => {
     if (inflight.current) await inflight.current   // one save at a time, so a new draft never gets two ids
-    const p = saveNow(mint); inflight.current = p
+    const p = saveNow(mint, force); inflight.current = p
     try { return await p } finally { if (inflight.current === p) inflight.current = null }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -386,7 +387,7 @@ export default function ScriptWriter() {
               <button type="button" key={k} onClick={() => setBuddy(k)} style={{ ...ghost, flex: 1, justifyContent: 'center', ...(buddy === k ? { background: 'var(--purple)', color: '#fff', borderColor: 'var(--purple)' } : {}) }}>{l}</button>
             ))}
           </div>
-          <Chat key={buddy} to={buddy} turns={turnsFor(buddy)} draft={draft} ensureSaved={() => save()} onAddLines={addLines}
+          <Chat key={buddy} to={buddy} turns={turnsFor(buddy)} draft={draft} ensureSaved={() => save(false, true)} onAddLines={addLines}
             onTurns={t => setDraft(d => ({ ...d, chat: [...(d.chat ?? []), ...t] }))} />
         </div>
         <SkitLibrary shelves={data.shelves} stamp={libStamp} currentId={draft.id}
