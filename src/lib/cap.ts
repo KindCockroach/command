@@ -386,7 +386,7 @@ export async function prewriteCard(id: number): Promise<{ written: string[]; son
     const mine = targets.filter(p => writerFor(p) === w)
     if (!mine.length) continue
     const plan = whatToFilm(fresh)
-    const r = await writerDraft(w, id, { platforms: mine, prefilm: true, brief: ['Pre-film draft from the plan.', plan && `What she'll film: ${plan}`, promo && `RESET PROMO: this post's ONE call to action invites her to The Reset on ${nice} at 8 PM Central (a live guided hour, every other Sunday; register on Luma, link in bio). The promise: accessible, low-cost accountability for her new mindfulness practice. Strongest hook you have. Give value first; the invite is the call to action. Name no price.`].filter(Boolean).join('\n') })
+    const r = await writerDraft(w, id, { platforms: mine, prefilm: true, brief: ['Pre-film draft from the plan.', plan && `What she'll film: ${plan}`, promo && `RESET PROMO: this post's ONE call to action invites her to The Reset on ${nice} at 8 PM Central (a live guided hour, every other Sunday; register on Luma, link in bio). The promise, in her words: a guided experience to quiet the noise, reconnect with yourself, and remember who you are beneath who you've learned to be. Strongest hook you have. Give value first; the invite is the call to action. Name no price.`].filter(Boolean).join('\n') })
     if ('error' in r) return written.length ? { written } : { error: r.error }
     written.push(...r.written)
   }
