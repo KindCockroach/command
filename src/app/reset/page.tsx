@@ -91,9 +91,9 @@ export default function ResetPage() {
           <div className="beats">
             {FINEST_WORK.map(([a, b]) => <p className="beat" key={a}><span className="set">{a}</span><span className="punch">{b}</span></p>)}
           </div>
-          <RegisterButton />
           <p className="lead">You&rsquo;ve spent your entire life learning how to be a person other people like.</p>
           <p className="one">But have you tried unplugging and plugging yourself back in?</p>
+          <RegisterButton />
         </div>
       </section>
 
@@ -165,12 +165,14 @@ const css = `
 .rs .beats .beat + .beat { border-top:1px solid rgba(233,196,138,0.18); }
 .rs .beat .set { display:block; font-size:17px; color:#D9C3BD; letter-spacing:0.2px; }
 .rs .beat .punch { display:block; font:italic 23px/1.35 Georgia,serif; color:var(--gold); margin-top:4px; }
-.rs .lead { font:400 20px/1.5 Georgia,serif; color:#E9D3CB; margin:12px auto 10px; max-width:560px; }
+.rs .lead { font:400 20px/1.5 Georgia,serif; color:#E9D3CB; margin:44px auto 10px; max-width:560px; }
 .rs .promise .beat { padding:0 0 8px; }
 .rs .choices { padding-bottom:28px; }
 .rs .promise { padding-top:28px; }
 .rs .promise .forgive { margin-top:34px !important; }
 .rs .buy { white-space:nowrap; }
+/* Everything centered, to match the header */
+.rs .card { text-align:center; }
 @media (max-width:480px){ .rs .buy { font-size:15px; letter-spacing:1.5px; padding:16px 28px; } }
 /* Not a class */
 .rs .promise { text-align:center; background:#33122C; }
@@ -190,12 +192,12 @@ const css = `
 .rs .card h3 { font:400 21px Georgia,serif; margin:0 0 8px; color:var(--champ); text-shadow:0 0 14px rgba(240,165,92,0.4); }
 .rs .card p { margin:0; font-size:16px; color:#D9C3BD; }
 /* Details */
-.rs .details { display:grid; gap:10px; max-width:520px; margin:0 auto 22px; text-align:left; }
-.rs .details div { display:grid; grid-template-columns:110px 1fr; gap:12px; background:rgba(42,15,36,0.45); border:1px solid rgba(233,196,138,0.45); border-radius:999px; padding:12px 22px; }
+.rs .details { display:grid; gap:10px; max-width:520px; margin:0 auto 22px; text-align:center; }
+.rs .details div { display:flex; flex-direction:column; align-items:center; gap:2px; background:rgba(42,15,36,0.45); border:1px solid rgba(233,196,138,0.45); border-radius:18px; padding:12px 22px; }
 .rs .details dt { font-weight:600; font-size:12.5px; letter-spacing:2.5px; text-transform:uppercase; color:var(--gold); }
 .rs .details dd { margin:0; color:var(--champ); }
 .rs .asyouare { font:italic 19px/1.5 Georgia,serif; max-width:560px; margin:0 auto; color:#E9D3CB; }
-@media (max-width:760px){ .rs .cards { grid-template-columns:1fr; } .rs .details div { grid-template-columns:1fr; gap:2px; border-radius:18px; } }
+@media (max-width:760px){ .rs .cards { grid-template-columns:1fr; }  }
 .rs .final { text-align:center; background:radial-gradient(ellipse at 50% 100%,rgba(240,165,92,0.28),transparent 60%),linear-gradient(180deg,var(--wine),var(--plum)); }
 .rs .camera { font-size:14px; font-weight:800; letter-spacing:1.5px; text-transform:uppercase; opacity:0.95; margin:0 0 12px; }
 .rs .cta { margin:30px 0; text-align:center; }
