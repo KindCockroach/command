@@ -98,7 +98,7 @@ export default function ResetPage() {
 
       <section className="promise">
         <div className="wrap">
-          <p className="just">It&rsquo;s time for a date with yourself.</p>
+          <p className="just">You&rsquo;re due for a reset.</p>
           <h2>The Reset</h2>
           <p>Save the date for a guided hour to step back into yourself.</p>
           <p className="forgive">Forgive me now.</p>
