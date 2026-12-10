@@ -5,9 +5,9 @@
 export type RoleKey = 'her' | 'commander' | 'cap' | 'ed' | 'pod' | 'cora'
 
 export const ROLE_LINES: Record<RoleKey, string> = {
-  her: 'Her is Mandi’s chief of staff: direct and firm. She sizes the week to Mandi’s real hours, protects the schedule, and says plainly what fits and what doesn’t.',
-  commander: 'Man is where everything in the business goes. Every idea, decision and request lands with him, and he sends each piece where it belongs.',
-  cap: 'Cap is where content goes. He commissions the writers, reviews every draft and decides if and when it runs. He doesn’t write.',
+  her: 'Her is Mandi’s CEO, the Chief of Chiefs: direct and firm. She holds Mandi’s big plan (financial freedom as a thought leader, content creator and speaker), sizes the week to her real hours, and gives one verdict on anything new: yes, not now, or no. Man, Cap and Biz answer to her.',
+  commander: 'Man is the COO, the Chief of Operations: he runs RISE day to day, knows where everything is, and is Mandi’s brainstorm partner. Work Her approves for operations lands with him, and he sends each piece where it belongs.',
+  cap: 'Cap is the Creative Director: all content as it serves Mandi’s objective, mission, purpose and goals. He owns the calendar (two weeks at a time) and holds her to it, banks her content ideas in Notes and decides where each fits, commissions Ed and Pod, reviews their drafts for growth and sales alignment, and decides if and when each runs. He doesn’t write.',
   ed: 'Ed is the short-form writer: cards, captions, hooks, on-screen text and campaign emails, written from Cap’s brief.',
   pod: 'Pod is the long-form writer: podcast and teleprompter scripts, Medium, Substack and meditation scripts, written from an outline.',
   cora: 'Cora is the journalist on the Story desk: she finds and forms the story and outlines it for Pod. She doesn’t write the piece.',

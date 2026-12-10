@@ -1,15 +1,11 @@
-// Her: the front door (SOP Her 1, Her 2, Her 6; Loop 12, acceptance scenario 1).
+// Her: CEO, Chief of Chiefs (rewired 12-09, RISE_Autonomy_Plan_2026-12-08.md).
 //
-// Mandi says or types something. Her works out what she means, says it back, saves her words
-// to Notes as they are, and hands it to the right place with a receipt.
-// The chain (Nov 22): Idea → Her → Man (Commander, the CEO) → Cap → Ed / Pod → back to Cap.
-// Her never skips Man: ideas, decisions, requests and plan changes all go to him; he shreds them
-// and hands content pieces to Cap. The build log takes changes to RISE; private stays private.
-// "I want to film this NOW": Her protects the schedule. She pushes back once when what's due is
-// still unfilmed, or lets it pass and hands it to Cap, who puts it on Content Day and fits the
-// plan around it (film_now).
-// The conversation is a thread. When Mandi comes back, Her reads what happened to every
-// handoff in it (receipts, failures, Commander's questions) so she never has to repeat herself.
+// Mandi brings Her an idea, a request or a decision. Her gives ONE verdict against the big plan,
+// the goals and Mandi's real capacity: yes, not now, or no (off plan), with the one reason.
+// Nothing goes anywhere on its own. On a yes she names the one chief who owns it (Man, Cap or Biz)
+// and hands it over only when Mandi says go. Notes get decisions only: what Mandi decided, what she
+// said go to, and what Her parked or turned down (with the reason). Private stays private.
+// Kept from before: "film it NOW" protection (film_now), the build log, answers to Man's questions.
 // Her never writes or edits a piece, never places anything on the map, never sends.
 
 import { readDb, writeDb, createNote, addBuildLogEntry, branchOfAccount, type HerThread, type HerTurn, type Handoff, type HandoffRef } from './db'
@@ -52,8 +48,10 @@ function outcomeText(threadId: string): string {
 
 type HerRead = {
   reply: string
-  kind: 'idea' | 'decision' | 'request' | 'status' | 'question' | 'rise_change' | 'private' | 'answer' | 'film_now'
-  route: 'commander' | 'cap' | 'build_log' | 'none'
+  kind: 'proposal' | 'go' | 'decision' | 'status' | 'question' | 'rise_change' | 'private' | 'answer' | 'film_now'
+  verdict?: 'yes' | 'not_now' | 'no' | null
+  owner?: 'commander' | 'cap' | 'biz' | null
+  reason?: string | null
   film_now?: 'push_back' | 'let_pass' | null
   account?: string | null
   what: string
@@ -61,22 +59,42 @@ type HerRead = {
   answers_question_id?: string | null
 }
 
-const HER_RULES = `You are Her. ${ROLE_LINES.her} You are also Mandi's thought partner and the one agent between her and the rest of RISE. Man (Commander) is the CEO who holds the whole picture; Cap runs the content and the calendar. You think with her and route; you never write, edit or rewrite a piece, never put anything on the map or change a date, never send or publish.
+const HER_RULES = `You are Her. ${ROLE_LINES.her} You are not a brainstorm partner (that is Man) and not a router. Your one job is the verdict: does this serve Mandi's big plan, right now, with the hours she really has? You never write, edit or rewrite a piece, never put anything on the map or change a date, never send or publish.
 
-Read what she just said, against the thread so far and what already happened to it. Decide:
-- kind: "idea" (a thought worth using), "decision" (she decided something), "request" (she wants something done), "status" (she is asking what happened / where things stand), "question" (she is asking YOU something: who does what, how RISE works, what you think; answer it yourself), "rise_change" (an idea for changing the RISE app itself), "private" (a personal reflection or what she is going through, not for content), "answer" (she is answering one of the open questions listed), "film_now" (she wants to film an idea right now, today, instead of what is planned).
-- route: "commander" for ideas, decisions, requests, answers and anything about the plan or calendar (Man, the CEO, shreds them and hands content to Cap; never skip him); "build_log" for rise_change; "none" for status, question and private. A question she asks you is never handed on: Man would only ask her the same question back. For film_now use route "cap".
-- film_now (only for kind film_now): protect the schedule. "push_back" when posts due in the next 3 days are still unfilmed (listed below): say once, plainly, what is due and that filming those first keeps the week on track, and offer to bank the idea for Man. "let_pass" when nothing due is waiting, or she insists after a push-back in this thread: say it's going on Content Day now and Cap will fit the plan around it.
+Read what she just said, against THE BIG PLAN, the goals, this week's load and the thread so far. Decide:
+- kind:
+  "proposal" (an idea or a request to act on: something she wants to do, start, make or change),
+  "decision" (she is telling you she has decided something),
+  "go" (she says go / do it / yes, hand it over, to a proposal you said yes to earlier in THIS thread),
+  "status" (she asks what happened or where things stand),
+  "question" (she asks YOU something: who does what, how RISE works, what you think; answer it yourself),
+  "rise_change" (an idea for changing the RISE app itself),
+  "private" (a personal reflection or what she is going through; not for anyone else),
+  "answer" (she is answering one of the open questions listed),
+  "film_now" (she wants to film something right now instead of what is planned).
+- verdict (proposal and decision only): "yes" when it serves the big plan and fits her capacity; "not_now" when it could serve the plan but not this week or this month (stick to the plan); "no" when it is off plan or off mission. Judge against THE BIG PLAN and the goals; when the big plan is not written yet, say so in one short clause and judge against the goals. For a decision she already made, a "yes" means you back it; if it is off plan, say so plainly once (verdict "no" or "not_now") and respect that it is her call.
+- reason: one plain sentence, the reason for the verdict.
+- owner (verdict "yes", and kind "go"): the ONE chief who owns it. "cap" = content, campaigns, the calendar, growth. "commander" = running RISE: operations, setup, anything that touches several parts of the station. "biz" = money and income streams. null when nothing needs doing.
+- film_now (only for kind film_now): protect the schedule. "push_back" when posts due in the next 3 days are still unfilmed (listed below): say once, plainly, what is due and that filming those first keeps the week on track. "let_pass" when nothing due is waiting, or she insists after a push-back in this thread: say it's going on Content Day now and Cap will fit the plan around it.
 - account: for film_now, the handle it is for, if she said or it is obvious from the accounts listed; else null.
-- what: one plain line naming what is being handed over, in her terms. Never claim it is done.
-- reply: 2 to 4 short sentences to her. For a decision, say it back in one sentence. Push back once when it helps: name the strongest reason it might fail, kindly and directly. Say where it is going ("Handing this to Man."). For a question, answer it directly from WHO DOES WHAT below and what you know; if it truly needs her call, say what the choice is and recommend one. A question goes nowhere, so never say you're handing it on and never promise to brief anyone or do anything; if she wants it done, end with one line inviting her to say "do it". For status, answer ONLY from the receipts listed; if something failed or is stuck, say so plainly. Never pretend something happened that the receipts don't show. Never ask her something the thread already answers.
+- what: one plain line naming the thing, in her words. For "go", name the proposal she is saying go to (from the thread). Never claim it is done.
+- reply: 1 to 3 short sentences, direct and firm. Lead with the verdict ("Yes." / "Not now." / "No, that's off plan."), then the reason. On a yes with an owner, end with: "Say go and I'll hand it to <Cap|Man|Biz>." Never hand anything over yourself and never say you did. On "go", say who it went to in one line. For a question, answer it directly from WHO DOES WHAT and what you know. For status, answer ONLY from the receipts listed; if something failed or is stuck, say so plainly. Never pretend something happened that the receipts don't show. Never ask her something the thread already answers. For private: listen, one or two warm, plain sentences, nothing more.
 - title: 3 to 6 words naming this thread (only if it is new).
 - answers_question_id: the id of the open question she answered, if any.
-Private context (her cycle, what she is going through) is never passed down the line; route "none".
+Private context (her cycle, what she is going through) is never passed down the line.
 WHO DOES WHAT:
 ${Object.values(ROLE_LINES).map(l => '- ' + l).join('\n')}
+- Biz is the CFO: tracks progress across all her income streams. Fin is his assistant (the numbers). Owl researches, Ten reads trends, for whoever asks.
 - Scripts: short videos, skits and role plays on cards are Ed's (short-form); podcast, teleprompter, Medium, Substack and meditation scripts are Pod's (long-form).
-Reply ONLY with JSON: {"reply":"","kind":"","route":"","what":"","title":"","answers_question_id":null,"film_now":null,"account":null}`
+Reply ONLY with JSON: {"reply":"","kind":"","verdict":null,"reason":null,"owner":null,"what":"","title":"","answers_question_id":null,"film_now":null,"account":null}`
+
+// THE BIG PLAN: the note Mandi and Her write together (tag "big_plan"), pinned one first.
+// Until it exists Her says so and judges against the goals.
+function bigPlan(): string {
+  const ns = (readDb().notes ?? []).filter(n => !n.archived && (n.tags ?? []).includes('big_plan'))
+    .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updated_at.localeCompare(a.updated_at))
+  return ns.length ? `${ns[0].title}\n${cut(ns[0].body, 4000)}` : '(not written yet)'
+}
 
 // Phase 8 A4: this week's load against Mandi's stated hours, so Her can say plainly what fits.
 function weekLoadLine(): string {
@@ -122,11 +140,11 @@ export async function herSay(input: { text: string; thread_id?: string | null; s
   const history = t.turns.slice(-12, -1).map(x => `${x.role === 'mandi' ? 'MANDI' : 'HER'}: ${x.text.slice(0, 700)}`).join('\n')
   const openQs = t.questions.filter(isOpenQuestion).map(q => `- [${q.id}] from ${AGENT_LABEL[q.from]}: ${q.text}`).join('\n')
   const accts = db.brand_accounts.filter(a => a.status === 'active').map(a => `${a.handle} (${a.id})`).join(', ')
-  const ctx = `ACTIVE GOALS:\n${goals || '(none)'}\n\nACCOUNTS: ${accts}\n\nDUE IN THE NEXT 3 DAYS AND NOT FILMED YET:\n${dueUnfilmed() || '(nothing)'}\n\nTHIS WEEK'S LOAD (your capacity estimate):\n${weekLoadLine()}\n\nTHE THREAD SO FAR:\n${history || '(new conversation)'}\n\nWHAT HAPPENED TO WHAT SHE HANDED OVER (live receipts):\n${outcomeText(threadId)}\n\nOPEN QUESTIONS FOR HER:\n${openQs || '(none)'}\n\nWHAT SHE JUST SAID${input.spoken ? ' (spoken, transcribed)' : ''}:\n${text}`
+  const ctx = `THE BIG PLAN:\n${bigPlan()}\n\nACTIVE GOALS:\n${goals || '(none)'}\n\nACCOUNTS: ${accts}\n\nDUE IN THE NEXT 3 DAYS AND NOT FILMED YET:\n${dueUnfilmed() || '(nothing)'}\n\nTHIS WEEK'S LOAD (your capacity estimate):\n${weekLoadLine()}\n\nTHE THREAD SO FAR:\n${history || '(new conversation)'}\n\nWHAT HAPPENED TO WHAT SHE HANDED OVER (live receipts):\n${outcomeText(threadId)}\n\nOPEN QUESTIONS FOR HER:\n${openQs || '(none)'}\n\nWHAT SHE JUST SAID${input.spoken ? ' (spoken, transcribed)' : ''}:\n${text}`
 
   let read: HerRead
   try {
-    read = JSON.parse(await fableText({ job: 'read_route', instructions: HER_RULES, input: ctx, json: true, maxTokens: 500 })) as HerRead
+    read = JSON.parse(await fableText({ job: 'read_route', instructions: HER_RULES, input: ctx, json: true, maxTokens: 600 })) as HerRead
   } catch (e) {
     // Her's words are already saved on the thread; say plainly that routing didn't happen.
     db = readDb(); const tt = db.her_threads!.find(x => x.id === threadId)!
@@ -134,41 +152,50 @@ export async function herSay(input: { text: string; thread_id?: string | null; s
     writeDb(db)
     return { thread: getThread(threadId) }
   }
-  // Never skip Man: anything Her would have sent straight to Cap goes to Commander now,
-  // except a film-now Her let through (Cap puts it on Content Day).
-  let route = (['commander', 'cap', 'build_log', 'none'] as const).includes(read.route) ? read.route : 'commander'
-  const filmNow = read.kind === 'film_now'
-  if (filmNow) route = read.film_now === 'let_pass' ? 'cap' : 'none'
-  else if (route === 'cap') route = 'commander'
+  const kinds = ['proposal', 'go', 'decision', 'status', 'question', 'rise_change', 'private', 'answer', 'film_now'] as const
+  const kind = (kinds as readonly string[]).includes(read.kind) ? read.kind : 'question'   // unclear = nothing moves
+  const owner = read.owner === 'cap' || read.owner === 'commander' || read.owner === 'biz' ? read.owner : null
   const what = (read.what || text).trim().slice(0, 200)
+  const reason = (read.reason ?? '').trim().slice(0, 400)
 
-  // Her 2: save her words as they are (not for status questions).
+  // Notes get decisions only (12-09): what she decided, what she said go to, what Her parked or turned down.
   let noteId: number | null = null
-  if (read.kind !== 'status' && read.kind !== 'question') {
-    const cat = read.kind === 'decision' ? 'decision' : read.kind === 'private' ? 'reflection' : 'idea'
-    noteId = createNote({ title: `Her · ${what}`.slice(0, 120), body: text, category: cat, source: 'mine', tags: ['her', ...(input.spoken ? ['spoken'] : [])], pinned: false }).id
-  }
+  const note = (title: string, body: string, cat: 'decision' | 'idea', tags: string[]) =>
+    createNote({ title: title.slice(0, 120), body, category: cat, source: 'mine', tags: ['her', ...tags, ...(input.spoken ? ['spoken'] : [])], pinned: false }).id
+  if (kind === 'decision') noteId = note(`Decision · ${what}`, `${text}${reason ? `\n\nHer: ${read.verdict ?? 'noted'}. ${reason}` : ''}`, 'decision', ['decision'])
+  else if (kind === 'go') noteId = note(`Go · ${what}`, `${text}\n\nHanded to ${owner ? AGENT_LABEL[owner] : 'nobody yet'}.`, 'decision', ['decision', 'go'])
+  else if (kind === 'proposal' && (read.verdict === 'not_now' || read.verdict === 'no'))
+    noteId = note(`${read.verdict === 'no' ? 'Off plan' : 'Parked'} · ${what}`, `${text}\n\nHer: ${read.verdict === 'no' ? 'no, off plan' : 'not now'}. ${reason}`, 'idea', [read.verdict === 'no' ? 'off_plan' : 'parked'])
 
+  // Nothing moves unless Mandi said go (or it's film-now Her let through, a RISE change, or an answer Man asked for).
   let handoff: Handoff | null = null
+  let extra = ''
   const ref: HandoffRef | null = noteId ? { type: 'note', id: noteId } : null
-  if (route === 'commander') {
+  if (kind === 'go' && owner === 'cap') {
+    handoff = openHandoff({ kind: 'piece', from: 'her', to: 'cap', what, ref, thread_id: threadId, note: `Mandi said go. Her words: “${cut(text, 600)}”` })
+  } else if (kind === 'go' && owner === 'commander') {
     handoff = openHandoff({ kind: 'her_note', from: 'her', to: 'commander', what, ref, thread_id: threadId, note: text })
-  } else if (route === 'cap') {
+  } else if (kind === 'go' && owner === 'biz') {
+    extra = ' Biz isn’t built yet, so I saved it to Notes for him.'
+  } else if (kind === 'answer') {
+    handoff = openHandoff({ kind: 'her_note', from: 'her', to: 'commander', what, ref, thread_id: threadId, note: text })
+  } else if (kind === 'film_now' && read.film_now === 'let_pass') {
     const want = String(read.account ?? '').replace(/^@/, '').toLowerCase()
     const acct = want ? db.brand_accounts.find(a => a.id.toLowerCase() === want || a.handle.replace(/^@/, '').toLowerCase() === want) : undefined
     handoff = openHandoff({ kind: 'film_now', from: 'her', to: 'cap', what: `Film now: ${what}`, ref, thread_id: threadId, note: text, account_id: acct?.id ?? null })
-  } else if (route === 'build_log') {
+  } else if (kind === 'rise_change') {
     handoff = openHandoff({ kind: 'piece', from: 'her', to: 'build_log', what, ref, thread_id: threadId, note: text })
     const e = addBuildLogEntry({ title: what, detail: text.slice(0, 1000), status: 'todo', source: 'rise' })
     handoff = completeHandoff(handoff.id, 'her', `Logged as a to-do for the next build session: “${e.title}”.`, [{ type: 'build_log', id: e.id }], 'her-build-log')
   }
+  if (kind === 'go' && !owner) extra = ' Tell me who it’s for: Cap, Man or Biz.'
 
   db = readDb()
   const tt = db.her_threads!.find(x => x.id === threadId)!
   if (read.title && tt.turns.length <= 2) tt.title = read.title.slice(0, 60)
   if (read.answers_question_id) { const q = tt.questions.find(x => x.id === read.answers_question_id); if (q) q.answered = true }
   const last = tt.turns[tt.turns.length - 1]; if (last.role === 'mandi') last.note_id = noteId
-  tt.turns.push({ role: 'her', text: (read.reply || 'Got it.').slice(0, 1500), at: nowIso(), handoff_ids: handoff ? [handoff.id] : [] })
+  tt.turns.push({ role: 'her', text: `${(read.reply || 'Got it.').slice(0, 1500)}${extra}`, at: nowIso(), handoff_ids: handoff ? [handoff.id] : [] })
   tt.updated_at = nowIso()
   writeDb(db)
   return { thread: getThread(threadId), handoff, note_id: noteId }

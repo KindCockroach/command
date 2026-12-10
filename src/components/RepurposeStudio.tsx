@@ -156,7 +156,7 @@ export default function RepurposeStudio() {
   const ROLES = [
     { id: 'ed' as const,   label: 'Ed',   emoji: '✍️', desc: 'Short-form: captions, hooks, on-screen text, emails' },
     { id: 'pod' as const,  label: 'Pod',  emoji: '🎙️', desc: 'Long-form: podcast, Medium, Substack, meditations' },
-    { id: 'cap' as const,  label: 'Cap',  emoji: '🗺️', desc: 'Where it goes: accounts, calendar, review' },
+    { id: 'cap' as const,  label: 'Cap',  emoji: '🗺️', desc: 'Campaigns, calendar, growth alignment' },
     { id: 'cora' as const, label: 'Cora', emoji: '🗞️', desc: 'The story underneath it' },
     { id: 'ten' as const,  label: 'Ten',  emoji: '📈', desc: 'What’s trending and the open angle' },
   ]

@@ -6,7 +6,7 @@ export const dynamic = 'force-dynamic'
 export const maxDuration = 300
 
 // Her, the front door. GET → recent threads (with what happened to each).  GET ?id= → one.
-// POST { text, thread_id?, spoken? } → Her reads it, saves her words, routes it with a receipt.
+// POST { text, thread_id?, spoken? } → Her gives her verdict; she hands it on only when Mandi says go.
 export async function GET(req: NextRequest) {
   const id = new URL(req.url).searchParams.get('id')
   if (id) { const t = getThread(id); return t ? NextResponse.json({ thread: t }) : NextResponse.json({ error: 'No such conversation.' }, { status: 404 }) }

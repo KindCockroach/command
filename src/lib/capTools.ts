@@ -1,7 +1,7 @@
 // Dec 4: Cap's hands, for his chat on Home and in the floating bubble (lib/approvalChat.ts).
 // Mandi directs, Cap does it with these, then says what the results confirmed. Same tool shape and
 // runner as Man's (lib/commanderTools.ts); the card read/edit tools are shared with Man's.
-import { readDb } from './db'
+import { readDb, createNote } from './db'
 import { getProductsWithCadence, updateProduct, createProduct, type ProductBrand, type ProductKind, type ProductStatus } from './db'
 import { getPlans, editPlan, approvePlan, proposeWeekly, generateCalendar, removeCalendarItem } from './plan'
 import { rescheduleCard, setSeries, listSeries, openRealign, moveCardToAccount, setSeriesPurpose } from './cardOps'
@@ -28,6 +28,25 @@ const weeklyFor = (accountId: string) => {
 }
 
 const capOwn: CommanderTool[] = [
+  {
+    name: 'save_idea',
+    description: 'Save a content idea Mandi drops (a hook, a format, a topic, a skit, a quote) to Notes, in HER EXACT WORDS. Notes are your bank: your daily notes sweep banks it, and Ed builds posts from it. Use it whenever she says "idea:", "save this", "bank this", or drops an idea for content without asking for anything else.',
+    input_schema: { type: 'object', properties: {
+      text: { type: 'string', description: 'Her words, exactly as she said them. Never reword.' },
+      kind: { type: 'string', enum: ['hook', 'format', 'topic', 'skit', 'quote', 'other'] },
+      account: { type: 'string', description: 'The account it is for, if she said (handle or id). Optional.' },
+    }, required: ['text', 'kind'] },
+    handler: (i: In) => {
+      const text = str(i.text)
+      if (text.length < 4) return fail('The idea is empty: send her words.')
+      const kind = ['hook', 'format', 'topic', 'skit', 'quote'].includes(str(i.kind)) ? str(i.kind) : 'idea'
+      const acct = str(i.account) ? findAccount(i.account) : null
+      const short = text.replace(/\s+/g, ' ').split(' ').slice(0, 8).join(' ')
+      const n = createNote({ title: `${kind[0].toUpperCase()}${kind.slice(1)} idea · ${short}`.slice(0, 120), body: `${text}${acct ? `\n\nFor ${acct.handle}.` : ''}`,
+        category: 'idea', source: 'mine', tags: ['cap-bank', kind, ...(acct ? [acct.id] : [])], pinned: false })
+      return { ok: true, summary: `Saved to your bank: Note #${n.id} (“${n.title}”). Cap's next notes sweep banks it for posts.` }
+    },
+  },
   {
     name: 'reschedule_card',
     description: 'Move a card to another day (and optionally a time) on the calendar. Puts it on the calendar if it is not there yet. Platforms already set to Scheduled follow.',

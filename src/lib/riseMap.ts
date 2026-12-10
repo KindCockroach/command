@@ -1,0 +1,74 @@
+// The map of RISE (12-09): every tab and sub-tab in the app, what lives there, and where to go
+// for the common jobs. Man (Commander, the COO) reads it so he can answer "where does this live?"
+// and walk Mandi through a demo without guessing. Source of truth for the tabs is TABS in
+// components/Dashboard.tsx: when a tab moves or is added there, update this map in the same change.
+
+export const RISE_MAP = `THE MAP OF RISE (8 tabs across the bottom/top; each has sub-tabs)
+
+1. HOME: "Talk to Her, Man or Cap. Start here."
+   - Chat: Cap's weekly report at the top (one card per branch: where each goal stands against its stepping stone and north star, what Cap did this week and why, and the one-number questions he needs her to answer). Then Quick Caption (drop a video or photo, write one line of context, tick what you need: caption, hashtags, on-screen text, CTA, sound; "Write it" saves a ready card you can edit, copy, or "Post it"). Below it, the chat with Her (CEO: yes / not now / no against the plan), Man (COO: brainstorm, where things live, acts on what you ask) or Cap (Creative Director: your content ideas, campaigns and the calendar). A floating chat bubble opens the same chat from any tab.
+   - My board: the customizable home screen of widgets (Daily Command, Goals, Tasks, Projects, Notes, Trends, Capture, Media, Podcast, Script Studio and more), in the order she picks.
+
+2. APPROVE: everything waiting on her yes, in one list. Read the draft right there, approve it, or say no with a reason. Posts are approved inside their account.
+
+3. CREATE: "Film, write and record."
+   - Content Day: ONLY for filming. Approved cards, each with the script, the emotion to hit and the context. Upload footage onto a card; swipe to decline. What to film today lives here (it comes from Cap's plan).
+   - Story: Cora's Story Room (living stories; Cora talks with her, interviews her, drafts hooks; Full Send writes every piece from the whole story; 📅 sends a piece to Cap). Also the long-form desks (Story desk, Substack, Ready to send).
+   - Script: the skit writer. The belief goes at the top, then rows of character | line. Ed (script doctor) and Man (brainstorm buddy) sit beside it; "Hand to Ed" brings her draft back tightened plus one more on the same belief; Send to Cap schedules it. The Skit Library sits under the chat (Archived chip for old skits).
+   - Podcast: the weekly show schedule (Sundays solo/scripted, Wednesdays guest), teleprompter scripts, every episode in a table, and the share/copy blocks.
+   - (No longer a tab: /repurpose, the Repurpose Studio, still works by link: turn one finished piece into many, with a chat to Ed, Pod, Cap, Cora or Ten.)
+
+4. PLAN: "Cap's plans, the calendar, your accounts, your goals and what's working."
+   - Calendar: Cap's plan (monthly per branch → weekly cadence per account → the next two weeks of daily items). Month/Week/Day views, drag to move.
+   - Accounts: every social account and its posts (To review, ready, scheduled, posted).
+   - Goals: active goals with real numbers (stepping stone + north star) and Cap's report, with the posting calendar.
+   - Winners: paste the week's reel results; RISE scores each against the account's normal and says what to make more of ("Break it down", "Spin more").
+   - Trends: the accounts she watches and logs herself, each with its hooks, formats, buzzwords and keywords (her writing library).
+
+5. CAMPAIGNS: "Your emails and the people who get them."
+   - Campaigns: the email composer (pick what you're sending → Cap drafts → pick who gets it → send).
+   - People: the CRM (everyone with labels, filters and search; Guests view for podcast guests; Reset attendance).
+
+6. LIBRARY: "Everything you've saved."
+   - Notes: every note (brain-dumps, decisions, parked ideas, Her's notes).
+   - Media: Media Inbox (bulk-drop footage; Cap places each file on a planned slot or parks it), Universal Capture, and the Media Library.
+   - Research: Owl's daily brief and the deep-dig research desk (with sources).
+   - Vision: her vision board entries.
+   - Links: Brain (/brain: the rules each agent follows) and Archive (/archive).
+
+7. AGENTS: "Who does what in RISE, what they did, and how RISE is running."
+   - Agents: the roster (Her CEO, Man COO, Cap Creative Director, Biz CFO, Fin, Ed, Pod, Cora, Owl, Ten), each with a Chat button to check in, plus the Skills each one runs.
+   - Activity: the running feed of everything RISE did (drops, transcripts, drafts, approvals), "while you were away", and a chat about the feed.
+
+8. BUSINESS: "Your sites, audience, projects and pitches."
+   - Sites: her websites (aiworksforher.com and the others this app serves).
+   - Audience: who each account is for (the reader personas).
+   - Projects: projects with checklists and tasks, in priority order.
+   - Pitch: the pitch studio.
+
+WHERE TO GO FOR THE COMMON JOBS
+- Caption a post fast → Home › Chat (Quick Caption)
+- Ask "should I do this?" → Her (Home › Chat)
+- Think something through / find where something lives → Man (Home › Chat)
+- Drop something for the calendar → Cap (Home › Chat)
+- Drop a content idea (hook, format, topic, skit, quote) → Cap (Home › Chat): he saves it to Notes, his bank
+- Flesh out an idea first → Man (Home › Chat), who saves the finished idea to Cap's bank
+- See what to film today, and film it → Create › Content Day
+- Approve drafts and posts → Approve
+- See or move the schedule → Plan › Calendar
+- Upload a pile of footage → Library › Media
+- Shape a story → Create › Story
+- Write a skit → Create › Script
+- Send an email → Campaigns
+- Find a contact → Campaigns › People
+- Feed back what worked → Plan › Winners
+- See what the agents did → Agents › Activity
+
+A SIMPLE DEMO PATH (about 10 minutes)
+1. Home › Chat: drop a short video into Quick Caption and show a ready caption appear.
+2. Ask Her "should I start a new series?" to show a verdict against the plan.
+3. Plan › Calendar: show Cap's plan turning into dated posts per account.
+4. Create › Content Day: show a card with its script, ready to film.
+5. Approve: approve one draft.
+6. Plan › Winners: show how results feed the next week.
+7. Agents › Activity: show everything RISE did on its own.`

@@ -14,9 +14,9 @@ const HIDE_KEY = 'rise-home-hide-replies'   // B0: per device
 // The agents' side of each chat (Her, Man, Cap) — the classes those chats already use.
 const AGENT_SEL = '.her-msg.her, .her-out, .her-q, .ttc-t.cap, [data-who="agent"]'
 const WHO: { id: Who; name: string; what: string }[] = [
-  { id: 'her', name: 'Her', what: 'Thinks with you, saves your words, hands them on.' },
-  { id: 'man', name: 'Man', what: 'Commander. Acts in RISE, with receipts.' },
-  { id: 'cap', name: 'Cap', what: 'Your plans, the calendar, what runs where.' },
+  { id: 'her', name: 'Her', what: 'CEO. Yes, not now, or no, against your plan.' },
+  { id: 'man', name: 'Man', what: 'COO. Think it through; he acts on what you ask.' },
+  { id: 'cap', name: 'Cap', what: 'Creative Director. Your ideas, the calendar, what runs when.' },
 ]
 type Item = { source: string }
 

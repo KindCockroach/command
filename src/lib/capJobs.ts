@@ -16,6 +16,7 @@ import { setSeries, setSeriesPurpose, seriesPurpose, listSeries } from './cardOp
 import { fableText } from './fable'
 import { cut, parseReply } from './jsonkit'
 import { ROLE_LINES } from './roles'
+import { bankForSlot, markIdeaUsed } from './noteIdeas'
 
 const JOBS = ['reach', 'authority', 'dms'] as const
 type JobId = typeof JOBS[number]
@@ -39,7 +40,7 @@ export function growthProfile(accountId: string): { text: string; n: number; fol
   ].filter(Boolean).join('\n\n') }
 }
 
-type Decision = { cards?: { id: number | string; job?: string; why?: string }[]; series?: { name?: string; purpose?: string; ids?: (number | string)[] }[] }
+type Decision = { cards?: { id: number | string; job?: string; why?: string; idea_id?: string }[]; series?: { name?: string; purpose?: string; ids?: (number | string)[] }[] }
 
 /** Cap decides job (+reason) and series (+purpose) for these cards. Returns what changed. */
 export async function capDecideCards(ids: number[], opts: { series?: boolean; rejob?: boolean } = {}): Promise<{ jobs: number; grouped: number; purposes: number; errors: string[] }> {
@@ -56,6 +57,10 @@ export async function capDecideCards(ids: number[], opts: { series?: boolean; re
     const prof = growthProfile(acctId)
     let plan = ''
     try { plan = capPlanFor(acctId) } catch { /* no plan */ }
+    // 12-09: Cap's bank. Formats and topics from her Notes; Cap picks which empty slot each one becomes.
+    const empty = (c: ContentPiece) => ![c.script, c.description, c.transcript, c.onscreen_text, c.source_context].some(x => (x ?? '').trim())
+    const bank = list.some(empty) ? bankForSlot(acctId, 10).filter(i => !i.careful) : []
+    const usedIdeas = new Set<string>()
     const existing = listSeries(acctId).map(s => `- "${s.name}" (${s.count} posts)${s.purpose ? `: ${s.purpose}` : ' (no purpose yet)'}`).join('\n')
     // 15 at a time (30 overran the answer and cards were silently skipped); a card Cap leaves
     // out of his answer goes into one more round with the other skipped ones.
@@ -85,10 +90,12 @@ WHY: one plain line per post, naming the result it matches (e.g. "same shape as 
 ${opts.series === false ? '' : `SERIES: group posts that genuinely belong together (same thread, same recurring format, a story told in parts). 2+ posts per series. A post can join an existing series. Don't force it: most posts stay alone. Each new series gets a short name and a one-line PURPOSE (what the run is for, who it's for, what it moves them to do). Only list posts marked "no series".
 EXISTING SERIES ON THIS ACCOUNT:
 ${existing || '(none)'}`}
-Reply ONLY with JSON: {"cards":[{"id":123,"job":"reach","why":"..."}],"series":[{"name":"...","purpose":"...","ids":[123,124]}]}`,
+${bank.length ? `FROM YOUR BANK (formats and topics from her Notes, her words). For a post marked EMPTY, if one of these fits it and its job, set "idea_id" to that id; Ed then writes the post from it. Use each idea once; leave "idea_id" empty when none fits:
+${bank.filter(i => !usedIdeas.has(i.id)).map(i => `[${i.id}] ${i.kind.toUpperCase()} (Note #${i.note_id}): ${cut(i.text, 300)}`).join('\n')}
+` : ''}Reply ONLY with JSON: {"cards":[{"id":123,"job":"reach","why":"...","idea_id":""}],"series":[{"name":"...","purpose":"...","ids":[123,124]}]}`,
           input: batch.map(c => `#${c.id} [${c.type}${c.quote_format ? `/${c.quote_format}` : ''}]${dateOf.get(c.id) ? ` ${dateOf.get(c.id)}` : ''} ${cut(c.title, 80)}
   hook: ${cut(c.onscreen_text || '(none)', 160)}${c.description ? `\n  caption: ${cut(c.description, 160)}` : ''}${c.script ? `\n  script: ${cut(c.script, 160)}` : ''}
-  ${c.job_by === 'mandi' ? `job: ${c.post_job} (HERS, keep)` : 'job: decide'} · ${c.series?.name ? `series: ${c.series.name} (keep)` : 'no series'}`).join('\n') })
+  ${empty(c) ? 'EMPTY · ' : ''}${c.job_by === 'mandi' ? `job: ${c.post_job} (HERS, keep)` : 'job: decide'} · ${c.series?.name ? `series: ${c.series.name} (keep)` : 'no series'}`).join('\n') })
         out = await parseReply<Decision>(raw)
       } catch (e) { res.errors.push(`${acctId}: ${e instanceof Error ? e.message : 'no answer'}`); continue }
 
@@ -100,6 +107,14 @@ Reply ONLY with JSON: {"cards":[{"id":123,"job":"reach","why":"..."}],"series":[
         const said = String(d.job ?? '').toLowerCase().trim()
         // Cap sometimes answers in plain words ("follow", "dm", "convert"): map them to the three jobs.
         const job = (/follow|reach|grow|discover/.test(said) ? 'reach' : /dm|convert|sell|offer|message/.test(said) ? 'dms' : /authority|teach|peer|expert/.test(said) ? 'authority' : said) as JobId
+        // Cap's brief from the bank: the idea becomes this slot's starting point, and Ed writes from it.
+        const idea = c && empty(c) ? bank.find(i => i.id === String(d.idea_id ?? '').trim() && !usedIdeas.has(i.id)) : undefined
+        if (c && idea) {
+          usedIdeas.add(idea.id)
+          updateContent(c.id, { note_id: idea.note_id, source_context: `Cap's brief: build this post from Mandi's Note #${idea.note_id} (${idea.kind}), her words: ${cut(idea.text, 1200)}`,
+            notes: `${(c.notes ?? '').trim()}\nCap built this slot from your Note #${idea.note_id} (${idea.kind}).`.trim() })
+          markIdeaUsed(idea.id, c.id)
+        }
         if (!c || !JOBS.includes(job)) continue
         answered.add(id)
         if (c.job_by === 'mandi') continue

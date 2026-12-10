@@ -99,7 +99,7 @@ export type QuoteFormat = 'still' | 'carousel' | 'broll_overlay' | 'film'
 export type QuoteSource = { kind: QuoteKind; text: string; label: string; note_id?: number | null; date?: string | null; idea_id?: string | null; softened?: boolean }
 
 // Phase 8 A7: the idea bank. What Cap found in her Notes: quotes, lines and skits, in her words.
-export type NoteIdeaKind = 'quote' | 'line' | 'skit'
+export type NoteIdeaKind = 'quote' | 'line' | 'skit' | 'format' | 'topic'   // 12-09: format + topic (Notes = Cap's whole bank)
 export type NoteIdea = {
   id: string
   kind: NoteIdeaKind

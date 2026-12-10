@@ -5,7 +5,7 @@ import { AGENTS } from '@/lib/agentRoster'
 import { TalkToCapThread } from './TalkToCap'
 import JobTable from './JobTable'
 
-// Phase 7 · the Agents tab: the 11 real agents (RISE_Agent_SOPs.md, Draft 2, plus the Phase 4
+// Phase 7 · the Agents tab (12-08: the six agents in lib/agentRoster.ts; old personas and the Old chats tab removed): the 11 real agents (RISE_Agent_SOPs.md, Draft 2, plus the Phase 4
 // chain: writers write, Ed checks, Cap reviews and schedules, Her presents, Mandi approves),
 // each with the skills it owns in the skills store. The old characters (Hat, Str, Ops, Con,
 // Fut, Zen, Tan, Sis, the old Anchor persona) are retired; their past chats stay under "Old chats".

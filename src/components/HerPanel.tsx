@@ -8,8 +8,8 @@ import ManReport from './ManReport'
 import GrowBox from './GrowBox'
 import { loadShared, saveShared, onReturn } from '@/lib/chatSync'
 
-// Her, the front door. Say or type it; Her works out what you mean, saves your words to
-// Notes as they are, and hands it to Commander, Cap or the build log with a receipt.
+// Her, the CEO (12-09). Bring her an idea, request or decision; she answers yes, not now or no
+// against the big plan, and hands it to one chief only when Mandi says go.
 // Every conversation stays here, so you can come back and pick it up without repeating it.
 
 type Turn = { role: 'mandi' | 'her'; text: string; at: string; handoff_ids?: string[]; spoken?: boolean }
@@ -133,7 +133,7 @@ export default function HerPanel() {
       )}
 
       <div className="her-in">
-        <GrowBox value={text} rows={2} maxHeight={260} placeholder={cur ? 'Keep going…' : 'What’s on your mind?'} onChange={e => setText(e.target.value)}
+        <GrowBox value={text} rows={2} maxHeight={260} placeholder={cur ? 'Keep going…' : 'What do you want to do? I’ll tell you if it fits the plan.'} onChange={e => setText(e.target.value)}
           onKeyDown={e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) send() }} />
         <div className="her-row">
           <DictateButton title="Talk to Her" onText={t => setText(x => (x ? x + ' ' : '') + t)} onSpoken={() => setSpoken(true)} />

@@ -6,7 +6,6 @@ import VisionPanel from './VisionPanel'
 import TasksPanel from './TasksPanel'
 import NotesPanel from './NotesPanel'
 import WorkflowsPanel from './WorkflowsPanel'
-import AssistantsPanel from './AssistantsPanel'
 import SkillsPanel from './SkillsPanel'
 import ApprovalsPanel from './ApprovalsPanel'
 import LongformDesk from './LongformDesk'
@@ -89,7 +88,6 @@ const TABS: Tab[] = [
   { id: 'agents', label: 'Agents', sub: 'Who does what in RISE, what they did, and how RISE is running.', subs: [
     { id: 'roster', label: 'Agents', old: 'Assistants', render: () => stack(<AgentsRoster key="a" />, <SkillsPanel key="b" />) },
     { id: 'activity', label: 'Activity', keep: true, render: () => <ActivityStation /> },
-    { id: 'oldchats', label: 'Old chats', render: () => <AssistantsPanel /> },
   ] },
   { id: 'business', label: 'Business', sub: 'Your sites, audience, projects and pitches.', subs: [
     { id: 'sites', label: 'Sites', render: () => <SitesPanel /> },
@@ -184,7 +182,7 @@ export default function Dashboard(_props: Props) {
     const nav = (e: Event) => {
       const view = String((e as CustomEvent).detail?.view ?? '')
       // The old "open the Commander / an agent" links still open that chat, as before.
-      if (view === 'assistants') { try { if (localStorage.getItem('station-open-agent')) { open('agents', 'oldchats'); return } } catch { /* fine */ } }
+      if (view === 'assistants') { try { if (localStorage.getItem('station-open-agent')) { open('agents', 'roster'); return } } catch { /* fine */ } }
       const r = resolve(view)
       if (!r) return
       const rec = String((e as CustomEvent).detail?.record ?? '') || null

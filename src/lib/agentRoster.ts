@@ -1,15 +1,16 @@
-// The real agents (Phase 8 A4: final role lines in lib/roles.ts; Rex folded into Ed) (RISE_Agent_SOPs.md Draft 2 + the Phase 4 chain). Shared by the Agents tab
-// and each agent's check-in chat (lib/approvalChat.ts talkToAgent).
+// The agents (12-08 roster, RISE_Autonomy_Plan_2026-12-08.md): one job each. No Rex.
+// Biz, Fin, Owl and Ten stay (Mandi, 12-08). Shared by the Agents tab and each agent's
+// check-in chat (lib/approvalChat.ts talkToAgent) and the Repurpose chat (lib/ai.ts).
 export type AgentCard = { key: string; name: string; role: string; does: string; answers: string }
 export const AGENTS: AgentCard[] = [
-  { key: 'her', name: 'Her', role: 'Chief of staff · the front door', answers: 'You', does: 'Direct and firm. Sizes your week to the hours you really have and protects the schedule. Picks up when you talk without naming anyone, pushes back, saves your words to Notes and hands your decisions on with a receipt. Presents finished drafts for your yes.' },
-  { key: 'commander', name: 'Man', role: 'Where everything in the business goes', answers: 'Her', does: 'Takes a note, however messy, and turns it into every piece it can be. Acts in RISE with real tools and shows a receipt for everything he does. Runs the health check and the morning report.' },
-  { key: 'cap', name: 'Cap', role: 'Where content goes · owns the map', answers: 'Man', does: 'Plans every account, fills the calendar, commissions Ed and Pod, reviews every draft and decides if and when it runs. Doesn’t write. Owns the People lists and the email campaigns.' },
-  { key: 'pod', name: 'Pod', role: 'Long-form writer', answers: 'Cap', does: 'Writes podcast and teleprompter scripts, Medium and Substack pieces, and meditation scripts from an outline.' },
-  { key: 'ed', name: 'Ed', role: 'Short-form writer', answers: 'Cap', does: 'Writes cards, captions, hooks, on-screen text and the campaign emails from Cap’s brief, checks drafts against the guardrails, and finishes your own writing. (Rex’s old job.)' },
-  { key: 'cora', name: 'Cora', role: 'Journalist (was Anchor)', answers: 'Cap', does: 'Finds the stories in your captions, interviews you, decides the story and outlines it for Pod. Lives in Create › Story.' },
-  { key: 'biz', name: 'Biz', role: 'Business development', answers: 'Man', does: 'Proposes new business and offers, and calls on Fin for the numbers.' },
-  { key: 'fin', name: 'Fin', role: 'Money', answers: 'Biz', does: 'Return, cash flow, and whether a spend is worth it.' },
+  { key: 'her', name: 'Her', role: 'CEO · Chief of Chiefs', answers: 'You', does: 'Holds your big plan: financial freedom as a thought leader, content creator and speaker. Keeps your goals realistic to the hours and tools you really have, and tells you to stick to the plan.' },
+  { key: 'commander', name: 'Man', role: 'COO · Chief of Operations', answers: 'Her', does: 'Runs RISE day to day and knows where everything is, which makes him your brainstorm partner. Runs a tool only when you ask him to.' },
+  { key: 'cap', name: 'Cap', role: 'Creative Director', answers: 'Her', does: 'Owns all content as it serves your objective, mission, purpose and goals. Owns the calendar (planned two weeks at a time), runs each campaign toward its goal, and keeps you accountable to it. Takes your content ideas into his bank (Notes) and decides where each one fits. Checks Ed’s work for growth and sales alignment.' },
+  { key: 'ed', name: 'Ed', role: 'Short-form writer', answers: 'Cap', does: 'Writes cards, captions, hooks, on-screen text and emails from Cap’s brief. Checks Pod’s work for punch and clarity.' },
+  { key: 'pod', name: 'Pod', role: 'Long-form writer', answers: 'Cap', does: 'Writes podcast and teleprompter scripts, Medium and Substack pieces, and meditation scripts.' },
+  { key: 'cora', name: 'Cora', role: 'Journalist', answers: 'Cap', does: 'Finds the stories in your life and captions, interviews you, and outlines the story for Pod. Lives in Create › Story.' },
+  { key: 'biz', name: 'Biz', role: 'CFO', answers: 'Her', does: 'Tracks progress across all your income streams.' },
+  { key: 'fin', name: 'Fin', role: 'Assistant to the CFO', answers: 'Biz', does: 'Gives Biz the numbers: what came in, what went out, and whether a spend is worth it.' },
   { key: 'owl', name: 'Owl', role: 'Research', answers: 'Whoever asks', does: 'Live web search with sources. Lives in Library › Research.' },
   { key: 'ten', name: 'Ten', role: 'Trends', answers: 'Whoever asks', does: 'What is trending this week (sounds, formats) and the open angle on a story.' },
 ]

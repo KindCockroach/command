@@ -11,7 +11,6 @@ import GoalsPanel from './GoalsPanel'
 import TasksPanel from './TasksPanel'
 import NotesPanel from './NotesPanel'
 import ProjectsPanel from './ProjectsPanel'
-import AssistantsPanel from './AssistantsPanel'
 import AuditPanel from './AuditPanel'
 import UniversalCapture from './UniversalCapture'
 import MediaLibrary from './MediaLibrary'
@@ -38,7 +37,6 @@ const WIDGETS: { id: string; label: string; emoji: string; render: () => React.R
   { id: 'tasks',      label: 'Tasks',           emoji: '✅', render: () => <TasksPanel /> },
   { id: 'projects',   label: 'Projects',        emoji: '📁', render: () => <ProjectsPanel /> },
   { id: 'notes',      label: 'Notes',           emoji: '📓', render: () => <NotesPanel /> },
-  { id: 'assistants', label: 'Assistants',      emoji: '🤖', render: () => <AssistantsPanel /> },
   { id: 'trends',     label: 'Trends',          emoji: '📡', render: () => <AuditPanel /> },
   { id: 'capture',    label: 'Universal Capture', emoji: '✨', render: () => <UniversalCapture /> },
   { id: 'media',      label: 'Media Library',   emoji: '🎬', render: () => <MediaLibrary /> },

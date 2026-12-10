@@ -112,8 +112,8 @@ export async function writerDraft(writer: Writer, id: number, opts: { platforms:
   ].filter(Boolean).join('\n\n')
 
   const role = writer === 'pod'
-    ? `You are Pod. ${ROLE_LINES.pod} Cap, the campaign manager, briefed you.`
-    : `You are Ed. ${ROLE_LINES.ed} Cap, the campaign manager, briefed you.`
+    ? `You are Pod. ${ROLE_LINES.pod} Cap, the Creative Director, briefed you.`
+    : `You are Ed. ${ROLE_LINES.ed} Cap, the Creative Director, briefed you.`
   const instructions = `${craftFor(c.account_id)}
 
 ${role} ${opts.prefilm ? 'Mandi has NOT filmed this card yet. Write from the plan (the hook, the one job, what to film) so she sees the whole post before she makes it; it gets refreshed once her footage lands. Never describe what happens in the video beyond the plan.' : 'Mandi has filmed this card.'} Write ONE caption per platform below, each adapted to its platform:

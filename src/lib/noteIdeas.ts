@@ -99,12 +99,15 @@ async function mineBatch(notes: Note[]): Promise<NoteIdea[]> {
   const roster = ensureRoster(db).map(c => c.name).join(', ')
   const raw = await fableText({ job: 'extract', json: true, useClaude: true, maxTokens: OUT_TOKENS,
     instructions: `You are Cap, the campaign boss, reading Mandi Beck's own notes for ideas she dropped and never used. Pull out ONLY what she could post, in HER EXACT WORDS copied from the note (you may cut to the part that lands; never reword, never add, never write new lines).
-Three kinds:
+Five kinds. Your notes are Cap's bank: bank ANYTHING she could turn into content.
 - "quote": a line that stands on its own on an image or a carousel slide (a truth, a gratitude, a funny-true observation).
 - "line": a hook or caption line (opens a gap, makes her want the rest).
 - "skit": a character / role-play / humor bit she could film (who she plays, the setup, the turn). Copy her description of it as written. "characters": who she'd play, from this roster where it fits: ${roster}.
-SKIP: to-do lists, plans, business notes, research, prompts for AI, anything about retired things (Room30, GHL, Caption Writer, avatars), and anything that doesn't clear this bar:
+- "format": a way to make a post or a recurring series (a structure, a filming setup, a template, a bit she could repeat). Copy her description as written.
+- "topic": a subject or angle worth a post or a series (e.g. an inner child topic, a belief to take on, a question women ask). Copy her words for it.
+SKIP: to-do lists, plans, business notes, research, prompts for AI, anything about retired things (Room30, GHL, Caption Writer, avatars). Quotes, lines and skits must clear this bar:
 ${QUOTE_RULES}
+Formats and topics must be specific enough that Cap could brief a post from them tomorrow.
 GUARDRAIL: ${PROTECT_PEOPLE.trim().split('\n').slice(1, 3).join(' ')} If a find names, blames or exposes a real person, still bank it but say how in "careful" (one short line). Otherwise "careful": "".
 "account": the one account it fits best, by id, from:
 ${acctText}
@@ -123,7 +126,7 @@ Most notes hold nothing usable. That's fine: return only real finds. Reply ONLY 
   const added: NoteIdea[] = []
   for (const f of finds) {
     const note = byId.get(Number(f.note_id))
-    const kind = (['quote', 'line', 'skit'] as const).find(k => k === f.kind)
+    const kind = (['quote', 'line', 'skit', 'format', 'topic'] as const).find(k => k === f.kind)
     const text = (f.text ?? '').trim()
     if (!note || !kind || text.length < 8) continue
     // Her words only: anything Cap reworded is dropped, never banked as hers.
@@ -135,7 +138,7 @@ Most notes hold nothing usable. That's fine: return only real finds. Reply ONLY 
     const careful = (f.careful ?? '').trim() || (pointsAtRealPerson(text) ? 'Points at a real person in your life.' : '')
     added.push({
       id: `ni_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
-      kind, text: cut(text, kind === 'skit' ? 1500 : 400), note_id: note.id, note_title: cut(note.title, 120),
+      kind, text: cut(text, kind === 'skit' || kind === 'format' || kind === 'topic' ? 1500 : 400), note_id: note.id, note_title: cut(note.title, 120),
       account_id, branch: account_id ? branchOfAccount(accts.get(account_id)) : null,
       why: cut(f.why ?? '', 200) || undefined, careful: careful || null,
       characters: kind === 'skit' ? (f.characters ?? []).map(String).filter(Boolean).slice(0, 4) : undefined,
@@ -150,7 +153,7 @@ Most notes hold nothing usable. That's fine: return only real finds. Reply ONLY 
 
 export function openNotesMine(mode: 'backfill' | 'daily'): Handoff {
   const total = unminedNotes().length
-  const h = openHandoff({ kind: 'notes_mine', from: 'cap', to: 'cap', what: mode === 'backfill' ? `Read all ${total} notes for quotes, lines and skits` : 'Read new notes for quotes, lines and skits', note: mode })
+  const h = openHandoff({ kind: 'notes_mine', from: 'cap', to: 'cap', what: mode === 'backfill' ? `Read all ${total} notes for anything usable (quotes, lines, skits, formats, topics)` : 'Read new notes for anything usable', note: mode })
   if (mode === 'backfill') {
     const db = readDb()   // read AFTER openHandoff wrote, so the handoff isn't overwritten
     const s = store(db)
@@ -196,15 +199,16 @@ export async function runNotesMine(h: Handoff) {
   }
   const left = unminedNotes().length
   const receipt = `Read ${read} notes: banked ${found} (${countKinds(s.ideas.slice(-found))}).${picked ? ` Picked ${picked} for you in Approve.` : ''}${left ? ` ${left} notes left${mode === 'daily' ? ' for the next runs' : ''}.` : ''}${stopped ? ` Stopped: ${stopped}` : ''}`
-  if (found || mode === 'backfill') logActivity({ type: 'note', title: mode === 'backfill' ? 'Cap read your notes for quotes, lines and skits' : 'Cap checked your new notes', detail: receipt, icon: '📝', source: 'notes-ideas' })
+  if (found || mode === 'backfill') logActivity({ type: 'note', title: mode === 'backfill' ? 'Cap read your notes for anything usable' : 'Cap checked your new notes', detail: receipt, icon: '📝', source: 'notes-ideas' })
   if (stopped && !read) return failHandoff(h.id, stopped)
   return completeHandoff(h.id, 'cap', receipt, [])
 }
 
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
-export const kindsText = (c: Record<NoteIdeaKind, number>) => `${plural(c.quote, 'quote')}, ${plural(c.line, 'line')} and ${plural(c.skit, 'skit')}`
+export const kindsText = (c: Record<NoteIdeaKind, number>) => `${plural(c.quote ?? 0, 'quote')}, ${plural(c.line ?? 0, 'line')}, ${plural(c.skit ?? 0, 'skit')}, ${plural(c.format ?? 0, 'format')} and ${plural(c.topic ?? 0, 'topic')}`
+export const zeroKinds = (): Record<NoteIdeaKind, number> => ({ quote: 0, line: 0, skit: 0, format: 0, topic: 0 })
 function countKinds(ideas: NoteIdea[]): string {
-  const c = { quote: 0, line: 0, skit: 0 } as Record<NoteIdeaKind, number>
+  const c = zeroKinds()
   for (const i of ideas) c[i.kind]++
   return kindsText(c)
 }
@@ -215,7 +219,8 @@ type Pick = { id?: string; account?: string; format?: string; why?: string }
 export async function proposePicks(): Promise<NoteIdea[]> {
   const db = readDb()
   const s = store(db)
-  const banked = s.ideas.filter(i => i.status === 'banked').slice(-80)
+  // Formats and topics aren't posts on their own: Ed builds new calendar slots from them (bankForSlot).
+  const banked = s.ideas.filter(i => i.status === 'banked' && (i.kind === 'quote' || i.kind === 'line' || i.kind === 'skit')).slice(-80)
   if (!banked.length) return []
   const { text: acctText, ids } = accountsBlock()
   const lastNo = s.review?.status === 'declined' && s.review.reason ? `Last time Mandi said no to the picks. Her reason (follow it): ${s.review.reason}\n` : ''
@@ -243,7 +248,7 @@ Accounts:\n${acctText}\n${lastNo}Reply ONLY with JSON: {"picks":[{"id":"","accou
     if (chosen.length >= PICKS) break
   }
   if (!chosen.length) { writeDb(db2); return [] }
-  const counts = { quote: 0, line: 0, skit: 0 } as Record<NoteIdeaKind, number>
+  const counts = zeroKinds()
   for (const i of s2.ideas.filter(i => i.status !== 'passed')) counts[i.kind]++
   s2.review = { status: 'proposed', at: nowIso(), pick_ids: chosen.map(i => i.id), counts, reason: null,
     summary: `Found ${kindsText(counts)} in your notes. Cap's top ${chosen.length} are below; the rest stay in the bank for Ed's quote slots.` }
@@ -320,10 +325,31 @@ export async function cardFromIdea(idea: NoteIdea): Promise<number | null> {
 
 export function noteIdeasView() {
   const db = readDb(); const s = store(db)
-  const counts = { quote: 0, line: 0, skit: 0 } as Record<NoteIdeaKind, number>
+  const counts = zeroKinds()
   const byStatus: Record<string, number> = {}
   for (const i of s.ideas) { if (i.status !== 'passed') counts[i.kind]++; byStatus[i.status] = (byStatus[i.status] ?? 0) + 1 }
   const est = estimateBackfill(db)
   return { counts, by_status: byStatus, notes_mineable: mineableNotes(db).length, notes_unread: est.notes, estimate_usd: est.usd, backfill: s.backfill ?? null, review: s.review ?? null, last_daily: s.last_daily ?? null }
 }
 
+
+// ── 12-09: formats and topics from the bank, for Ed to build a new calendar slot from ──────────
+/** Banked formats and topics for this account (or unassigned ones in the same company), newest first. */
+export function bankForSlot(accountId: string, limit = 8): NoteIdea[] {
+  const db = readDb()
+  const acct = getAllBrandAccounts().find(a => a.id === accountId)
+  const branch = acct ? branchOfAccount(acct) : null
+  return store(db).ideas
+    .filter(i => i.status === 'banked' && (i.kind === 'format' || i.kind === 'topic')
+      && (i.account_id === accountId || (!i.account_id && (!i.branch || i.branch === branch))))
+    .slice(-limit).reverse()
+}
+
+/** Ed built a slot from this idea: it leaves the bank, linked to its card. */
+export function markIdeaUsed(ideaId: string, contentId: number) {
+  const db = readDb()
+  const i = store(db).ideas.find(x => x.id === ideaId)
+  if (!i || i.status !== 'banked') return
+  i.status = 'carded'; i.content_id = contentId; i.updated_at = nowIso()
+  writeDb(db)
+}
