@@ -1641,6 +1641,9 @@ export default function AccountsPanel() {
   const [focusIdx, setFocusIdx] = useState(0)
   const acctSwipeRef = useRef<HTMLDivElement>(null)   // swipe between accounts (focus mode)
   const [reordering, setReordering] = useState(false)   // grid + up/down arrows to set custom scroll order
+  // Dec 9: drag a card by its grip to reorder (pointer events, so finger and mouse both work).
+  const [dragId, setDragId] = useState<string | null>(null)
+  const [dragOrder, setDragOrder] = useState<string[] | null>(null)
   const [approvingId, setApprovingId] = useState<number | null>(null)
   const [approveNotes, setApproveNotes] = useState<Record<number, string>>({})
   const [showArchive, setShowArchive] = useState(false)
@@ -1799,10 +1802,48 @@ export default function AccountsPanel() {
 
   const postsFor = (acctId: string) => content.filter(c => c.account_id === acctId)
 
-  const sorted = [...accounts]
+  const baseSorted = [...accounts]
     .filter(a => filter === 'all' || a.status === filter)
     // Mandi's custom order first (sort_order), then priority as the fallback.
     .sort((a, b) => (a.sort_order ?? 9999) - (b.sort_order ?? 9999) || PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority])
+  // While a card is being dragged, show the live order.
+  const sorted = dragOrder
+    ? [...baseSorted].sort((a, b) => dragOrder.indexOf(a.id) - dragOrder.indexOf(b.id))
+    : baseSorted
+
+  // Save an order: only the accounts whose position changed get PATCHed.
+  const persistOrder = async (cur: BrandAccount[]) => {
+    const changed = cur.map((a, idx) => ({ a, idx })).filter(({ a, idx }) => a.sort_order !== idx)
+    setAccounts(prev => prev.map(a => { const k = cur.findIndex(o => o.id === a.id); return k >= 0 ? { ...a, sort_order: k } : a }))
+    await Promise.all(changed.map(({ a, idx }) => fetch('/api/accounts', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: a.id, sort_order: idx }) }))).catch(() => {})
+  }
+
+  const dragStart = (e: React.PointerEvent, acctId: string) => {
+    e.preventDefault(); e.stopPropagation()
+    try { e.currentTarget.setPointerCapture(e.pointerId) } catch {}
+    setDragId(acctId); setDragOrder(baseSorted.map(a => a.id))
+  }
+  const dragMove = (e: React.PointerEvent) => {
+    if (!dragId) return
+    if (e.clientY < 70) window.scrollBy(0, -14)
+    else if (e.clientY > window.innerHeight - 70) window.scrollBy(0, 14)
+    const over = (document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null)?.closest('[data-acct-id]') as HTMLElement | null
+    const overId = over?.dataset.acctId
+    if (!overId || overId === dragId) return
+    setDragOrder(prev => {
+      if (!prev) return prev
+      const from = prev.indexOf(dragId), to = prev.indexOf(overId)
+      if (from < 0 || to < 0) return prev
+      const next = [...prev]; next.splice(from, 1); next.splice(to, 0, dragId)
+      return next
+    })
+  }
+  const dragEnd = () => {
+    if (!dragId) return
+    const final = sorted
+    setDragId(null); setDragOrder(null)
+    persistOrder(final)
+  }
 
   // Reorder: swap an account with its neighbor and persist the new order (only the
   // accounts whose position changed get PATCHed).
@@ -1811,9 +1852,7 @@ export default function AccountsPanel() {
     const i = cur.findIndex(a => a.id === acctId); const j = i + dir
     if (i < 0 || j < 0 || j >= cur.length) return
     ;[cur[i], cur[j]] = [cur[j], cur[i]]
-    const changed = cur.map((a, idx) => ({ a, idx })).filter(({ a, idx }) => a.sort_order !== idx)
-    setAccounts(prev => prev.map(a => { const k = cur.findIndex(o => o.id === a.id); return k >= 0 ? { ...a, sort_order: k } : a }))
-    await Promise.all(changed.map(({ a, idx }) => fetch('/api/accounts', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: a.id, sort_order: idx }) }))).catch(() => {})
+    await persistOrder(cur)
   }
 
   const counts = {
@@ -2190,7 +2229,7 @@ export default function AccountsPanel() {
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
             {reordering ? (
               <>
-                <span style={{ flex: 1, fontSize: '12px', fontWeight: 700, color: 'var(--purple)' }}>↕ Set your scroll order — use the ↑ ↓ on each card</span>
+                <span style={{ flex: 1, fontSize: '12px', fontWeight: 700, color: 'var(--purple)' }}>↕ Set your order — drag a card by its ⠿ grip, or use ↑ ↓</span>
                 <button onClick={() => setReordering(false)} className="rise-tactile"
                   style={{ padding: '8px 14px', borderRadius: '10px', border: 'none', background: 'var(--purple)', color: '#fff', fontWeight: 800, fontSize: '12px', cursor: 'pointer' }}>✓ Done</button>
               </>
@@ -2238,9 +2277,15 @@ export default function AccountsPanel() {
 
           // ── FRONT of card (flip side renders as a layered overlay below) ──
           return (
-            <div key={acct.id} onClick={() => { if (reordering) return; selectMode ? toggleSelect(acct.id) : setFlipped(acct.id) }}
+            <div key={acct.id} data-acct-id={acct.id} onClick={() => { if (reordering || dragId) return; selectMode ? toggleSelect(acct.id) : setFlipped(acct.id) }}
               className="rise-float rounded-xl border p-4 flex flex-col gap-3"
-              style={{ background: 'var(--surface)', borderColor: reordering ? 'var(--purple)' : selectMode && selected.has(acct.id) ? 'var(--purple)' : 'var(--border)', borderWidth: (reordering || (selectMode && selected.has(acct.id))) ? '2px' : '1px', boxShadow: 'var(--shadow-float)', position: 'relative', cursor: reordering ? 'default' : 'pointer', ...(focusMode ? { flex: '0 0 100%', width: '100%', minWidth: 0, maxWidth: '100%', scrollSnapAlign: 'center', boxSizing: 'border-box' as const, overflowWrap: 'anywhere' as const } : {}) }}>
+              style={{ background: 'var(--surface)', borderColor: reordering ? 'var(--purple)' : selectMode && selected.has(acct.id) ? 'var(--purple)' : 'var(--border)', borderWidth: (reordering || (selectMode && selected.has(acct.id))) ? '2px' : '1px', boxShadow: dragId === acct.id ? '0 18px 40px rgba(107,45,110,0.35)' : 'var(--shadow-float)', opacity: dragId === acct.id ? 0.75 : 1, transform: dragId === acct.id ? 'scale(1.02)' : undefined, transition: 'transform .12s, box-shadow .12s', position: 'relative', cursor: reordering ? 'default' : 'pointer', ...(focusMode ? { flex: '0 0 100%', width: '100%', minWidth: 0, maxWidth: '100%', scrollSnapAlign: 'center', boxSizing: 'border-box' as const, overflowWrap: 'anywhere' as const } : {}) }}>
+              {!focusMode && !selectMode && (
+                <button type="button" aria-label={`Drag to reorder ${acct.handle}`} title="Drag to reorder"
+                  onPointerDown={e => dragStart(e, acct.id)} onPointerMove={dragMove} onPointerUp={dragEnd} onPointerCancel={dragEnd}
+                  onClick={e => e.stopPropagation()}
+                  style={{ position: 'absolute', top: '6px', left: '50%', transform: 'translateX(-50%)', width: '44px', height: '22px', borderRadius: '8px', border: 'none', background: dragId === acct.id ? 'var(--purple-light)' : 'transparent', color: 'var(--text-subtle)', fontSize: '14px', lineHeight: 1, letterSpacing: '1px', cursor: dragId === acct.id ? 'grabbing' : 'grab', touchAction: 'none', userSelect: 'none', zIndex: 3, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>⠿⠿</button>
+              )}
               {reordering && (
                 <div style={{ position: 'absolute', top: '8px', right: '8px', display: 'flex', gap: '4px', zIndex: 3 }}>
                   <button onClick={e => { e.stopPropagation(); moveAcct(acct.id, -1) }} title="Move up"
