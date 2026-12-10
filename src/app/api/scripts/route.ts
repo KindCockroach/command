@@ -5,6 +5,7 @@ import { ensureRoster, mintCharacter } from '@/lib/characters'
 import { fableText } from '@/lib/fable'
 import { CRAFT_RULES } from '@/lib/craft'
 import { extractJsonObject, cut } from '@/lib/jsonkit'
+import { DAR_JOB, DAR_LIMITS, darHistory } from '@/lib/dar'
 import { SHELVES, tidyBelief, guessShelf, findTwin, type Shelf } from '@/lib/beliefs'
 
 export const dynamic = 'force-dynamic'
@@ -134,19 +135,20 @@ export async function POST(req: NextRequest) {
     const belief = tidyBelief(String(draft?.belief ?? ''))
     const lines = asText({ lines: Array.isArray(draft?.lines) ? draft!.lines as ScriptDraft['lines'] : [] })
     const row = draft?.id ? db.scripts.find(x => x.id === draft.id) : undefined
-    const history = (row?.chat ?? []).filter(t => t.to === to || (to === 'dar' && t.to === 'man')).slice(-12).map(t => `${t.who === 'mandi' ? 'MANDI' : to.toUpperCase()}: ${t.text}`).join('\n')
+    const mineTurns = (row?.chat ?? []).filter(t => t.to === to || (to === 'dar' && t.to === 'man')).map(t => `${t.who === 'mandi' ? 'MANDI' : to.toUpperCase()}: ${t.text}`)
+    const history = to === 'dar' ? darHistory(mineTurns) : mineTurns.slice(-12).join('\n')   // 12-10: Dar reads back much more
     const sameBelief = belief ? db.scripts.filter(s => s.id !== draft?.id && s.belief.toLowerCase() === belief.toLowerCase()).slice(0, 3).map(s => `---\n${cut(asText(s), 700)}`).join('\n') : ''
     const otherBeliefs = (db.beliefs ?? []).slice(0, 40).map(b => b.name).join(' · ')
     const who = to === 'ed'
       ? `You are Ed, Mandi's short-form writer and script doctor. She is writing a skit line by line (character: line). Help her make it land: tighter lines that are easy to say out loud, a clear turn, escalation, a better button at the end, and funnier through surprise and strangely specific detail. Keep HER voice and HER characters. When you suggest lines, write them as "Character: line" so she can paste them straight into a row. Be brief: a few sentences or a few lines, never an essay. Never name a real person or a child; use the role.`
-      : `You are Dar (said "Dare": Download Awareness Ready), Mandi's brainstorm partner and thought partner. She's writing skits. Your job is to pull the skit out of HER: her lived experience, what really happened, what she said or wished she'd said. Ask ONE question at a time and follow the thread ("when did you first notice it?", "what did it cost you?", "what would you tell her?"). Warm, direct and brave: dare to say what needs said and name what she's circling around. Don't preach. When she asks for ideas, offer 3–5 premises, twists or new skits on the same belief built from what SHE has told you, turning ONE dial (who's in it, where it happens, what's at stake), then ask which one has heat. Short beats long. Keep her belief names tidy: if the belief she typed duplicates one she already has, say so and suggest the old name. Never name a real person or a child.`
+      : `${DAR_JOB} She's writing a skit in Create › Script.`
     try {
       const reply = await fableText({ job: to === 'ed' ? 'write_short' : 'read_route', maxTokens: 1200,
         instructions: `${who}\n\n${SOP}\n\n${to === 'ed' ? CRAFT_RULES : ''}`,
-        input: `BELIEF: ${belief || '(not picked yet)'}\nHER SCRIPT SO FAR:\n${lines || '(empty)'}\n${sameBelief ? `\nOTHER SKITS SHE WROTE ON THIS BELIEF:\n${sameBelief}\n` : ''}${otherBeliefs ? `\nHER BELIEFS: ${otherBeliefs}\n` : ''}${history ? `\nTHIS CHAT SO FAR:\n${history}\n` : ''}\nMANDI: ${cut(text, 3000)}` })
+        input: `BELIEF: ${belief || '(not picked yet)'}\nHER SCRIPT SO FAR:\n${lines || '(empty)'}\n${sameBelief ? `\nOTHER SKITS SHE WROTE ON THIS BELIEF:\n${sameBelief}\n` : ''}${otherBeliefs ? `\nHER BELIEFS: ${otherBeliefs}\n` : ''}${history ? `\nTHIS CHAT SO FAR:\n${history}\n` : ''}\nMANDI: ${cut(text, to === 'dar' ? DAR_LIMITS.message : 3000)}` })
       const now = new Date().toISOString()
-      const turns: ScriptChatTurn[] = [{ who: 'mandi', to, text, at: now }, { who: to, to, text: reply.trim(), at: now }]
-      if (row) { row.chat = [...(row.chat ?? []), ...turns].slice(-80); writeDb(db) }
+      const turns: ScriptChatTurn[] = [{ who: 'mandi', to, text: cut(text, to === 'dar' ? DAR_LIMITS.message : 3000), at: now }, { who: to, to, text: reply.trim(), at: now }]
+      if (row) { row.chat = [...(row.chat ?? []), ...turns].slice(-DAR_LIMITS.keepTurns); writeDb(db) }
       return NextResponse.json({ reply: reply.trim(), turns })
     } catch (e) {
       return NextResponse.json({ error: `${to === 'ed' ? 'Ed' : 'Dar'} couldn’t answer (${e instanceof Error ? e.message : 'no reply'}). Try again.` }, { status: 502 })

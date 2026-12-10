@@ -5,7 +5,7 @@
 
 export const RISE_MAP = `THE MAP OF RISE (8 tabs across the bottom/top; each has sub-tabs)
 
-1. HOME: "Talk to Her, Man or Cap. Start here."
+1. HOME: "Talk to Her, Man, Cap or Dar. Start here."
    - Chat: Cap's weekly report at the top (one card per branch: where each goal stands against its stepping stone and north star, what Cap did this week and why, and the one-number questions he needs her to answer). Then Quick Caption (drop a video or photo, write one line of context, tick what you need: caption, hashtags, on-screen text, CTA, sound; "Write it" saves a ready card you can edit, copy, or "Post it"). Below it, the chat with Her (CEO: yes / not now / no against the plan), Man (COO: brainstorm, where things live, acts on what you ask) or Cap (Creative Director: your content ideas, campaigns and the calendar). A floating chat bubble opens the same chat from any tab.
    - My board: the customizable home screen of widgets (Daily Command, Goals, Tasks, Projects, Notes, Trends, Capture, Media, Podcast, Script Studio and more), in the order she picks.
 
@@ -14,7 +14,7 @@ export const RISE_MAP = `THE MAP OF RISE (8 tabs across the bottom/top; each has
 3. CREATE: "Film, write and record."
    - Content Day: ONLY for filming. Approved cards, each with the script, the emotion to hit and the context. Upload footage onto a card; swipe to decline. What to film today lives here (it comes from Cap's plan).
    - Story: Cora's Story Room (living stories; Cora talks with her, interviews her, drafts hooks; Full Send writes every piece from the whole story; 📅 sends a piece to Cap). Also the long-form desks (Story desk, Substack, Ready to send).
-   - Script: the skit writer. The belief goes at the top, then rows of character | line. Ed (script doctor) and Man (brainstorm buddy) sit beside it; "Hand to Ed" brings her draft back tightened plus one more on the same belief; Send to Cap schedules it. The Skit Library sits under the chat (Archived chip for old skits).
+   - Script: the skit writer. The belief goes at the top, then rows of character | line. Ed (script doctor) and Dar (brainstorm partner) sit beside it; "Hand to Ed" brings her draft back tightened plus one more on the same belief; Send to Cap schedules it. The Skit Library sits under the chat (Archived chip for old skits).
    - Podcast: the weekly show schedule (Sundays solo/scripted, Wednesdays guest), teleprompter scripts, every episode in a table, and the share/copy blocks.
    - (No longer a tab: /repurpose, the Repurpose Studio, still works by link: turn one finished piece into many, with a chat to Ed, Pod, Cap, Cora or Ten.)
 
@@ -49,7 +49,8 @@ export const RISE_MAP = `THE MAP OF RISE (8 tabs across the bottom/top; each has
 WHERE TO GO FOR THE COMMON JOBS
 - Caption a post fast → Home › Chat (Quick Caption)
 - Ask "should I do this?" → Her (Home › Chat)
-- Think something through / find where something lives → Man (Home › Chat)
+- Find where something lives / how to do it in RISE → Man (Home › Chat)
+- Brainstorm a skit, get interviewed for one → Dar (Home › Chat, or Create › Script beside the rows)
 - Drop something for the calendar → Cap (Home › Chat)
 - Drop a content idea (hook, format, topic, skit, quote) → Cap (Home › Chat): he saves it to Notes, his bank
 - Flesh out an idea first → Man (Home › Chat), who saves the finished idea to Cap's bank

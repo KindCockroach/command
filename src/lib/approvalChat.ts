@@ -20,6 +20,7 @@ import { getSkills } from './skills'
 import { ROLE_LINES } from './roles'
 import { nextResetDate } from './resetSequence'
 import { markFindingOk } from './health'
+import { DAR_HOME, DAR_JOB, DAR_LIMITS, darHistory } from './dar'
 
 export type ChatTurn = { role: 'mandi' | 'cap'; text: string; at: string; handoff_id?: string | null }
 const nowIso = () => new Date().toISOString()
@@ -27,10 +28,10 @@ const nowIso = () => new Date().toISOString()
 export function getChat(itemId: string): ChatTurn[] {
   return (readDb().approval_chats ?? {})[itemId] ?? []
 }
-function push(itemId: string, turn: ChatTurn) {
+function push(itemId: string, turn: ChatTurn, keep = 40) {
   const db = readDb()
   db.approval_chats ??= {}
-  db.approval_chats[itemId] = [...(db.approval_chats[itemId] ?? []), turn].slice(-40)
+  db.approval_chats[itemId] = [...(db.approval_chats[itemId] ?? []), turn].slice(-keep)
   writeDb(db)
 }
 
@@ -52,6 +53,7 @@ export async function talkToCap(itemId: string, text: string, focus?: { id: numb
   const said = (text ?? '').trim()
   if (!said) return { error: 'Say something to Cap first.' }
   if (itemId === CAP_GENERAL) return talkToCapGeneral(said, focus)
+  if (itemId === DAR_HOME) return talkToDarHome(said)
   if (itemId.startsWith('agent:')) return talkToAgent(itemId.slice('agent:'.length), said)
   const item =getApprovals().items.find(i => i.id === itemId) ?? emailItem(itemId)
   if (!item) return { error: 'That item isn’t waiting on you any more.' }
@@ -216,6 +218,27 @@ ${facts}` })
   }
   push(CAP_GENERAL, { role: 'cap', text: cut(reply || 'Got it.', 3000), at: nowIso() })
   return { turns: getChat(CAP_GENERAL) }
+}
+
+// ── Dar on Home (12-10) ───────────────────────────────────────────────────────────────────
+// Same Dar as Create › Script, with no script open: she pulls the story out of Mandi. Her thread
+// keeps far more than the other chats (DAR_LIMITS). It changes nothing and hands nothing on.
+async function talkToDarHome(said: string): Promise<{ turns: ChatTurn[] } | { error: string }> {
+  push(DAR_HOME, { role: 'mandi', text: cut(said, DAR_LIMITS.message), at: nowIso() }, DAR_LIMITS.keepTurns)
+  const db = readDb()
+  const beliefs = (db.beliefs ?? []).slice(0, 40).map(b => b.name).join(' · ')
+  const history = darHistory(getChat(DAR_HOME).slice(0, -1).map(t => `${t.role === 'mandi' ? 'MANDI' : 'DAR'}: ${t.text}`))
+  let reply = ''
+  try {
+    reply = (await fableText({ job: 'read_route', maxTokens: 1200,
+      instructions: `${DAR_JOB} Mandi came to you from Home, with no script open. If a skit takes shape, write any lines as "Character: line" and tell her she can take it to Create › Script.`,
+      input: `${beliefs ? `HER BELIEFS: ${beliefs}\n\n` : ''}${history ? `THIS CHAT SO FAR:\n${history}\n\n` : ''}MANDI: ${cut(said, DAR_LIMITS.message)}` })).trim()
+  } catch (e) {
+    reply = `I couldn’t answer just now (${e instanceof Error ? e.message : 'no answer'}). Your note is saved here.`
+  }
+  reply = reply.replace(/^\s*\**Dar\**\s*:\s*/i, '')
+  push(DAR_HOME, { role: 'cap', text: reply || 'Tell me more.', at: nowIso() }, DAR_LIMITS.keepTurns)
+  return { turns: getChat(DAR_HOME) }
 }
 
 // ── Check in with any agent (Agents tab: "Chat" on each card) ─────────────────────────────

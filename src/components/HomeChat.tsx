@@ -3,20 +3,22 @@ import { useEffect, useRef, useState } from 'react'
 import HerPanel from './HerPanel'
 import CommanderChat from './CommanderChat'
 import CapChat from './CapChat'
+import { TalkToCapThread } from './TalkToCap'
 import HomeReceipts from './HomeReceipts'
 import { loadShared, saveShared, onReturn } from '@/lib/chatSync'
 
-// Phase 7 · Home is a chat. One conversation with Her, Man or Cap (Her is the front door),
+// Phase 7 · Home is a chat. One conversation with Her, Man, Cap or Dar (12-10) (Her is the front door),
 // built on their existing chats and receipts, plus a small strip of what needs Mandi.
-type Who = 'her' | 'man' | 'cap'
+type Who = 'her' | 'man' | 'cap' | 'dar'
 const KEY = 'rise-home-who'
 const HIDE_KEY = 'rise-home-hide-replies'   // B0: per device
 // The agents' side of each chat (Her, Man, Cap) — the classes those chats already use.
 const AGENT_SEL = '.her-msg.her, .her-out, .her-q, .ttc-t.cap, [data-who="agent"]'
 const WHO: { id: Who; name: string; what: string }[] = [
   { id: 'her', name: 'Her', what: 'CEO. Yes, not now, or no, against your plan.' },
-  { id: 'man', name: 'Man', what: 'COO. Think it through; he acts on what you ask.' },
+  { id: 'man', name: 'Man', what: 'COO. Where anything lives in RISE; he runs a tool when you ask.' },
   { id: 'cap', name: 'Cap', what: 'Creative Director. Your ideas, the calendar, what runs when.' },
+  { id: 'dar', name: 'Dar', what: 'Brainstorm partner. She pulls the skit out of you, one question at a time.' },
 ]
 type Item = { source: string }
 
@@ -116,6 +118,9 @@ export default function HomeChat() {
         {who === 'her' && <HerPanel />}
         {who === 'man' && <CommanderChat />}
         {who === 'cap' && <CapChat />}
+        {who === 'dar' && <div style={{ padding: 12 }}><TalkToCapThread id="dar:home" who="Dar"
+          intro="Tell Dar what’s on your mind, or say “interview me”. She asks one question at a time and pulls the skit out of your own life. When it takes shape, take it to Create › Script."
+          placeholder="What happened? Or: interview me…" /></div>}
       </div>
       <HomeReceipts />
       </div>

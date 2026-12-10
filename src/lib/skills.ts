@@ -183,10 +183,10 @@ export const SKILL_SEED: Seed[] = [
     ['lib/coraInterview.ts', '/api/interview'], true, 'Built Nov 24 at Mandi’s request.'),
 
   // ── Dar (12-09: the Script writer's brainstorm partner, replaced Man there) ──
-  S('dar-skit-interview', 'dar', 'Dar 1', 'Pull the skit out of Mandi', 'Mandi opens Dar in Create › Script, or taps a starter (Interview me, 5 ideas, turn one dial, duplicate belief).',
+  S('dar-skit-interview', 'dar', 'Dar 1', 'Pull the skit out of Mandi', 'Mandi talks to Dar on Home or in Create › Script, or taps a starter (Interview me, 5 ideas, turn one dial, duplicate belief).',
     ['Read the belief, her rows so far, her other skits on that belief and her belief list.', 'Ask ONE question at a time about what really happened, and follow the thread.', 'When she asks for ideas, give 3–5 built from what she told you, turning one dial, and ask which has heat.', 'If the belief duplicates one she has, say so and suggest the old name.'],
     'She has a premise or lines she can put in her rows (Add these lines), or a tidy belief name.', ['Name a real person or a child.', 'Preach.', 'Write the finished skit for her.', 'Hand anything on: Mandi takes the draft to Ed.'],
-    ['/api/scripts chat (to: dar)', 'ScriptWriter.tsx'], true, 'Runs in Create › Script. Each turn is saved on the script draft.'),
+    ['/api/scripts chat (to: dar)', 'ScriptWriter.tsx', 'HomeChat.tsx → /api/approvals dar:home', 'lib/dar.ts'], true, 'Runs in Create › Script (turns saved on the draft) and on Home (its own thread).'),
   // ── Ed ──
   S('ed-check-draft', 'ed', 'Ed 1', 'Check a draft', 'A writer finishes, or Mandi’s finished writing comes in.',
     ['Check it against the brief.', 'Check it against the voice lessons.', 'Check the rules: real people protected, one call to action, two different hooks, her words kept.', 'Pass it on for Mandi’s review, or send it back with the one thing to fix.'],
