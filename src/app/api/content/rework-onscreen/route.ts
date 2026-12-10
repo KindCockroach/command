@@ -34,6 +34,37 @@ export async function POST(req: NextRequest) {
     : 'VOICE: Mandi Beck — warm, direct, no fluff.'
   const fb = String(feedback ?? '').trim()
 
+  // Dec 9: "Write all N slides" has its own short job: return N slide lines, hook kept as slide 1,
+  // caption untouched. Nothing is saved unless all N come back.
+  if (slideCount) {
+    const hook = (piece.onscreen_text ?? '').split('\n').map(l => l.trim()).filter(Boolean)[0] ?? ''
+    const ask = `${voice}
+
+${craftFor(piece.account_id)}
+
+You are writing the SLIDES of an Instagram carousel. Each slide is one short line of text on a plain designed card.
+The plan for this card: ${piece.notes ?? '(none)'}
+${hook ? `Slide 1 (the hook) is fixed, word for word: "${hook}"` : 'Write slide 1 as the scroll-stopping hook: a statement, specific, never a question.'}
+The caption that goes with it (for context only, do not rewrite it):
+${piece.description ?? '(none)'}
+
+Write exactly ${slideCount} slides. Slide 1 is the hook. Slides 2 to ${slideCount - 1} each give ONE complete, specific line that pays off the hook (if the plan says quotes or gratitudes, each slide is one quote or one gratitude, in her voice, 4 to 18 words). Slide ${slideCount} is a short closing line that points to the caption's call to action. No numbering, no emojis, no hashtags.
+
+Return ONLY JSON: {"slides": ["slide 1", "slide 2", ...]} with exactly ${slideCount} strings.`
+    try {
+      const out = await fableText({ job: 'write_short', instructions: 'You write carousel slide lines in the author\'s voice. Return only valid JSON.', input: ask, maxTokens: 2000, effort: 'medium' })
+      const parsed = await parseReply(out) as { slides?: unknown }
+      const list = Array.isArray(parsed?.slides) ? (parsed.slides as unknown[]).map(x => String(x ?? '').replace(/^\s*(?:slide\s*)?\d+\s*[:.)\-–]\s*/i, '').trim()).filter(Boolean) : []
+      if (list.length < slideCount) return NextResponse.json({ error: `Got ${list.length} of ${slideCount} slides back. Nothing was changed. Try again.` }, { status: 502 })
+      const lines = list.slice(0, slideCount)
+      if (hook) lines[0] = hook
+      const updated = updateContent(piece.id, { onscreen_text: lines.join('\n') })
+      return NextResponse.json({ reworked: true, slides: lines, content: updated, learned: [] })
+    } catch (e) {
+      return NextResponse.json({ error: e instanceof Error ? e.message : 'slides failed' }, { status: 502 })
+    }
+  }
+
   const isCarousel = slideCount > 0 || makeFormat(piece) === 'carousel'
   const isVideoPost = piece.type === 'video' || piece.type === 'podcast'
   const shape = isCarousel
