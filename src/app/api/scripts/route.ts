@@ -131,12 +131,13 @@ export async function POST(req: NextRequest) {
     const to: 'ed' | 'dar' = body.to === 'dar' || body.to === 'man' ? 'dar' : 'ed'   // 12-09: Dar replaced Man as the brainstorm partner
     const text = String(body.text ?? '').trim()
     if (!text) return NextResponse.json({ error: 'Say something first.' }, { status: 400 })
+    if (text.length > 30000) return NextResponse.json({ error: `That’s ${text.length.toLocaleString()} characters, over the 30,000 limit. Nothing was sent: split it into two messages.` }, { status: 400 })
     const draft = body.script as Partial<ScriptDraft> | undefined
     const belief = tidyBelief(String(draft?.belief ?? ''))
     const lines = asText({ lines: Array.isArray(draft?.lines) ? draft!.lines as ScriptDraft['lines'] : [] })
     const row = draft?.id ? db.scripts.find(x => x.id === draft.id) : undefined
     const mineTurns = (row?.chat ?? []).filter(t => t.to === to || (to === 'dar' && t.to === 'man')).map(t => `${t.who === 'mandi' ? 'MANDI' : to.toUpperCase()}: ${t.text}`)
-    const history = to === 'dar' ? darHistory(mineTurns) : mineTurns.slice(-12).join('\n')   // 12-10: Dar reads back much more
+    const history = to === 'dar' ? darHistory(mineTurns) : mineTurns.slice(-12).map(l => l.length > 6000 ? `${cut(l, 6000)} […earlier long message, shortened here]` : l).join('\n')   // 12-10: Dar reads back much more
     const sameBelief = belief ? db.scripts.filter(s => s.id !== draft?.id && s.belief.toLowerCase() === belief.toLowerCase()).slice(0, 3).map(s => `---\n${cut(asText(s), 700)}`).join('\n') : ''
     const otherBeliefs = (db.beliefs ?? []).slice(0, 40).map(b => b.name).join(' · ')
     const who = to === 'ed'
@@ -145,9 +146,9 @@ export async function POST(req: NextRequest) {
     try {
       const reply = await fableText({ job: to === 'ed' ? 'write_short' : 'read_route', maxTokens: 1200,
         instructions: `${who}\n\n${SOP}\n\n${to === 'ed' ? CRAFT_RULES : ''}`,
-        input: `BELIEF: ${belief || '(not picked yet)'}\nHER SCRIPT SO FAR:\n${lines || '(empty)'}\n${sameBelief ? `\nOTHER SKITS SHE WROTE ON THIS BELIEF:\n${sameBelief}\n` : ''}${otherBeliefs ? `\nHER BELIEFS: ${otherBeliefs}\n` : ''}${history ? `\nTHIS CHAT SO FAR:\n${history}\n` : ''}\nMANDI: ${cut(text, to === 'dar' ? DAR_LIMITS.message : 3000)}` })
+        input: `BELIEF: ${belief || '(not picked yet)'}\nHER SCRIPT SO FAR:\n${lines || '(empty)'}\n${sameBelief ? `\nOTHER SKITS SHE WROTE ON THIS BELIEF:\n${sameBelief}\n` : ''}${otherBeliefs ? `\nHER BELIEFS: ${otherBeliefs}\n` : ''}${history ? `\nTHIS CHAT SO FAR:\n${history}\n` : ''}\nMANDI: ${text}` })
       const now = new Date().toISOString()
-      const turns: ScriptChatTurn[] = [{ who: 'mandi', to, text: cut(text, to === 'dar' ? DAR_LIMITS.message : 3000), at: now }, { who: to, to, text: reply.trim(), at: now }]
+      const turns: ScriptChatTurn[] = [{ who: 'mandi', to, text, at: now }, { who: to, to, text: reply.trim(), at: now }]
       if (row) { row.chat = [...(row.chat ?? []), ...turns].slice(-DAR_LIMITS.keepTurns); writeDb(db) }
       return NextResponse.json({ reply: reply.trim(), turns })
     } catch (e) {

@@ -25,6 +25,17 @@ import { DAR_HOME, DAR_JOB, DAR_LIMITS, darHistory } from './dar'
 export type ChatTurn = { role: 'mandi' | 'cap'; text: string; at: string; handoff_id?: string | null }
 const nowIso = () => new Date().toISOString()
 
+// 12-10: her messages are kept WHOLE. They used to be cut at 2,000 characters with no warning, so a long
+// message lost its ending and the agent answered by finishing her half-word. Over the limit she gets an
+// error (her text stays in the box) instead of a silent cut.
+export const SAY_MAX = 30000
+// Older long turns are shortened only in what the model reads (never in the saved thread), with a marker so
+// it knows; her newest message always goes in whole.
+const OLD_TURN_MAX = 6000
+function shortenOld<T extends { text: string }>(turns: T[]): T[] {
+  return turns.map((t, i) => i === turns.length - 1 || t.text.length <= OLD_TURN_MAX ? t : { ...t, text: `${cut(t.text, OLD_TURN_MAX)} […earlier long message, shortened here]` })
+}
+
 export function getChat(itemId: string): ChatTurn[] {
   return (readDb().approval_chats ?? {})[itemId] ?? []
 }
@@ -52,13 +63,14 @@ const PREHEADER_NOTE = 'In an email, the line shown first in parentheses in the 
 export async function talkToCap(itemId: string, text: string, focus?: { id: number; where?: string } | null): Promise<{ turns: ChatTurn[]; rewriting?: string | null } | { error: string }> {
   const said = (text ?? '').trim()
   if (!said) return { error: 'Say something to Cap first.' }
+  if (said.length > SAY_MAX) return { error: `That’s ${said.length.toLocaleString()} characters, over the ${SAY_MAX.toLocaleString()} limit. Nothing was sent: split it into two messages.` }
   if (itemId === CAP_GENERAL) return talkToCapGeneral(said, focus)
   if (itemId === DAR_HOME) return talkToDarHome(said)
   if (itemId.startsWith('agent:')) return talkToAgent(itemId.slice('agent:'.length), said)
   const item =getApprovals().items.find(i => i.id === itemId) ?? emailItem(itemId)
   if (!item) return { error: 'That item isn’t waiting on you any more.' }
   if ('busy' in item && item.busy) return { error: 'Ed is rewriting this one right now. Give it a minute, then talk to Cap again.' }
-  push(itemId, { role: 'mandi', text: cut(said, 2000), at: nowIso() })
+  push(itemId, { role: 'mandi', text: said, at: nowIso() })
 
   // Plans already have Cap's own Q&A.
   if (item.source === 'plan') {
@@ -71,7 +83,7 @@ export async function talkToCap(itemId: string, text: string, focus?: { id: numb
   // Health check items are Man's: he explains it, and takes "it's fine" as her answer.
   if (item.source === 'health') {
     const key = itemId.slice('health:'.length)
-    const history = getChat(itemId).slice(-8).map(t => `${t.role === 'mandi' ? 'MANDI' : 'MAN'}: ${t.text}`).join('\n')
+    const history = shortenOld(getChat(itemId).slice(-8)).map(t => `${t.role === 'mandi' ? 'MANDI' : 'MAN'}: ${t.text}`).join('\n')
     let out: { reply?: string; fine?: boolean } = {}
     try {
       out = JSON.parse(extractJsonObject(await fableText({ job: 'read_route', json: true, maxTokens: 400,
@@ -88,7 +100,7 @@ export async function talkToCap(itemId: string, text: string, focus?: { id: numb
   }
 
   const canChange = ['email', 'story', 'substack'].includes(item.source) && !itemId.startsWith('substack:series')
-  const history = getChat(itemId).slice(-8).map(t => `${t.role === 'mandi' ? 'MANDI' : 'CAP'}: ${t.text}`).join('\n')
+  const history = shortenOld(getChat(itemId).slice(-8)).map(t => `${t.role === 'mandi' ? 'MANDI' : 'CAP'}: ${t.text}`).join('\n')
   let out: { reply?: string; change?: boolean; fix?: string }
   try {
     out = JSON.parse(extractJsonObject(await fableText({ job: 'read_route', json: true, maxTokens: 600,
@@ -158,7 +170,7 @@ function cardKind(p: ContentPiece): string {
 // accounts, groups series, matches a card to its final, changes frequency, edits campaigns and fills the
 // calendar (lib/capTools.ts). `focus` = the card she has open right now, so "this one" means that card.
 async function talkToCapGeneral(said: string, focus?: { id: number; where?: string } | null): Promise<{ turns: ChatTurn[] } | { error: string }> {
-  push(CAP_GENERAL, { role: 'mandi', text: cut(said, 2000), at: nowIso() })
+  push(CAP_GENERAL, { role: 'mandi', text: said, at: nowIso() })
   const db = readDb()
   const today = nowIso().slice(0, 10)
   const in14 = new Date(Date.now() + 14 * 864e5).toISOString().slice(0, 10)
@@ -186,7 +198,7 @@ async function talkToCapGeneral(said: string, focus?: { id: number; where?: stri
   const fc = focus?.id ? content.get(Number(focus.id)) : undefined
   const focusLine = fc ? `- card #${fc.id} · ${acctOf.get(fc.account_id ?? '') ?? fc.account_id ?? 'no account'} · ${cut(fc.title ?? '', 90)} · ${fc.status}${cardKind(fc)} · ${scheduled.has(fc.id) ? 'on the calendar ' + scheduled.get(fc.id) : 'not on the calendar'}${fc.series?.name ? ` · series “${fc.series.name}” part ${fc.series.part ?? '?'}` : ''}${focus?.where ? ` · open in ${focus.where}` : ''}\n  On-screen: ${cut(fc.onscreen_text ?? '', 160) || '(none)'}` : ''
   const facts = `TODAY: ${today}\n\n${focusLine ? `THE CARD SHE HAS OPEN RIGHT NOW ("this", "this one", "this post" = this card):\n${focusLine}\n\n` : ''}YOUR PLANS:\n${plans.join('\n') || '(none active)'}\n\nCALENDAR, NEXT 14 DAYS:\n${cal.join('\n') || '(empty)'}\n\nRESET PROMO POSTS COMING UP (next Reset ${nextResetDate() ?? 'not set'}):\n${resetPromos.join('\n') || '(none on the calendar yet)'}\n\nCARDS THAT MATCH HER WORDS:\n${found.join('\n') || '(none)'}\n\nWAITING ON HER YES:\n${waiting.join('\n') || '(nothing)'}`
-  const turns = getChat(CAP_GENERAL).slice(-12)
+  const turns = shortenOld(getChat(CAP_GENERAL).slice(-12))
   const messages: { role: 'user' | 'assistant'; content: string }[] = []
   for (const t of turns) {
     const role = t.role === 'mandi' ? 'user' as const : 'assistant' as const
@@ -250,7 +262,7 @@ async function talkToAgent(key: string, said: string): Promise<{ turns: ChatTurn
   const a = AGENTS.find(x => x.key === key)
   if (!a) return { error: 'I don’t know that agent.' }
   const id = `agent:${key}`
-  push(id, { role: 'mandi', text: cut(said, 2000), at: nowIso() })
+  push(id, { role: 'mandi', text: said, at: nowIso() })
   const db = readDb()
   const mine = (db.handoffs ?? []).filter(h => h.to === key || h.from === key)
   const line = (h: Handoff) => `- ${h.status} · ${h.from}→${h.to} · ${cut(h.what ?? h.kind, 140)}${h.note ? ` (note: ${cut(h.note, 120)})` : ''} · ${h.updated_at.slice(0, 10)}`
@@ -258,16 +270,16 @@ async function talkToAgent(key: string, said: string): Promise<{ turns: ChatTurn
   const failed = mine.filter(h => h.status === 'failed').slice(-6).map(line)
   const done = mine.filter(h => h.status === 'done').slice(-8).map(line)
   const skills = getSkills().filter(s => s.owner === key).map(s => `- ${s.name}${s.wired ? '' : ' (written, not wired into code yet)'}`)
-  const history = getChat(id).slice(-12).map(t => `${t.role === 'mandi' ? 'MANDI' : a.name.toUpperCase()}: ${t.text}`).join('\n')
+  const history = shortenOld(getChat(id).slice(-12)).map(t => `${t.role === 'mandi' ? 'MANDI' : a.name.toUpperCase()}: ${t.text}`).join('\n')
   let reply = ''
   try {
-    reply = (await fableText({ job: 'read_route', maxTokens: 500,
+    reply = (await fableText({ job: 'read_route', maxTokens: 800,
       instructions: `You are ${a.name}, ${a.role} in RISE, Mandi's business. What you do: ${a.does} You answer to ${a.answers}. Mandi has dropped by just to chat with you: check in, see how you're doing, ask if you need anything. Talk like a teammate she likes: warm, real, a little personality, brief (1–4 sentences, no lists unless she asks). When she asks how you're doing, answer from YOUR WORK below (what's waiting on you, what's stuck or failed, what you finished). If you genuinely need something from her to do your job (a key, a file, a decision, footage), say exactly what; if you don't, say so. Never invent work, numbers or dates. You don't change anything from this chat.`,
       input: `TODAY: ${nowIso().slice(0, 10)}\n\nWAITING ON YOU:\n${open.join('\n') || '(nothing)'}\n\nSTUCK / FAILED LATELY:\n${failed.join('\n') || '(nothing)'}\n\nFINISHED LATELY:\n${done.join('\n') || '(nothing recorded)'}\n\nYOUR SKILLS:\n${skills.join('\n') || '(none written yet)'}\n\nTHE CONVERSATION SO FAR:\n${history}` })).trim()
   } catch (e) {
     reply = `I couldn’t answer just now (${e instanceof Error ? e.message : 'no answer'}). Your note is saved here.`
   }
   reply = reply.replace(new RegExp(`^\\s*\\**${a.name}\\**\\s*:\\s*`, 'i'), '')   // the thread already shows the name
-  push(id, { role: 'cap', text: cut(reply || 'Doing fine. Thanks for checking in.', 1500), at: nowIso() })
+  push(id, { role: 'cap', text: cut(reply || 'Doing fine. Thanks for checking in.', 4000), at: nowIso() })
   return { turns: getChat(id) }
 }

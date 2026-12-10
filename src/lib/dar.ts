@@ -4,7 +4,7 @@ export const DAR_HOME = 'dar:home'
 
 // 12-10 (Mandi): Dar takes much more per session than the other chats.
 export const DAR_LIMITS = {
-  message: 20000,       // characters in one message from Mandi
+  message: 30000,       // characters in one message from Mandi (= SAY_MAX: over it she gets an error, never a silent cut)
   historyTurns: 40,     // turns of this chat Dar reads back each time
   historyChars: 60000,  // ...capped to the most recent this many characters
   keepTurns: 200,       // turns saved per thread

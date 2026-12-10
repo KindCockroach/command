@@ -140,7 +140,7 @@ export async function answerInterview(id: string, text: string, opts: { skip?: b
     const r = save(id, i => {
       const n = i.notebook.find(x => x.id === i.current_note_id)
       if (n) n.status = opts.offLimits ? 'off_limits' : 'skipped'
-      if (said && !/^(skip|pass|next)\.?$/i.test(said)) i.turns.push({ role: 'mandi', text: cut(said, 4000), at: nowIso(), note_id: n?.id ?? null })
+      if (said && !/^(skip|pass|next)\.?$/i.test(said)) i.turns.push({ role: 'mandi', text: cut(said, 30000), at: nowIso(), note_id: n?.id ?? null })
       const nx = nextOpen(i)
       i.current_note_id = nx?.id ?? null
       if (nx) nx.status = 'asked'
@@ -150,13 +150,13 @@ export async function answerInterview(id: string, text: string, opts: { skip?: b
   }
   if (!said) return { error: 'Say something first (or skip).' }
 
-  save(id, i => { i.turns.push({ role: 'mandi', text: cut(said, 6000), at: nowIso(), note_id: cur?.id ?? null }) })
+  save(id, i => { i.turns.push({ role: 'mandi', text: cut(said, 30000), at: nowIso(), note_id: cur?.id ?? null }) })
 
   // Present danger stops the interview (past dark seasons don't).
   let crisis = CRISIS.test(said)
 
   const asked = cur ? (iv.followups[cur.id] ?? 0) : 0
-  const recent = (getInterview(id)?.turns ?? []).slice(-10).map(t => `${t.role === 'cora' ? 'CORA' : 'MANDI'}: ${cut(t.text, 1200)}`).join('\n')
+  const recent = (getInterview(id)?.turns ?? []).slice(-10).map((t, k, all) => `${t.role === 'cora' ? 'CORA' : 'MANDI'}: ${k === all.length - 1 || t.text.length <= 1200 ? t.text : `${cut(t.text, 1200)} […shortened here]`}`).join('\n')   // her newest answer goes in whole
   let out: { ack?: string; charged?: { point: string; her_words: string; why: string; theme: string }[]; next?: string; followup?: string; unsafe_now?: boolean } = {}
   if (!crisis) {
     try {
