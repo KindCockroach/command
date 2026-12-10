@@ -80,7 +80,7 @@ const connections: Check = async ({ db, full }, f, ok) => {
   // The self-scheduled jobs (daily drafts, project plans, weekly trends + this check) call the
   // app on 127.0.0.1 with ?key=CRON_SECRET. With the station locked and no secret, they're shut out.
   if (process.env.NODE_ENV === 'production' && process.env.STATION_KEY && !process.env.CRON_SECRET)
-    f.push({ key: 'conn:cron', area: 'connections', level: 'needs_you', title: 'The daily and weekly jobs can’t get past the station lock', detail: 'Daily drafts, project plans, the weekly trend check-in and the weekly health check get turned away.', fix: 'Add CRON_SECRET in Railway → Variables (any long random string).' })
+    f.push({ key: 'conn:cron', area: 'connections', level: 'needs_you', title: 'The daily and weekly jobs can’t get past the station lock', detail: 'Daily drafts, project plans, the weekly trending-sound check and the weekly health check get turned away.', fix: 'Add CRON_SECRET in Railway → Variables (any long random string).' })
 
   // Storage.
   if (!isR2Configured()) f.push({ key: 'conn:r2', area: 'connections', level: 'needs_you', title: 'Media storage isn’t set up', fix: 'Add the R2_* variables in Railway; uploads fall back to the server until then.' })

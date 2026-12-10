@@ -17,6 +17,7 @@
 // approval. Nothing is posted by RISE.
 
 import { directionsText } from './capPieces'
+import { trendPicksText } from './trendPicks'
 import { slotJobText } from './capCampaign'
 import { parseReply } from './jsonkit'
 import { readDb, writeDb, createContent, type ContentPiece, type EdVerdict, type Handoff, type PlatformPost } from './db'
@@ -96,6 +97,7 @@ export async function writerDraft(writer: Writer, id: number, opts: { platforms:
   const facts = [
     opts.brief && `CAP'S BRIEF:\n${opts.brief}`,
     directionsText(c.account_id, cal?.date),
+    trendPicksText(),  // Mandi's picks from the Trends tab (12-09)
     slotJobText(id),   // Dec 8 Part D: this slot's job (invite = the one campaign CTA; value = no hard sell)
     `Card: ${c.title}`,
     c.post_job && `The one job of this post: ${c.post_job}`,

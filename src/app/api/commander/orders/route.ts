@@ -38,7 +38,8 @@ async function generate(): Promise<CommanderOrders> {
   // Creative calls the hashtag/trend scout spotted — "only you can make this" shoots.
   // Pull the freshest trends note's 🎬 section so the Commander ranks real, timely
   // film-this moves into her standup (never auto-posted; she shoots them).
-  const trendNote = getAllNotes().find(n => (n.tags ?? []).includes('trends') && /ONLY YOU CAN MAKE THIS/i.test(n.body ?? ''))
+  // Only a fresh one (14 days): an old scout note was being served as "trending now" for months.
+  const trendNote = getAllNotes().find(n => (n.tags ?? []).includes('trends') && /ONLY YOU CAN MAKE THIS/i.test(n.body ?? '') && Date.now() - Date.parse(n.created_at ?? '') < 14 * 864e5)
   let creativeCalls = ''
   if (trendNote?.body) {
     const start = trendNote.body.search(/ONLY YOU CAN MAKE THIS/i)

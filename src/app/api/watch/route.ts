@@ -44,6 +44,22 @@ export async function POST(req: NextRequest) {
     })
     try {
       const parsed = { ...JSON.parse(res.output_text.match(/\{[\s\S]*\}/)![0]), last_analyzed: new Date().toISOString() }
+      // The re-audit worked and is about to replace the card's hooks, formats and words. Save the old card to Notes first,
+      // so nothing she liked is lost (her picks are copies and stay on Cap's list either way).
+      if (existing && ((existing.top_hooks?.length ?? 0) || existing.formats?.length || existing.buzzwords?.length || existing.keywords?.length)) {
+        try {
+          const audited = existing.last_analyzed ? new Date(existing.last_analyzed).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'date unknown'
+          const list = (label: string, xs?: string[]) => xs?.length ? `## ${label}\n${xs.map(x => `- ${x}`).join('\n')}\n\n` : ''
+          createNote({
+            title: `🗂 Old Trends card: ${existing.handle} (audited ${audited})`,
+            body: `Saved before a re-audit replaced it.\n\n${list('Hook templates', existing.top_hooks)}${list('Formats', existing.formats)}${list('Buzzwords', existing.buzzwords)}${list('Keywords', existing.keywords)}${existing.notes ? `## Notes\n${existing.notes}\n` : ''}`.trim(),
+            category: 'idea',
+            source: 'rise',
+            // 'trends-source' keeps the daily drafter from treating this as an idea to draft.
+            tags: ['trends-source', 'trends-card-backup', String(existing.handle ?? '').replace('@', '')],
+          })
+        } catch { /* best-effort: never block the audit */ }
+      }
       if (existing) {
         return NextResponse.json(updateWatchAccount(existing.id, parsed))
       }

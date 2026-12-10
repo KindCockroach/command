@@ -491,6 +491,17 @@ export type WatchAccount = {
   updated_at: string
 }
 
+// One hook, format, buzzword or keyword Mandi picked off a Trends tab card. A copy of the text,
+// so it stays on Cap's list even after that card is re-audited or deleted.
+export type TrendPick = {
+  id: string
+  kind: 'hook' | 'format' | 'buzzword' | 'keyword'
+  text: string
+  watch_id: number
+  from_handle: string
+  created_at: string
+}
+
 // A full buyer persona — one named woman the content is written TO.
 export type Audience = {
   id: string                       // slug
@@ -1289,6 +1300,7 @@ export type Db = {
   note_ideas?: NoteIdeaStore                                                             // Phase 8 A7: quotes, lines, skits from her Notes
   stories?: Story[]                                                                      // Phase 6b: Loop 11
   cap_directions?: CapDirection[]                                                        // Cap's standing/dated direction from Man's pieces (lib/capPieces.ts)
+  trend_picks?: TrendPick[]                                                              // Mandi's picks from the Trends tab cards (lib/trendPicks.ts)
   story_pitches?: StoryPitch[]                                                           // Cora's story ideas from the Well
   story_seeds?: { at: string; count: number; seeds: string[] }                           // Cora's last read of the Well (pass 1)
   story_rooms?: import('./storyRoom').StoryRoom[]                                       // Dec 2: Cora's Story Room (living stories + Full Send)

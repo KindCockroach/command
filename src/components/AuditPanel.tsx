@@ -1,7 +1,7 @@
 'use client'
 import { useState, useEffect } from 'react'
 import { Radar, Plus, Sparkles, Loader2, Trash2, X, ExternalLink, Users, MessageSquareQuote, KeyRound, LayoutTemplate, RefreshCw, TrendingUp } from 'lucide-react'
-import type { WatchAccount } from '@/lib/db'
+import type { WatchAccount, TrendPick } from '@/lib/db'
 
 const PLATFORMS = ['Instagram', 'TikTok', 'YouTube', 'Threads', 'LinkedIn', 'Pinterest']
 
@@ -21,14 +21,37 @@ const timeAgo = (iso?: string | null) => {
   return `${Math.floor(hrs / 24)}d ago`
 }
 
-function Chips({ items, color }: { items: string[]; color: string }) {
+type PickKind = TrendPick['kind']
+type Picker = { picked: (kind: PickKind, text: string) => boolean; toggle: (kind: PickKind, text: string, watchId: number) => void }
+const PICK_TIP = 'Click to put it on Cap’s list (click again to take it off)'
+
+function Chips({ items, color, kind, watchId, picker }: { items: string[]; color: string; kind: PickKind; watchId: number; picker: Picker }) {
   if (!items?.length) return null
   return (
     <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
-      {items.map((b, i) => (
-        <span key={i} style={{ fontSize: '10px', fontWeight: 600, padding: '3px 8px', borderRadius: '20px', background: `${color}14`, color }}>{b}</span>
-      ))}
+      {items.map((b, i) => {
+        const on = picker.picked(kind, b)
+        return (
+          <button key={i} onClick={() => picker.toggle(kind, b, watchId)} title={PICK_TIP}
+            style={{ fontSize: '10px', fontWeight: 600, padding: '3px 8px', borderRadius: '20px', cursor: 'pointer', fontFamily: 'inherit',
+              border: `1px solid ${on ? color : 'transparent'}`, background: on ? color : `${color}14`, color: on ? '#fff' : color }}>
+            {on ? '★ ' : ''}{b}
+          </button>
+        )
+      })}
     </div>
+  )
+}
+
+// A hook template or a format line on a card: click to pick it for Cap.
+function PickLine({ text, kind, watchId, picker, accent, prefix = '' }: { text: string; kind: PickKind; watchId: number; picker: Picker; accent?: string; prefix?: string }) {
+  const on = picker.picked(kind, text)
+  return (
+    <button onClick={() => picker.toggle(kind, text, watchId)} title={PICK_TIP}
+      style={{ display: 'block', width: '100%', textAlign: 'left', fontFamily: 'inherit', fontSize: '11px', color: 'var(--text)', padding: '4px 8px', borderRadius: '6px', marginBottom: '3px', cursor: 'pointer',
+        border: `1px solid ${on ? 'var(--hot-pink)' : 'transparent'}`, background: on ? 'rgba(232,68,138,0.12)' : 'var(--bg)', ...(accent ? { borderLeft: `3px solid ${accent}` } : {}) }}>
+      {on ? '★ ' : prefix}{text}
+    </button>
   )
 }
 
@@ -55,6 +78,24 @@ export default function AuditPanel() {
   const [view, setView] = useState<'accounts' | 'intelligence'>('accounts')
   const [pulls, setPulls] = useState<{ id: number; title: string; kind: string; when: string | null; best_bet: string; audio: string; body: string }[]>([])
   const [openPull, setOpenPull] = useState<number | null>(null)
+  const [picks, setPicks] = useState<TrendPick[]>([])
+  useEffect(() => { fetch('/api/trends/picks').then(r => r.json()).then(d => setPicks(d.picks || [])).catch(() => {}) }, [])
+  const same = (a: string, b: string) => a.trim().replace(/\s+/g, ' ').toLowerCase() === b.trim().replace(/\s+/g, ' ').toLowerCase()
+  const findPick = (kind: PickKind, text: string) => picks.find(p => p.kind === kind && same(p.text, text))
+  const unpick = async (id: string) => {
+    setPicks(ps => ps.filter(p => p.id !== id))
+    await fetch(`/api/trends/picks?id=${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => {})
+  }
+  const picker: Picker = {
+    picked: (kind, text) => !!findPick(kind, text),
+    toggle: async (kind, text, watchId) => {
+      const have = findPick(kind, text)
+      if (have) return unpick(have.id)
+      const r = await fetch('/api/trends/picks', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind, text, watch_id: watchId }) }).catch(() => null)
+      const p = r && r.ok ? await r.json() : null
+      if (p?.id) setPicks(ps => ps.some(x => x.id === p.id) ? ps : [p, ...ps])
+    },
+  }
   useEffect(() => { fetch('/api/trends/list').then(r => r.json()).then(d => setPulls(d.pulls || [])).catch(() => {}) }, [])
 
   useEffect(() => {
@@ -144,7 +185,8 @@ export default function AuditPanel() {
   const allBuzz = topTerms(watched, 'buzzwords')
   const allKeys = topTerms(watched, 'keywords')
   const allFormats = [...new Set(watched.flatMap(w => w.formats ?? []))]
-  const allHooks = watched.flatMap(w => (w.top_hooks ?? []).map(h => ({ hook: h, handle: w.handle })))
+  const allHooks = watched.flatMap(w => (w.top_hooks ?? []).map(h => ({ hook: h, handle: w.handle, id: w.id })))
+  const firstWith = (field: 'formats' | 'buzzwords' | 'keywords', t: string) => watched.find(w => (w[field] ?? []).some(x => same(x, t)))?.id ?? 0
   const totalReach = watched.reduce((sum, w) => sum + (w.followers ?? 0), 0)
 
   const fld = { padding: '9px 12px', borderRadius: '8px', border: '1px solid var(--border)', fontSize: '13px', fontFamily: 'inherit', background: 'var(--bg)', color: 'var(--text)', outline: 'none', width: '100%', boxSizing: 'border-box' as const }
@@ -157,7 +199,7 @@ export default function AuditPanel() {
             <Radar size={20} color="var(--hot-pink)" /> Trends Radar
           </h2>
           <p style={{ fontSize: '13px', color: 'var(--text-muted)', marginTop: '2px' }}>
-            Track 10–20 winning accounts. Their formats, buzzwords, keywords, and hooks feed every generator and the concept engine.
+            Track the accounts winning in your niches. Click the hooks, formats, buzzwords and keywords you like: they go on Cap’s list, and Ed writes from them where they fit the post.
           </p>
         </div>
         <div style={{ display: 'flex', gap: '6px' }}>
@@ -173,6 +215,28 @@ export default function AuditPanel() {
             {adding ? <X size={13} /> : <Plus size={13} />} {adding ? 'Cancel' : 'Track Account'}
           </button>
         </div>
+      </div>
+
+      {/* Cap's list — what Mandi picked off the cards. Ed reads it every time he writes (lib/trendPicks.ts). */}
+      <div style={{ borderRadius: '14px', border: '1px solid var(--border)', background: 'var(--surface)', padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+        <p style={{ fontSize: '13px', fontWeight: 800, color: 'var(--text)' }}>
+          ★ On Cap’s list <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-subtle)' }}>· {picks.length ? `${picks.length} picked · Ed writes from these where they fit` : 'click any hook, format, buzzword or keyword on a card below to add it'}</span>
+        </p>
+        {(['hook', 'format', 'buzzword', 'keyword'] as PickKind[]).map(k => {
+          const xs = picks.filter(p => p.kind === k)
+          if (!xs.length) return null
+          return (
+            <div key={k} style={{ display: 'flex', gap: '5px', flexWrap: 'wrap', alignItems: 'center' }}>
+              <span style={{ fontSize: '9px', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--text-subtle)', minWidth: '64px' }}>{k === 'hook' ? 'Hooks' : k === 'format' ? 'Formats' : k === 'buzzword' ? 'Buzzwords' : 'Keywords'}</span>
+              {xs.map(p => (
+                <span key={p.id} title={p.from_handle ? `From ${p.from_handle}` : undefined} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '11px', padding: '3px 4px 3px 9px', borderRadius: '20px', background: 'rgba(232,68,138,0.1)', color: 'var(--text)' }}>
+                  {p.text}
+                  <button onClick={() => unpick(p.id)} title="Take it off Cap’s list" style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: 'var(--text-subtle)', display: 'flex', padding: '2px' }}><X size={11} /></button>
+                </span>
+              ))}
+            </div>
+          )
+        })}
       </div>
 
       {/* Recently pulled — the running log of what the auto-run + scout found */}
@@ -273,9 +337,9 @@ export default function AuditPanel() {
             <p style={{ fontSize: '11px', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.08em', color: '#E8448A', marginBottom: '10px' }}>🔥 Buzzword cloud — bigger badge = more accounts using it</p>
             <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
               {allBuzz.map(({ term, count }) => (
-                <span key={term} style={{ fontSize: `${Math.min(10 + count * 3, 19)}px`, fontWeight: 700, padding: '4px 12px', borderRadius: '20px', background: `rgba(232,68,138,${Math.min(0.06 + count * 0.06, 0.3)})`, color: '#E8448A' }}>
-                  {term}{count > 1 && <sup style={{ fontSize: '9px', marginLeft: '2px' }}>×{count}</sup>}
-                </span>
+                <button key={term} onClick={() => picker.toggle('buzzword', term, firstWith('buzzwords', term))} title={PICK_TIP} style={{ fontFamily: 'inherit', cursor: 'pointer', border: picker.picked('buzzword', term) ? '1px solid #E8448A' : '1px solid transparent', fontSize: `${Math.min(10 + count * 3, 19)}px`, fontWeight: 700, padding: '4px 12px', borderRadius: '20px', background: `rgba(232,68,138,${Math.min(0.06 + count * 0.06, 0.3)})`, color: '#E8448A' }}>
+                  {picker.picked('buzzword', term) ? '★ ' : ''}{term}{count > 1 && <sup style={{ fontSize: '9px', marginLeft: '2px' }}>×{count}</sup>}
+                </button>
               ))}
             </div>
           </div>
@@ -284,9 +348,9 @@ export default function AuditPanel() {
             <p style={{ fontSize: '11px', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--link)', marginBottom: '10px' }}>🔑 Keyword cloud — discovery terms across the niche</p>
             <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
               {allKeys.map(({ term, count }) => (
-                <span key={term} style={{ fontSize: `${Math.min(10 + count * 3, 19)}px`, fontWeight: 700, padding: '4px 12px', borderRadius: '20px', background: `rgba(90,79,207,${Math.min(0.06 + count * 0.06, 0.3)})`, color: 'var(--link)' }}>
-                  {term}{count > 1 && <sup style={{ fontSize: '9px', marginLeft: '2px' }}>×{count}</sup>}
-                </span>
+                <button key={term} onClick={() => picker.toggle('keyword', term, firstWith('keywords', term))} title={PICK_TIP} style={{ fontFamily: 'inherit', cursor: 'pointer', border: picker.picked('keyword', term) ? '1px solid #5A4FCF' : '1px solid transparent', fontSize: `${Math.min(10 + count * 3, 19)}px`, fontWeight: 700, padding: '4px 12px', borderRadius: '20px', background: `rgba(90,79,207,${Math.min(0.06 + count * 0.06, 0.3)})`, color: 'var(--link)' }}>
+                  {picker.picked('keyword', term) ? '★ ' : ''}{term}{count > 1 && <sup style={{ fontSize: '9px', marginLeft: '2px' }}>×{count}</sup>}
+                </button>
               ))}
             </div>
           </div>
@@ -295,8 +359,8 @@ export default function AuditPanel() {
             <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: '14px', padding: '16px' }}>
               <p style={{ fontSize: '11px', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--hot-pink)', marginBottom: '10px' }}>🪝 Hook templates worth stealing (structure, not content)</p>
               {allHooks.map((h, i) => (
-                <div key={i} style={{ padding: '8px 12px', background: 'var(--bg)', borderRadius: '8px', marginBottom: '5px', borderLeft: '3px solid var(--hot-pink)', display: 'flex', justifyContent: 'space-between', gap: '8px', alignItems: 'center' }}>
-                  <p style={{ fontSize: '12px', color: 'var(--text)', lineHeight: 1.4 }}>{h.hook}</p>
+                <div key={i} style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', alignItems: 'center' }}>
+                  <div style={{ flex: 1 }}><PickLine text={h.hook} kind="hook" watchId={h.id} picker={picker} accent="var(--hot-pink)" /></div>
                   <span style={{ fontSize: '10px', color: 'var(--text-subtle)', flexShrink: 0 }}>{h.handle}</span>
                 </div>
               ))}
@@ -307,13 +371,13 @@ export default function AuditPanel() {
             <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: '14px', padding: '16px' }}>
               <p style={{ fontSize: '11px', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.08em', color: '#F2A65A', marginBottom: '10px' }}>🎬 Winning formats across the radar</p>
               {allFormats.map((f, i) => (
-                <p key={i} style={{ fontSize: '12px', color: 'var(--text)', padding: '6px 10px', background: 'var(--bg)', borderRadius: '7px', marginBottom: '4px' }}>· {f}</p>
+                <PickLine key={i} text={f} kind="format" watchId={firstWith('formats', f)} picker={picker} prefix="· " />
               ))}
             </div>
           )}
 
           <p style={{ fontSize: '11px', color: 'var(--text-subtle)', textAlign: 'center' }}>
-            All of this is injected automatically into every generator and the calendar concept engine.
+            Click anything here or on a card to put it on Cap’s list. Only what you pick reaches the writers.
           </p>
         </div>
       )}
@@ -348,28 +412,28 @@ export default function AuditPanel() {
               {(w.top_hooks?.length ?? 0) > 0 && (
                 <div>
                   <p style={{ fontSize: '9px', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--text-subtle)', marginBottom: '4px' }}>Hook templates</p>
-                  {w.top_hooks!.map((h, i) => <p key={i} style={{ fontSize: '11px', color: 'var(--text)', padding: '4px 8px', background: 'var(--bg)', borderRadius: '6px', marginBottom: '3px', borderLeft: '3px solid var(--hot-pink)' }}>{h}</p>)}
+                  {w.top_hooks!.map((h, i) => <PickLine key={i} text={h} kind="hook" watchId={w.id} picker={picker} accent="var(--hot-pink)" />)}
                 </div>
               )}
 
               {w.formats?.length > 0 && (
                 <div>
                   <p style={{ fontSize: '9px', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--text-subtle)', marginBottom: '4px' }}>Winning formats</p>
-                  {w.formats.map((f, i) => <p key={i} style={{ fontSize: '11px', color: 'var(--text)', padding: '4px 8px', background: 'var(--bg)', borderRadius: '6px', marginBottom: '3px' }}>· {f}</p>)}
+                  {w.formats.map((f, i) => <PickLine key={i} text={f} kind="format" watchId={w.id} picker={picker} prefix="· " />)}
                 </div>
               )}
 
               {w.buzzwords?.length > 0 && (
                 <div>
                   <p style={{ fontSize: '9px', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--text-subtle)', marginBottom: '4px' }}>Buzzwords</p>
-                  <Chips items={w.buzzwords} color="#E8448A" />
+                  <Chips items={w.buzzwords} color="#E8448A" kind="buzzword" watchId={w.id} picker={picker} />
                 </div>
               )}
 
               {w.keywords?.length > 0 && (
                 <div>
                   <p style={{ fontSize: '9px', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--text-subtle)', marginBottom: '4px' }}>Keywords</p>
-                  <Chips items={w.keywords} color="#5A4FCF" />
+                  <Chips items={w.keywords} color="#5A4FCF" kind="keyword" watchId={w.id} picker={picker} />
                 </div>
               )}
 

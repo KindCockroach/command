@@ -7,8 +7,9 @@
 //   • DAILY CAP 6  — same run: goals from the plan dates, close finished events, steer the week (Mondays,
 //                    or when a goal falls behind with a week or less left). lib/capCampaign.ts
 //   • DAILY PLAN     — same run: break every active project into small tasks + a live next action.
-//   • WEEKLY TRENDS  — Monday ~13:00 UTC ≈ ~7–8 AM Central: live-web trend check-in → Notes + Activity.
-//   • WEEKLY AUDIO   — same run, first: the trending-audio scout (sounds with source + date, A8).
+//   • WEEKLY AUDIO   — Monday ~13:00 UTC ≈ ~7–8 AM Central: the trending-audio scout (sounds with source + date, A8).
+//     (The weekly trend note, /api/cron/trend-checkin, is OFF since 12-09: Ten is tabled and Mandi's
+//      Trends tab picks feed the writers instead, lib/trendPicks.ts.)
 //   • WEEKLY HEALTH  — same run: the full health check (Loop 9); Her shows what needs Mandi.
 
 let scheduled = false
@@ -44,7 +45,7 @@ export async function register() {
     const daysUntilMon = ((1 - next.getUTCDay()) + 7) % 7
     next.setUTCDate(next.getUTCDate() + daysUntilMon)
     if (next <= now) next.setUTCDate(next.getUTCDate() + 7)
-    setTimeout(async () => { await ping('/api/cron/trend-audio'); await ping('/api/cron/trend-checkin'); await ping('/api/health?run=full'); runWeekly() }, next.getTime() - now.getTime())
+    setTimeout(async () => { await ping('/api/cron/trend-audio'); await ping('/api/health?run=full'); runWeekly() }, next.getTime() - now.getTime())
   }
 
   runDaily()
