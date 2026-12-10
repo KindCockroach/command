@@ -14,6 +14,7 @@ import { fableText } from './fable'
 import { wellLinesFor } from './well'
 import { cut, extractJsonObject } from './jsonkit'
 import { ROLE_LINES } from './roles'
+import { ideaDue, dueRank } from './ideaRead'
 
 // The bar for every quote, real or written (Mandi, Phase 7 step 6).
 export const QUOTE_RULES = `QUOTE CARDS (still image, carousel, or b-roll with the words over it). Gratitudes count as quotes.
@@ -96,8 +97,9 @@ export async function fillQuoteCard(id: number, format: QuoteFormat): Promise<{ 
   const branch = branchOfAccount(acct)
 
   // Her ideas from Notes first: this account's, then anything banked in the same branch.
-  const bank = (db.note_ideas?.ideas ?? []).filter(i => i.status === 'banked' && !i.careful && (i.kind === 'quote' || i.kind === 'line') && (i.account_id === c.account_id || (!i.account_id && i.branch === branch) || (i.branch === branch && i.account_id !== c.account_id)))
-    .sort((a, b) => Number(b.account_id === c.account_id) - Number(a.account_id === c.account_id)).slice(0, 6)
+  // 12-10: an idea Cap is holding for a later window waits (ideaDue); ones he held for now go first.
+  const bank = (db.note_ideas?.ideas ?? []).filter(i => i.status === 'banked' && !i.careful && (i.kind === 'quote' || i.kind === 'line') && (i.account_id === c.account_id || (!i.account_id && i.branch === branch) || (i.branch === branch && i.account_id !== c.account_id)) && ideaDue(i, undefined, db))
+    .sort((a, b) => Number(b.account_id === c.account_id) - Number(a.account_id === c.account_id) || dueRank(a) - dueRank(b)).slice(0, 6)
   const topic = [acct?.topic, acct?.underlying_message, acct?.mission, c.title, c.notes].filter(Boolean).join(' ')
   // A caption already quoted on another card isn't offered again.
   const usedWell = new Set((db.content ?? []).filter(x => x.quote?.kind === 'well' && x.quote.date).map(x => x.quote!.date!))

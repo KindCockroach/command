@@ -18,7 +18,7 @@ type Sub = { account_id: string; cadence: string | null; history_note_ids: numbe
 type Reuse = { id: string; note_id: number; note_title: string; goal: string; who_for: string; by_when: string | null; kind: string; why: string; status: string; ed?: Ed | null; replies?: { text: string }[] }
 
 const STATUS: Record<string, string> = { forming: 'Cora is forming it', outlined: 'Outlined', writing: 'Pod is writing', checking: 'Ed is checking', ready: 'Ready for your approval', approved: 'Approved', killed: 'Didn’t hold / parked', split: 'Split into separate stories', failed: 'Failed (retry in Activity)', proposed: 'Proposed', outlining: 'Biz + Cap are outlining', published: 'Published' }
-type NoteIdeasView = { counts: { quote: number; line: number; skit: number; format?: number; topic?: number }; notes_mineable: number; notes_unread: number; estimate_usd: number; backfill: { status: string; notes_total: number; notes_read: number; found: number; error?: string | null } | null; review: { status: string } | null }
+type NoteIdeasView = { counts: { quote: number; line: number; skit: number; format?: number; topic?: number }; held?: number; read?: number; notes_mineable: number; notes_unread: number; estimate_usd: number; backfill: { status: string; notes_total: number; notes_read: number; found: number; error?: string | null } | null; review: { status: string } | null }
 // Phase 8 A7: one plain line about Cap's read of her notes.
 function notesLine(v: NoteIdeasView | null): string {
   if (!v) return 'Cap reads your notes once, in your own words, and checks new ones each morning.'
@@ -27,7 +27,8 @@ function notesLine(v: NoteIdeasView | null): string {
   if (v.backfill?.status === 'running') return `Reading… ${v.backfill.notes_read} of ${v.backfill.notes_total} notes, ${v.backfill.found} found so far.`
   if (v.backfill?.status === 'failed' && v.backfill.error) return `Stopped: ${v.backfill.error} ${bank}.`
   if (!v.backfill) return `${v.notes_unread} notes to read, about $${Math.max(v.estimate_usd, 0.01).toFixed(2)}. Your exact words only, each linked to its note; his top picks go to Approve.`
-  return `${bank}.${v.notes_unread ? ` ${v.notes_unread} new notes wait for the morning check.` : ' Every note is read; new ones get checked each morning.'}${v.review?.status === 'proposed' ? ' His picks are in Approve.' : ''}`
+  const held = v.held ? ` Cap is holding ${pl(v.held, 'idea')} for a later window (each says when it fits and why).` : ''
+  return `${bank}.${held}${v.notes_unread ? ` ${v.notes_unread} new notes wait for the morning check.` : ' Every note is read; new ones get checked each morning.'}${v.review?.status === 'proposed' ? ' His picks are in Approve.' : ''}`
 }
 const post = (url: string, body: unknown, method = 'POST') => fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json()).catch(() => ({ error: 'Connection hiccup.' }))
 

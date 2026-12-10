@@ -17,6 +17,7 @@ import { fableText } from './fable'
 import { cut, parseReply } from './jsonkit'
 import { ROLE_LINES } from './roles'
 import { bankForSlot, markIdeaUsed } from './noteIdeas'
+import { readLine } from './ideaRead'
 
 const JOBS = ['reach', 'authority', 'dms'] as const
 type JobId = typeof JOBS[number]
@@ -90,8 +91,8 @@ WHY: one plain line per post, naming the result it matches (e.g. "same shape as 
 ${opts.series === false ? '' : `SERIES: group posts that genuinely belong together (same thread, same recurring format, a story told in parts). 2+ posts per series. A post can join an existing series. Don't force it: most posts stay alone. Each new series gets a short name and a one-line PURPOSE (what the run is for, who it's for, what it moves them to do). Only list posts marked "no series".
 EXISTING SERIES ON THIS ACCOUNT:
 ${existing || '(none)'}`}
-${bank.length ? `FROM YOUR BANK (formats and topics from her Notes, her words). For a post marked EMPTY, if one of these fits it and its job, set "idea_id" to that id; Ed then writes the post from it. Use each idea once; leave "idea_id" empty when none fits:
-${bank.filter(i => !usedIdeas.has(i.id)).map(i => `[${i.id}] ${i.kind.toUpperCase()} (Note #${i.note_id}): ${cut(i.text, 300)}`).join('\n')}
+${bank.length ? `FROM YOUR BANK (formats and topics from her Notes, her words; listed in the order to consider them: the ones you held for this window first). For a post marked EMPTY, if one of these fits it and its job, set "idea_id" to that id; Ed then writes the post from it. Use each idea once; leave "idea_id" empty when none fits:
+${bank.filter(i => !usedIdeas.has(i.id)).map(i => `[${i.id}] ${i.kind.toUpperCase()} (Note #${i.note_id}): ${cut(i.text, 300)}${i.cap_read ? `\n    ${readLine(i)}` : ''}`).join('\n')}
 ` : ''}Reply ONLY with JSON: {"cards":[{"id":123,"job":"reach","why":"...","idea_id":""}],"series":[{"name":"...","purpose":"...","ids":[123,124]}]}`,
           input: batch.map(c => `#${c.id} [${c.type}${c.quote_format ? `/${c.quote_format}` : ''}]${dateOf.get(c.id) ? ` ${dateOf.get(c.id)}` : ''} ${cut(c.title, 80)}
   hook: ${cut(c.onscreen_text || '(none)', 160)}${c.description ? `\n  caption: ${cut(c.description, 160)}` : ''}${c.script ? `\n  script: ${cut(c.script, 160)}` : ''}

@@ -115,9 +115,13 @@ export type NoteIdea = {
   pick_why?: string | null
   format?: QuoteFormat | null
   content_id?: number | null
+  cap_read?: IdeaRead | null       // 12-10: Cap's read (lib/ideaRead.ts): when it fits and why
   created_at: string
   updated_at: string
 }
+// 12-10 · Cap's read on a banked idea: WHEN it fits (held until then) and WHY (the goal, mission or purpose it serves).
+export type IdeaWindow = 'now' | 'later' | 'goal' | 'not_this_year'
+export type IdeaRead = { window: IdeaWindow; from: string | null; goal_id: number | null; why: string; at: string }
 export type NoteIdeaStore = {
   ideas: NoteIdea[]
   mined: Record<string, string>    // note id → the note's updated_at when Cap read it (an edited note gets read again)

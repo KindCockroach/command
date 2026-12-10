@@ -44,7 +44,7 @@ const capOwn: CommanderTool[] = [
       const short = text.replace(/\s+/g, ' ').split(' ').slice(0, 8).join(' ')
       const n = createNote({ title: `${kind[0].toUpperCase()}${kind.slice(1)} idea · ${short}`.slice(0, 120), body: `${text}${acct ? `\n\nFor ${acct.handle}.` : ''}`,
         category: 'idea', source: 'mine', tags: ['cap-bank', kind, ...(acct ? [acct.id] : [])], pinned: false })
-      return { ok: true, summary: `Saved to your bank: Note #${n.id} (“${n.title}”). Cap's next notes sweep banks it for posts.` }
+      return { ok: true, summary: `Saved to your bank: Note #${n.id} (“${n.title}”). Cap's next notes sweep banks it and adds his read: which account, when it fits and why.` }
     },
   },
   {
