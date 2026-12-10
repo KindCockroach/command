@@ -3,6 +3,7 @@ import { getAllBrandAccounts, getAllNotes, getAllContent, getAllProjects, getDai
 import { goalContext } from '@/lib/goalProgress'
 import { commanderChat } from '@/lib/fable'
 import type { CommanderOrders } from '@/lib/db'
+import { MOVE_DESTINATION_KEYS, linksForMove } from '@/lib/moveLinks'
 
 // Fuzzy match a freshly-worded move against the DONE list (the model rewords each
 // brief). Significant word overlap = the same task, so we drop it.
@@ -24,7 +25,7 @@ const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/
 
 async function generate(): Promise<CommanderOrders> {
   const accounts = getAllBrandAccounts().filter(a => a.status === 'active' || a.status === 'restricted' || a.status === 'planned')
-  const roster = accounts.map(a => `- ${a.handle} (${a.status}, priority ${a.priority}): ${a.topic}`).join('\n')
+  const roster = accounts.map(a => `- ${a.handle} (id:"${a.id}", ${a.status}, priority ${a.priority}): ${a.topic}`).join('\n')
   const goalLines = (await goalContext()) || '(none set)'
   const content = getAllContent()
   const counts = content.reduce((m, c) => { m[c.status] = (m[c.status] ?? 0) + 1; return m }, {} as Record<string, number>)
@@ -58,11 +59,11 @@ Your job right now: brief Mandi like a partner at standup so she can log in with
    • ACTIVE PROJECTS (listed below in HER OWN priority order, top = #1) — surface the concrete NEXT ACTION for each of the top projects so every one of them moves forward. If a project has no next action, the move is "decide the next step for [project]".
    • The CONTENT bottleneck — e.g. "N posts ready but unapproved" (approving ships them), or a specific high-reach post to film/finish.
    • MONEY / setup moves only SHE can do — wire a checkout, connect an account, a pricing or spend decision.
-   For each: a short imperative "title", a one-sentence "why" (the impact), and "where" (tab/tool). Be specific to HER data below — never generic filler. Include real work even if it isn't strictly "only you can do" (a project's next step counts) — the point is a TRUE, complete, ranked to-do.
+   For each: a short imperative "title", a one-sentence "why" (the impact), and "where" (tab/tool). Also give each move "links": 1-3 places in RISE she taps to DO it, each { "to": one of ${MOVE_DESTINATION_KEYS.join(', ')} } — add "account": "<id>" (with "to": "accounts") when the move is about one account. Be specific to HER data below — never generic filler. Include real work even if it isn't strictly "only you can do" (a project's next step counts) — the point is a TRUE, complete, ranked to-do.
 
 RANK BY INCOME + MOMENTUM. Her income comes from her live offers and the content engine that feeds them — use the goals and projects below to see what is actually for sale; never assume a product that isn't in her data. Put the thing that moves money or unblocks the most work at #1. If a checkout isn't live, that beats making more content; if ${ready} posts are ready but unapproved, approving them is high on the list. But do NOT collapse everything to one theme — give her the full ranked spread across her projects and content.
 
-Return ONLY valid JSON: { "doing": ["..."], "your_move": [ { "title": "...", "why": "...", "where": "..." } ] }`
+Return ONLY valid JSON: { "doing": ["..."], "your_move": [ { "title": "...", "why": "...", "where": "...", "links": [ { "to": "..." } ] } ] }`
 
   const input = `HER STATION TODAY (${today()}):
 ACCOUNTS:
@@ -85,7 +86,8 @@ Give me today's briefing.`
     generated_at: new Date().toISOString(),
     doing: Array.isArray(parsed.doing) ? parsed.doing.slice(0, 4) : [],
     // Safety net: even if the model slips, drop anything Mandi already checked off.
-    your_move: (Array.isArray(parsed.your_move) ? parsed.your_move : []).filter(m => !isAlreadyDone(m?.title ?? '', done)).slice(0, 8),
+    your_move: (Array.isArray(parsed.your_move) ? parsed.your_move : []).filter(m => !isAlreadyDone(m?.title ?? '', done)).slice(0, 8)
+      .map(m => ({ ...m, links: linksForMove(m, accounts) })),
   }
 }
 

@@ -366,7 +366,7 @@ export type VisionEntry = {
 export type CommanderOrders = {
   generated_at: string
   doing: string[]                                               // what she's handling autonomously
-  your_move: { title: string; why: string; where?: string }[]   // human-only tasks, cash-ranked
+  your_move: { title: string; why: string; where?: string; links?: { to: string; account?: string }[] }[]   // human-only tasks, cash-ranked; links = where to do it (lib/moveLinks)
 }
 export type DailyCommand = {
   date: string       // YYYY-MM-DD
