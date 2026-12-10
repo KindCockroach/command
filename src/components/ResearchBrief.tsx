@@ -72,14 +72,14 @@ export default function ResearchBrief({ compact }: { compact?: boolean }) {
           style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: '5px', padding: '6px 12px', borderRadius: '8px', border: 'none', background: brief ? 'var(--surface-raised)' : 'var(--purple)', color: brief ? 'var(--text-muted)' : '#fff', fontWeight: 700, fontSize: '11px', cursor: 'pointer' }}>
           {loading ? <><Loader2 size={12} style={{ animation: 'spin 1s linear infinite' }} /> Reading the world… (about 3 min)</>
             : brief ? <><RefreshCw size={11} /> Re-run</>
-            : <>Get today&apos;s brief</>}
+            : <>Get today&apos;s research brief</>}
         </button>
       </div>
 
       {error && <p style={{ padding: '10px 16px', fontSize: '12px', color: '#E05252', fontWeight: 600 }}>⚠ {error}</p>}
 
       {!brief && fetched && !loading && !error && (
-        <p style={{ padding: '14px 16px', fontSize: '12px', color: 'var(--text-subtle)' }}>No brief yet today — hit the button and the research desk reads the news for you.</p>
+        <p style={{ padding: '14px 16px', fontSize: '12px', color: 'var(--text-subtle)' }}>No research brief yet today — hit the button and the research desk reads the news for you.</p>
       )}
 
       {brief && (

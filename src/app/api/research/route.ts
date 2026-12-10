@@ -97,7 +97,7 @@ function fileBriefAsNote(brief: ResearchBrief): number | null {
       '## Must-reads',
       ...brief.items.map((it, n) => `${n + 1}. **${it.headline}** (${it.source})\n   ${it.url}\n   Why it matters: ${it.why_it_matters}\n   🎙 Angle: ${it.talk_track}`),
     ].filter(Boolean).join('\n\n')
-    const note = createNote({ title: `🔬 Daily brief: ${day}`, body, category: 'idea', source: 'rise', tags: ['research', 'daily-brief'] })
+    const note = createNote({ title: `🔬 Research brief: ${day}`, body, category: 'idea', source: 'rise', tags: ['research', 'research-brief'] })
     setResearchBriefNote(brief.id, note.id)
     brief.note_id = note.id
     return note.id

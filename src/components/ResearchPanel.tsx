@@ -71,7 +71,7 @@ export default function ResearchPanel() {
         <p style={{ fontSize: '12px', color: 'var(--text-subtle)' }}>The station reads so you can speak. Daily must-reads + deep digs that feed your accounts real facts.</p>
       </div>
 
-      {/* Daily brief, full detail */}
+      {/* Research brief, full detail */}
       <ResearchBrief />
 
       {/* Deep dig desk */}
@@ -102,7 +102,7 @@ export default function ResearchPanel() {
       {/* Past daily briefs — every day's must-reads, each also filed in Notes */}
       {pastDaily.length > 0 && (
         <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: '16px', padding: '16px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-          <span style={{ fontSize: '11px', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.1em', color: 'var(--text-muted)' }}>📚 Past briefs</span>
+          <span style={{ fontSize: '11px', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.1em', color: 'var(--text-muted)' }}>📚 Past research briefs</span>
           {pastDaily.map(b => (
             <details key={b.id} style={{ border: '1px solid var(--border)', borderRadius: '10px', padding: '10px 12px' }}>
               <summary style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text)', cursor: 'pointer' }}>
