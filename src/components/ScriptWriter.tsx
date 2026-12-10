@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Loader2, Send, Sparkles, Plus, Copy, Check, FilePlus2, ChevronDown, HelpCircle, Trash2, BookOpen } from 'lucide-react'
 import SkitLibrary, { parseScriptText, type LibItem } from './SkitLibrary'
 import DictateButton from './DictateButton'
+import HookShelf from './HookShelf'
 import { ScriptCard, type Script } from './StoryStudio'
 import { findTwin, tidyBelief, guessShelf, shelfOf, DIALS, type Shelf } from '@/lib/beliefs'
 
@@ -235,6 +236,12 @@ export default function ScriptWriter() {
     for (const row of rows) { const i = lines.findIndex(l => !l.line.trim() && !l.who.trim()); if (i >= 0) lines[i] = row; else lines.push(row) }
     return { ...d, lines }
   })
+  // A filled hook template opens the skit: it takes line 1 if that's empty, otherwise slides in above it.
+  const putHook = (line: string) => edit(d => {
+    const first = d.lines[0]
+    if (first && !first.line.trim()) return { ...d, lines: [{ who: first.who, line }, ...d.lines.slice(1)] }
+    return { ...d, lines: [{ who: first?.who ?? '', line }, ...d.lines] }
+  })
   const delRow = (i: number) => edit(d => ({ ...d, lines: d.lines.length > 1 ? d.lines.filter((_, j) => j !== i) : blankRows(1) }))
 
   const names = useMemo(() => Array.from(new Set([...draft.lines.map(l => l.who.trim()).filter(Boolean), ...data.characters])), [draft.lines, data.characters])
@@ -322,6 +329,8 @@ export default function ScriptWriter() {
               {draft.dial && <p style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '6px' }}>{DIALS.find(x => x.key === draft.dial)?.hint} <button type="button" style={{ ...ghost, padding: '3px 8px', fontSize: '11px' }} onClick={() => { setBuddy('man'); document.getElementById('sw-buddy')?.scrollIntoView({ behavior: 'smooth' }) }}>Ask Man for ideas</button></p>}
             </div>
           )}
+
+          <HookShelf onUse={putHook} />
 
           <div>
             <div className="sw-row sw-head"><span style={label}>Character</span><span style={label}>Line</span></div>
