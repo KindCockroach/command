@@ -5,6 +5,7 @@ import { getAllContent, updateContent, getBrandAccount, getAudienceContext } fro
 import { craftFor, HOOK_RULES } from '@/lib/craft'
 import { fableText } from '@/lib/fable'
 import { learnFromFeedback } from '@/lib/learn'
+import { makeFormat } from '@/lib/cardFormat'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 120
@@ -19,7 +20,9 @@ export const maxDuration = 120
 // "update the whole post around the new hook" part. Media, script untouched.
 // Previous version stays recoverable via the card's undo snapshot.
 export async function POST(req: NextRequest) {
-  const { contentId, feedback } = await req.json().catch(() => ({}))
+  const { contentId, feedback, slides } = await req.json().catch(() => ({}))
+  // Dec 9: "Write the slides" on a carousel card: N slides, slide 1 keeps the current hook. Not feedback, so nothing is learned.
+  const slideCount = Number.isFinite(Number(slides)) && Number(slides) > 1 ? Math.min(12, Math.round(Number(slides))) : 0
   if (!contentId) return NextResponse.json({ error: 'contentId required' }, { status: 400 })
 
   const piece = getAllContent().find(c => c.id === Number(contentId))
@@ -31,7 +34,7 @@ export async function POST(req: NextRequest) {
     : 'VOICE: Mandi Beck — warm, direct, no fluff.'
   const fb = String(feedback ?? '').trim()
 
-  const isCarousel = piece.type === 'carousel'
+  const isCarousel = slideCount > 0 || makeFormat(piece) === 'carousel'
   const isVideoPost = piece.type === 'video' || piece.type === 'podcast'
   const shape = isCarousel
     ? 'This is a CAROUSEL: return the on-screen text as ONE line per slide (newline-separated). Slide 1 is the scroll-stopping hook; the middle slides carry the story beats; the LAST slide is the follow line.'
@@ -57,7 +60,9 @@ ${piece.onscreen_text ?? '(none)'}
 ${piece.source_context ? `Her original words behind this post: ${piece.source_context}\n` : ''}Current caption:
 ${piece.description ?? '(none)'}
 
-${fb
+${slideCount
+  ? `WRITE ALL ${slideCount} SLIDES of this carousel: exactly ${slideCount} lines, one per slide. Slide 1 is the current on-screen hook (keep it word for word if there is one). Slides 2 to ${slideCount - 1} each give ONE complete, specific line that delivers on the hook (if the plan says quotes or gratitudes, each is one quote or one gratitude). The last slide is the follow line. Keep the caption's substance; only re-align its first line if it repeats slide 1, and make sure anything it says about the slides is true.${piece.notes ? `\nThe plan for this card: ${piece.notes}` : ''}`
+  : fb
   ? `MANDI'S FEEDBACK on the on-screen text — follow it EXACTLY, it overrides everything else: ${fb}`
   : `Mandi wants ANOTHER on-screen hook — write a meaningfully DIFFERENT one: new angle, fresh line, a different emotional door. Not a light reword of the current one.`}
 

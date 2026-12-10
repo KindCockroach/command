@@ -7,6 +7,7 @@ import type { ContentPiece, BrandAccount } from '@/lib/db'
 import MusicLine from './MusicLine'
 import { hasVideo } from '@/lib/shootList'
 import { ink } from '@/lib/ink'
+import { suggestShots } from '@/lib/brollKit'
 import { makeFormat, MAKE_FORMATS, whatToFilm, planFormat, captionOf, objectiveOf, type MakeFormat } from '@/lib/cardFormat'
 
 // CONTENT DAY · MAKE: when she sits down with time, she picks what kind of thing she wants to make
@@ -133,7 +134,9 @@ export default function MakeView({ posts, accounts, dates, resetIds, openId, onO
   const none = <span style={{ color: 'var(--text-subtle)' }}>Not written yet</span>
 
   const Detail = ({ p }: { p: ContentPiece }) => {
-    const visual = [whatToFilm(p), p.frame_plan?.trim() && p.frame_plan.slice(0, 600), p.image_prompt?.trim() && `Image idea: ${p.image_prompt}`, p.cover_note && `Cover: ${p.cover_note}`].filter(Boolean) as string[]
+    const isBroll = makeFormat(p) === 'broll'
+    const shots = isBroll ? suggestShots(`${p.onscreen_text ?? ''} ${captionOf(p)} ${p.title}`).map(sh => `Shot idea: ${sh.name}. ${sh.how}`) : []
+    const visual = [whatToFilm(p), ...shots, p.direction?.trim() && `Director notes:\n${p.direction}`, p.frame_plan?.trim() && p.frame_plan.slice(0, 600), p.image_prompt?.trim() && `Image idea: ${p.image_prompt}`, p.cover_note && `Cover: ${p.cover_note}`].filter(Boolean) as string[]
     const caps = (p.platform_posts ?? []).filter(x => x.caption.trim())
     const miss = missingOf(p)
     return (
@@ -142,7 +145,7 @@ export default function MakeView({ posts, accounts, dates, resetIds, openId, onO
         <Section k="Visual">{visual.length ? visual.map((v, i) => <p key={i} style={{ whiteSpace: 'pre-wrap' }}>{v}</p>) : <span style={{ color: 'var(--text-subtle)' }}>Your call</span>}</Section>
         <Section k="Song"><MusicLine p={p} compact onSaved={onSaved} /></Section>
         <Section k="On-screen hook">{p.onscreen_text?.trim() ? <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}><p style={{ fontWeight: 800, fontSize: '16px' }}>{p.onscreen_text}</p><CopyBtn t={p.onscreen_text} k={`h${p.id}`} /></div> : none}</Section>
-        {(p.script ?? '').trim() && <Section k="Script"><div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}><p style={{ whiteSpace: 'pre-wrap' }}>{p.script}</p><CopyBtn t={p.script!} k={`s${p.id}`} /></div></Section>}
+        {(p.script ?? '').trim() && <Section k={isBroll ? 'Voiceover (optional)' : 'Script · the words you say'}><div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}><p style={{ whiteSpace: 'pre-wrap' }}>{p.script}</p><CopyBtn t={p.script!} k={`s${p.id}`} /></div></Section>}
         <Section k={caps.length > 1 ? 'Captions' : 'Caption + call to action'}>
           {caps.length ? caps.map(x => (
             <div key={x.platform} style={{ marginBottom: 8 }}>

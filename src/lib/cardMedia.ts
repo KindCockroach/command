@@ -9,6 +9,7 @@
 // listed as "reposts automatically", never as another caption to write.
 
 import { readDb, writeDb, logActivity, type ContentPiece, type Handoff, type HandoffMissing, type PlatformPost, type PlatformPostStatus, type UploadRecord, type BrandAccount } from './db'
+import { makeFormat } from './cardFormat'
 import { abortMultipart, headObject, keyFromPublicUrl, listOpenMultipart } from './r2'
 
 // An "uploading" record that hasn't heard from its browser in this long is incomplete.
@@ -101,7 +102,8 @@ export function cardMediaView(id: number) {
     mirrors: mirrorsOf(db, c.account_id),
     handoff: handoff ? { ...handoff, missing: handoff.status === 'open' ? missingFor(c) : (handoff.missing ?? []) } : null,
     cover_note: c.cover_note ?? null,
-    cap_needs: c.cap_needs ?? [],
+    // Dec 9: b-roll and carousels say nothing on camera; an old ask for 'what you say' doesn't apply.
+    cap_needs: (c.cap_needs ?? []).filter(n => !(/^What you say in the video/.test(n) && ['broll', 'carousel'].includes(makeFormat(c)))),
     calendar: cal ? { id: cal.id, date: cal.date, time: cal.time ?? null } : null,
   }
 }

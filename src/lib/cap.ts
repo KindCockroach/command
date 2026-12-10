@@ -27,7 +27,7 @@ import { wellLinesFor, wellStatus } from './well'
 import { capReview } from './review'
 import { openHandoff, startAttempt, completeHandoff, failHandoff, getHandoff } from './handoffs'
 import { ROLE_LINES } from './roles'
-import { isVideoFormat, whatToFilm } from './cardFormat'
+import { isVideoFormat, whatToFilm, makeFormat } from './cardFormat'
 
 type Writer = 'ed' | 'pod'
 const WRITER_NAME: Record<Writer, string> = { ed: 'Ed', pod: 'Pod' }
@@ -165,7 +165,8 @@ export async function runFootageIn(h: Handoff) {
   let scriptFilled = false
   if (!(c.script ?? '').trim()) {
     if ((c.transcript ?? '').trim()) { c.script = c.transcript; scriptFilled = true }
-    else if (!note && !(c.onscreen_text ?? '').trim()) needs.push('What you say in the video: transcribe it from Content Day, or add a line in “what changed from the plan.”')
+    // Dec 9: b-roll and carousels have nothing said on camera, so never ask for it.
+    else if (!note && !(c.onscreen_text ?? '').trim() && !['broll', 'carousel'].includes(makeFormat(c))) needs.push('What you say in the video: transcribe it from Content Day, or add a line in “what changed from the plan.”')
   }
   c.cap_needs = needs
   c.updated_at = new Date().toISOString()

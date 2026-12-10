@@ -33,8 +33,14 @@ export async function POST(req: NextRequest) {
 
 export async function PATCH(req: NextRequest) {
   const body = await req.json()
-  const { id, proofread: sweep, ...updates } = body
+  const { id, proofread: sweep, splitScript: tidyScript, ...updates } = body
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 })
+  // Dec 9: move director lines out of an old card's script (no other change, not "her" edit).
+  if (tidyScript === true) {
+    const cur = getAllContent().find(c => c.id === Number(id))
+    if (!cur) return NextResponse.json({ error: 'not found' }, { status: 404 })
+    return NextResponse.json(updateContent(cur.id, { script: cur.script ?? '' }))
+  }
   // Her own edits (Save on a card): Cap sweeps spelling + punctuation first, her words kept.
   let fixes: string[] = []
   if (sweep === true) {

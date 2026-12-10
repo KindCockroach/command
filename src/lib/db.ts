@@ -1,3 +1,4 @@
+import { splitScript } from './scriptSplit'
 import fs from 'fs'
 import path from 'path'
 import { stripBannedHashtags } from './hashtags'
@@ -36,6 +37,8 @@ export type ContentPiece = {
   long_ed?: EdLongVerdict | null   // Dec 8: Ed's check of that article
   image_prompt?: string            // AI image/video generation prompt for the visual
   onscreen_text?: string           // text overlay (video) or slide lines (carousel) — can differ from script
+  direction?: string               // Dec 9: director notes (Visual:, Text overlay:, Notes:) kept OUT of the script (lib/scriptSplit.ts)
+  media_role?: 'post' | 'inspo'    // Dec 9: does the attached media post, or is it only a reference? (unset = she hasn't said)
   music?: MusicPick                // Phase 8 · A8: the song for a video (Cap's pick on review, or Mandi's)
   film_hold?: { kind: 'declined' | 'rewrite'; at: string; note?: string; handoff_id?: string | null }   // B4: off the Content Day deck (declined, or out for a script rewrite)
   hashtags?: string                // hashtags/metadata string
@@ -2220,7 +2223,18 @@ export function stripDuplicateHeadline(onscreen: string | undefined, description
   return lines.join('\n').replace(/^\n+/, '')
 }
 
+// Dec 9: the script is only what she says; director lines move to `direction`.
+function withScriptSplit<T extends { script?: string; direction?: string }>(data: T, prevDirection = ''): T {
+  if (typeof data.script !== 'string') return data
+  const { spoken, direction } = splitScript(data.script)
+  if (!direction) return data
+  const base = typeof data.direction === 'string' ? data.direction : prevDirection
+  const merged = [base.trim(), direction].filter(Boolean).join('\n')
+  return { ...data, script: spoken, direction: merged }
+}
+
 export function createContent(data: Partial<ContentPiece>): ContentPiece {
+  data = withScriptSplit(data)
   const db = readDb()
   const now = new Date().toISOString()
   const piece: ContentPiece = {
@@ -2244,6 +2258,8 @@ export function createContent(data: Partial<ContentPiece>): ContentPiece {
     image_prompt: data.image_prompt ?? '',
     script: data.script ?? '',
     onscreen_text: data.onscreen_text ?? '',
+    ...(data.direction ? { direction: data.direction } : {}),
+    ...(data.media_role ? { media_role: data.media_role } : {}),
     hashtags: normalizeHashtags(data.hashtags),
     media_url: data.media_url ?? '',
     media_urls: data.media_urls ?? (data.media_url ? [data.media_url] : []),
@@ -2278,6 +2294,7 @@ export function updateContent(id: number, updates: Partial<ContentPiece>): Conte
   if (idx === -1) return null
   const now = new Date().toISOString()
   if (typeof updates.hashtags === 'string') updates = { ...updates, hashtags: normalizeHashtags(updates.hashtags) }
+  updates = withScriptSplit(updates, db.content[idx].direction ?? '')
   const updated = { ...db.content[idx], ...updates, id, updated_at: now }
   if (typeof updates.description === 'string' || typeof updates.hashtags === 'string' || 'account_id' in updates) {
     updated.description = stripBannedHashtags(updated.description, updated.account_id)

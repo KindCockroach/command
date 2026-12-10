@@ -9,6 +9,9 @@ import EditableSection, { rememberForUndo } from './EditableSection'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useDataChanged } from "@/lib/useDataChanged"
 import { uploadBig } from '@/lib/uploadBig'
+import { makeFormat, whatToFilm } from '@/lib/cardFormat'
+import { suggestShots } from '@/lib/brollKit'
+import { scriptHasDirection } from '@/lib/scriptSplit'
 import { ExternalLink, CheckCircle2, AlertCircle, Clock, Lock, RefreshCw, Copy, Archive, Pencil, X, Save, Plus, CheckSquare, Eye, Heart, MessageCircle, Send, Bookmark, ChevronLeft, ChevronRight, ChevronDown, Rows3, LayoutGrid, GalleryHorizontal, Search, SlidersHorizontal } from 'lucide-react'
 import { postPurpose, PURPOSE_META, type Purpose } from '@/lib/contentStatus'
 import type { BrandAccount, ContentPiece } from '@/lib/db'
@@ -924,6 +927,44 @@ export function PostCard({ post, accentColor, onApprove, approving, approveNote,
   const isApproved = post.status === 'approved'
   const isScheduled = post.status === 'scheduled'
 
+  // Dec 9: what this card IS to make, said once, plainly, at the top.
+  const fmt = makeFormat(post)
+  const FMT_CHIP: Record<string, string> = { broll: '🎞 B-roll reel · no talking', carousel: '🖼 Carousel', talking_head: '🎤 Talking head', role_play: '🎭 Role play', other: post.type.replace(/_/g, ' ') }
+  const slideLines = (post.onscreen_text ?? '').split('\n').map(l => l.replace(/^\s*Slide\s*\d+\s*[:.\-–]\s*/i, '').trim()).filter(Boolean)
+  const slidesWanted = Number((post.notes ?? '').match(/(\d+)\s+(?:simple\s+|short\s+)?(?:quote|slide|gratitude|card)/i)?.[1] ?? 0) || 7
+  const filmNote = whatToFilm(post)
+  const [writingSlides, setWritingSlides] = useState(false)
+  const [slidesErr, setSlidesErr] = useState('')
+  const writeSlides = async () => {
+    setWritingSlides(true); setSlidesErr('')
+    try {
+      rememberForUndo(post.id, { onscreen_text: post.onscreen_text ?? '', description: post.description ?? '', hashtags: post.hashtags ?? '' })
+      const r = await fetch('/api/content/rework-onscreen', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ contentId: post.id, slides: slidesWanted }) })
+      if (r.ok) onChanged?.(); else setSlidesErr('Cap couldn’t write the slides just now. Nothing changed. Try again.')
+    } catch { setSlidesErr('Connection error. Nothing changed.') }
+    finally { setWritingSlides(false) }
+  }
+  // Old cards: director lines mixed into the script move out to their own box when the card opens.
+  const tidiedRef = useRef(false)
+  useEffect(() => {
+    if (!open || tidiedRef.current || !scriptHasDirection(post.script)) return
+    tidiedRef.current = true
+    fetch('/api/content', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: post.id, splitScript: true }) }).then(r => { if (r.ok) onChanged?.() }).catch(() => {})
+  }, [open, post.id, post.script, onChanged])
+  const setMediaRole = async (role: 'post' | 'inspo') => {
+    await fetch('/api/content', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: post.id, media_role: role }) }).catch(() => {})
+    onChanged?.()
+  }
+  // Approving takes two taps on the little checkbox (one tap = "Approve?"), so clicking around never approves by accident.
+  const [armApprove, setArmApprove] = useState(false)
+  useEffect(() => { if (!armApprove) return; const t = setTimeout(() => setArmApprove(false), 3000); return () => clearTimeout(t) }, [armApprove])
+  const [unapproving, setUnapproving] = useState(false)
+  const unapprove = async () => {
+    setUnapproving(true)
+    try { await fetch('/api/content', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: post.id, status: 'ready' }) }); onChanged?.() }
+    finally { setUnapproving(false) }
+  }
+
   const copyAll = () => {
     navigator.clipboard.writeText(pasteReady(post))
     setCopied(true); setTimeout(() => setCopied(false), 1500)
@@ -964,26 +1005,27 @@ export function PostCard({ post, accentColor, onApprove, approving, approveNote,
       <div onClick={() => setOpen(o => !o)} style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', padding: '12px 14px', cursor: 'pointer' }}>
         {/* Approval checkbox */}
         <button
-          onClick={e => { e.stopPropagation(); if (isPending && !approving && !hasQuestions) onApprove(post) }}
-          title={hasQuestions ? 'Answer its questions first' : isPending ? 'Approve' : isApproved ? 'Approved — post it, then mark it Posted' : isScheduled ? 'Scheduled' : 'Posted'}
+          onClick={e => { e.stopPropagation(); if (!isPending || approving || hasQuestions) return; if (armApprove) { setArmApprove(false); onApprove(post) } else setArmApprove(true) }}
+          title={hasQuestions ? 'Answer its questions first' : isPending ? (armApprove ? 'Tap again to approve' : 'Approve (tap twice)') : isApproved ? 'Approved — post it, then mark it Posted' : isScheduled ? 'Scheduled' : 'Posted'}
           style={{
             width: '20px', height: '20px', borderRadius: '6px', flexShrink: 0, marginTop: '1px',
-            border: isPending ? `2px solid ${hasQuestions ? '#E05252' : 'var(--border)'}` : 'none',
+            border: isPending ? `2px solid ${hasQuestions ? '#E05252' : armApprove ? accentColor : 'var(--border)'}` : 'none',
             cursor: isPending && !hasQuestions ? 'pointer' : 'default',
             background: isPending ? 'transparent' : isApproved ? '#F2A65A' : isScheduled ? '#4CC9F0' : '#3DAA7C',
             display: 'flex', alignItems: 'center', justifyContent: 'center',
           }}>
           {approving ? <RefreshCw size={11} color="#999" style={{ animation: 'spin 1s linear infinite' }} />
-            : !isPending && <CheckCircle2 size={12} color="#fff" />}
+            : !isPending ? <CheckCircle2 size={12} color="#fff" /> : armApprove ? <CheckCircle2 size={12} color={accentColor} /> : null}
         </button>
+        {armApprove && <span onClick={e => e.stopPropagation()} style={{ fontSize: '10px', fontWeight: 800, color: ink(accentColor), marginTop: '3px', whiteSpace: 'nowrap' }}>Approve? tap again</span>}
 
         <div style={{ flex: 1, minWidth: 0 }}>
           <p style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text)', lineHeight: 1.4, wordBreak: 'break-word' }}><span style={{ color: 'var(--text-subtle)', marginRight: '5px' }}>#{post.id}</span>{post.title}</p>
           <div style={{ display: 'flex', gap: '6px', marginTop: '5px', flexWrap: 'wrap', alignItems: 'center' }}>
             {(() => { const pm = PURPOSE_META[postPurpose(post)]; return <span title={`${pm.label}-purpose post`} style={{ fontSize: '9px', fontWeight: 800, padding: '3px 8px', borderRadius: '10px', background: pm.bg, color: pm.color }}>{pm.emoji} {pm.label}</span> })()}
-            <span style={{ fontSize: '9px', fontWeight: 700, textTransform: 'uppercase', padding: '3px 8px', borderRadius: '10px', background: `${accentColor}18`, color: ink(accentColor) }}>{post.type.replace(/_/g, ' ')}</span>
+            <span title="What this card is to make" style={{ fontSize: '10px', fontWeight: 800, padding: '3px 9px', borderRadius: '10px', background: `${accentColor}22`, color: ink(accentColor) }}>{FMT_CHIP[fmt]}{fmt === 'carousel' ? ` · ${slideLines.length > 1 ? slideLines.length : slidesWanted} slides` : ''}</span>
             <span style={{ fontSize: '9px', fontWeight: 700, padding: '3px 8px', borderRadius: '10px', background: statusChip.bg, color: statusChip.color }}>{statusChip.label}</span>
-            {gallery.length > 0 ? <span style={{ fontSize: '9px', color: '#3DAA7C', fontWeight: 700 }}>📎 {gallery.length > 1 ? `${gallery.length} slides` : 'media'}</span>
+            {gallery.length > 0 ? (post.media_role === 'inspo' ? <span style={{ fontSize: '9px', color: 'var(--text-subtle)', fontWeight: 700 }}>💡 inspo image</span> : <span style={{ fontSize: '9px', color: '#3DAA7C', fontWeight: 700 }}>📎 {gallery.length > 1 ? `${gallery.length} slides` : 'media'}</span>)
               : post.image_prompt ? <span style={{ fontSize: '9px', color: 'var(--text-subtle)' }}>🎨 prompt ready</span> : null}
             {post.note_id ? <button onClick={e => { e.stopPropagation(); openLinkedNote(post.note_id!) }} title={post.quote ? post.quote.label : 'Open the linked draft in Notes'} style={{ fontSize: '9px', fontWeight: 800, padding: '3px 8px', borderRadius: '10px', background: `${accentColor}18`, color: ink(accentColor), border: 'none', cursor: 'pointer', fontFamily: 'inherit' }}>{post.quote ? `📝 From Note #${post.note_id} →` : '📄 Draft note →'}</button> : null}
           </div>
@@ -1037,9 +1079,46 @@ export function PostCard({ post, accentColor, onApprove, approving, approveNote,
       {open && (
         <div style={{ padding: '0 14px 14px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
           <CardOps post={post} due={due} accent={accentColor} onChanged={onChanged} />
+          {/* Dec 9: WHAT TO MAKE — the format and every piece it needs, in one box at the top. */}
+          {(fmt === 'broll' || fmt === 'carousel') && (
+            <div style={{ border: `2px solid ${accentColor}`, borderRadius: '12px', padding: '12px 14px', background: `${accentColor}0d`, display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              {fmt === 'broll' ? (<>
+                <p style={{ margin: 0, fontSize: '13px', fontWeight: 900, color: 'var(--text)' }}>🎞 B-roll reel: you don’t talk</p>
+                <p style={{ margin: 0, fontSize: '12px', color: 'var(--text-muted)', lineHeight: 1.5 }}>Film one quiet shot (or stack 2–3), put the on-screen line below over it, add a sound, post with the caption.</p>
+                {filmNote && <p style={{ margin: 0, fontSize: '12px', color: 'var(--text)', lineHeight: 1.5 }}><b>The plan says:</b> {filmNote}</p>}
+                <p style={{ margin: '2px 0 0', fontSize: '10px', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--text-subtle)' }}>Suggested shots from your b-roll kit</p>
+                <ol style={{ margin: 0, paddingLeft: '18px', display: 'flex', flexDirection: 'column', gap: '5px' }}>
+                  {suggestShots(`${post.onscreen_text ?? ''} ${post.description ?? ''} ${post.title}`).map(sh => (
+                    <li key={sh.id} style={{ fontSize: '12px', color: 'var(--text)', lineHeight: 1.45 }}><b>{sh.name}.</b> <span style={{ color: 'var(--text-muted)' }}>{sh.how}</span></li>
+                  ))}
+                </ol>
+                <p style={{ margin: 0, fontSize: '10px', color: 'var(--text-subtle)' }}>Hands, objects, your back: never the kids’ faces.</p>
+              </>) : (<>
+                <p style={{ margin: 0, fontSize: '13px', fontWeight: 900, color: 'var(--text)' }}>🖼 Carousel: {slideLines.length > 1 ? `${slideLines.length} slides` : `${slidesWanted} slides`} to design</p>
+                {filmNote && <p style={{ margin: 0, fontSize: '12px', color: 'var(--text-muted)', lineHeight: 1.5 }}><b>Look:</b> {filmNote}</p>}
+                {slideLines.length > 1 ? (
+                  <ol style={{ margin: 0, paddingLeft: '20px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                    {slideLines.map((l, i) => (
+                      <li key={i} style={{ fontSize: '12px', color: 'var(--text)', lineHeight: 1.45 }}>
+                        <span style={{ display: 'flex', gap: '8px', alignItems: 'flex-start', justifyContent: 'space-between' }}><span>{i === 0 ? <b>{l}</b> : l}{i === 0 && <span style={{ color: 'var(--text-subtle)', fontSize: '10px' }}> (hook)</span>}</span><SectionCopy text={l} /></span>
+                      </li>
+                    ))}
+                  </ol>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                    <p style={{ margin: 0, fontSize: '12px', fontWeight: 700, color: '#C0392B' }}>⚠ Only the hook is written. The other slides aren’t yet.</p>
+                    <button onClick={writeSlides} disabled={writingSlides} style={{ alignSelf: 'flex-start', display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '8px 14px', borderRadius: '999px', border: 'none', background: accentColor, color: '#fff', fontWeight: 800, fontSize: '12px', cursor: writingSlides ? 'default' : 'pointer', opacity: writingSlides ? 0.7 : 1 }}>
+                      {writingSlides ? <><RefreshCw size={12} style={{ animation: 'spin 1s linear infinite' }} /> Writing {slidesWanted} slides…</> : <>✍️ Write all {slidesWanted} slides</>}
+                    </button>
+                    {slidesErr && <p style={{ margin: 0, fontSize: '11px', color: '#E05252' }}>{slidesErr}</p>}
+                  </div>
+                )}
+              </>)}
+            </div>
+          )}
           {/* THE HOOK FIRST: every post has an on-screen hook (the line that opens the gap). Click it to edit. */}
-          <EditableSection postId={post.id} field="onscreen_text" value={post.onscreen_text ?? ''} accent={accentColor} frame={(post.onscreen_text ?? '').trim() ? 'hook' : 'warn'} big={post.type !== 'carousel'} learn onSaved={sectionSaved}
-            label={post.type === 'carousel' ? '📱 On-screen · slides (one per line, first line = the hook)' : '📱 On-screen hook'}
+          <EditableSection postId={post.id} field="onscreen_text" value={post.onscreen_text ?? ''} accent={accentColor} frame={(post.onscreen_text ?? '').trim() ? 'hook' : 'warn'} big={fmt !== 'carousel'} learn onSaved={sectionSaved}
+            label={fmt === 'carousel' ? '📱 On-screen · slides (one per line, first line = the hook)' : fmt === 'broll' ? '📱 On-screen line · goes over the b-roll' : '📱 On-screen hook'}
             placeholder="⚠ No on-screen hook yet. Every post needs one. Click to write it.">
             <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
               {!(post.onscreen_text ?? '').trim() && <button onClick={() => fixThis('hook')} disabled={!!fixing} style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '6px 12px', borderRadius: '999px', border: 'none', background: '#E05252', color: '#fff', fontWeight: 800, fontSize: '11px', cursor: 'pointer' }}>
@@ -1096,9 +1175,13 @@ export function PostCard({ post, accentColor, onApprove, approving, approveNote,
                   </div>
                 </div>
               )}
-              {(isVideoPost || (post.script ?? '').trim()) && (
+              {((isVideoPost && fmt !== 'broll' && fmt !== 'carousel') || (post.script ?? '').trim()) && (
                 <EditableSection postId={post.id} field="script" value={post.script ?? ''} accent={accentColor} learn onSaved={sectionSaved}
-                  label="🎬 Script · what you say on camera (does not post)" placeholder="No script yet. Click to write one, or ask Cap." />
+                  label={fmt === 'broll' ? '🎙 Voiceover · optional, only if you speak over it (does not post)' : '🎬 Script · only the words you say (does not post)'} placeholder="No script yet. Click to write one, or ask Cap." />
+              )}
+              {(post.direction ?? '').trim() && (
+                <EditableSection postId={post.id} field="direction" value={post.direction ?? ''} accent={accentColor} proofread={false} copyable={false} onSaved={sectionSaved}
+                  label="🎥 Director notes · shots, overlays, how to film (not said, not posted)" />
               )}
 
               {/* 🎬 Shoot plan — saved from Content Day's "Plan this shoot", collapsed so the card stays short */}
@@ -1215,7 +1298,15 @@ export function PostCard({ post, accentColor, onApprove, approving, approveNote,
 
           {/* Visual: carousel gallery or prompt */}
           {gallery.length > 0 ? (
-            <div>
+            <div style={post.media_role === 'inspo' ? { opacity: 0.85 } : undefined}>
+              {/* Dec 9: say whether the attached media posts, or is only a reference. */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', marginBottom: '6px' }}>
+                <span style={{ fontSize: '11px', fontWeight: 800, color: post.media_role ? 'var(--text-muted)' : '#C47A1A' }}>
+                  {post.media_role === 'inspo' ? '💡 Inspo only: this doesn’t post' : post.media_role === 'post' ? '📎 This posts with the card' : `❓ Does ${gallery.length > 1 ? 'this media' : 'this image'} post, or is it inspo?`}
+                </span>
+                <button onClick={() => setMediaRole('post')} aria-pressed={post.media_role === 'post'} style={{ padding: '3px 10px', borderRadius: '999px', border: `1px solid ${post.media_role === 'post' ? '#3DAA7C' : 'var(--border)'}`, background: post.media_role === 'post' ? 'rgba(61,170,124,0.12)' : 'transparent', color: post.media_role === 'post' ? '#2E8B60' : 'var(--text-muted)', fontWeight: 700, fontSize: '10px', cursor: 'pointer' }}>It posts</button>
+                <button onClick={() => setMediaRole('inspo')} aria-pressed={post.media_role === 'inspo'} style={{ padding: '3px 10px', borderRadius: '999px', border: `1px solid ${post.media_role === 'inspo' ? 'var(--purple)' : 'var(--border)'}`, background: post.media_role === 'inspo' ? 'var(--purple-light)' : 'transparent', color: post.media_role === 'inspo' ? 'var(--purple)' : 'var(--text-muted)', fontWeight: 700, fontSize: '10px', cursor: 'pointer' }}>Just inspo</button>
+              </div>
               {gallery.length > 1 && (
                 <p style={{ fontSize: '9px', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.07em', color: 'var(--text-subtle)', marginBottom: '6px' }}>Carousel · {gallery.length} slides (drag order with ◀ ▶)</p>
               )}
@@ -1357,6 +1448,19 @@ export function PostCard({ post, accentColor, onApprove, approving, approveNote,
                   Approved. Copy the post above, publish it on the platform yourself, then mark it posted below.
                 </p>
               )}
+              {/* Dec 9: changed your mind, or approved it by accident? Both stay one tap away. */}
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                {isApproved && (
+                  <button onClick={unapprove} disabled={unapproving}
+                    style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '5px', padding: '9px 12px', borderRadius: '10px', border: '1px solid var(--border)', background: 'transparent', color: 'var(--text-muted)', fontWeight: 700, fontSize: '12px', cursor: 'pointer', opacity: unapproving ? 0.6 : 1 }}>
+                    {unapproving ? <RefreshCw size={12} style={{ animation: 'spin 1s linear infinite' }} /> : '↩'} Undo approval
+                  </button>
+                )}
+                <button onClick={() => setShowDecline(v => !v)}
+                  style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '5px', padding: '9px 12px', borderRadius: '10px', border: '1px solid #E05252', background: showDecline ? 'rgba(224,82,82,0.08)' : 'transparent', color: '#E05252', fontWeight: 700, fontSize: '12px', cursor: 'pointer' }}>
+                  <X size={13} /> Decline
+                </button>
+              </div>
               <button onClick={markPosted} disabled={marking}
                 style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', padding: '11px', borderRadius: '10px', border: 'none', background: '#3DAA7C', color: '#fff', fontWeight: 800, fontSize: '13px', cursor: 'pointer', opacity: marking ? 0.7 : 1 }}>
                 {marking ? <><RefreshCw size={13} style={{ animation: 'spin 1s linear infinite' }} /> Archiving…</> : <>📤 I posted this — archive it</>}
@@ -1370,7 +1474,7 @@ export function PostCard({ post, accentColor, onApprove, approving, approveNote,
           {(() => {
             const slideLines = (post.onscreen_text ?? '').split('\n').map(l => l.replace(/^\s*Slide\s*\d+\s*[:.\-–]\s*/i, '').trim()).filter(Boolean)
             const isCarousel = slideLines.length >= 2
-            const imgs = (post.media_urls?.length ? post.media_urls : (post.media_url ? [post.media_url] : []))
+            const imgs = post.media_role === 'inspo' ? [] : (post.media_urls?.length ? post.media_urls : (post.media_url ? [post.media_url] : []))
               .filter(u => !/\.(mp4|mov|webm|m4v)(\?|$)/i.test(u))
             const exportCsv = async () => {
               const base = post.title.replace(/[^a-z0-9]+/gi, '-').toLowerCase().slice(0, 40) || 'post'
