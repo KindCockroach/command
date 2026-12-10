@@ -3,6 +3,7 @@ import fs from 'fs'
 import path from 'path'
 import { stripBannedHashtags } from './hashtags'
 import { tagCharacters, setCardCharacters } from './characters'
+import { normPlatform } from './platformName'
 
 // DB_PATH env var lets Railway Volume override the default local path
 const DB_PATH = process.env.DB_PATH ?? path.join(process.cwd(), 'data', 'db.json')
@@ -1652,7 +1653,38 @@ export function readDb(): Db {
   return db
 }
 
+// Dec 10: ONE caption per card, wherever it shows. A card used to keep two: its own caption
+// (description, read by Accounts, Make, the calendar…) and one per platform (the card's
+// "Captions and posting" boxes, where Ed and Pod write). They drifted apart, so a caption showed
+// in one place and was missing in another. Now the card's caption IS its main platform's caption
+// (the account's own platform), on every save:
+//   main platform has a caption → the card's caption is that text;
+//   it doesn't → the card's caption (or, failing that, another platform's) fills it. Filled this way
+//   on a card with no footage yet, it's marked pre-film, so her footage still rewrites it.
+// Other platforms keep their own adapted captions; an empty one shows the card's caption.
+function mainPlatformOf(db: Db, c: ContentPiece): string {
+  const acct = c.account_id ? (db.brand_accounts ?? []).find(a => a.id === c.account_id) : null
+  return normPlatform(acct?.platform ?? '') || normPlatform(c.platforms?.[0] ?? '') || ''
+}
+export function syncCardCaptions(db: Db) {
+  const now = new Date().toISOString()
+  for (const c of db.content ?? []) {
+    const posts = c.platform_posts ?? []
+    const main = mainPlatformOf(db, c)
+    const mp = main ? posts.find(p => p.platform === main) : undefined
+    if (mp?.caption?.trim()) { if (c.description !== mp.caption) c.description = mp.caption; continue }
+    const text = (c.description ?? '').trim() ? c.description! : (posts.find(p => p.caption?.trim())?.caption ?? '')
+    if (!text.trim()) continue
+    if (c.description !== text) c.description = text
+    if (!main) continue
+    const hasMedia = !!(c.media_url || c.media_urls?.length)
+    if (mp) { mp.caption = text; mp.updated_at = now; if (!hasMedia && !mp.written_by) mp.prefilm = true }
+    else c.platform_posts = [...posts, { platform: main, caption: text, status: 'draft', updated_at: now, ...(hasMedia ? {} : { prefilm: true }) }]
+  }
+}
+
 export function writeDb(db: Db) {
+  syncCardCaptions(db)
   ensureDir()
   fs.writeFileSync(DB_PATH, JSON.stringify(db, null, 2))
 }
@@ -2308,7 +2340,7 @@ export function createContent(data: Partial<ContentPiece>): ContentPiece {
   return piece
 }
 
-export function updateContent(id: number, updates: Partial<ContentPiece>): ContentPiece | null {
+export function updateContent(id: number, updates: Partial<ContentPiece>, opts: { by?: 'mandi' } = {}): ContentPiece | null {
   const db = readDb()
   const idx = db.content.findIndex(c => c.id === id)
   if (idx === -1) return null
@@ -2326,9 +2358,24 @@ export function updateContent(id: number, updates: Partial<ContentPiece>): Conte
   // Characters: her own pick sticks; otherwise re-tag when the script or shoot plan changes.
   if (Array.isArray(updates.characters)) setCardCharacters(db, updated, updates.characters)
   else if ('script' in updates || 'shoot_plan' in updates || !updated.characters?.length) tagCharacters(db, updated)
+  // A new card caption is also its main platform's caption (writeDb would otherwise put the old
+  // platform text back). Typed by her → her words: no writer replaces them, footage included.
+  if (typeof updates.description === 'string' && updates.description !== db.content[idx].description) {
+    const main = mainPlatformOf(db, updated)
+    if (main) {
+      const posts = (updated.platform_posts ?? []).map(p => ({ ...p }))
+      let mp = posts.find(p => p.platform === main)
+      if (!mp && updated.description.trim()) { mp = { platform: main, caption: '', status: 'draft', updated_at: now }; posts.push(mp) }
+      if (mp && mp.status !== 'posted') {
+        mp.caption = updated.description; mp.updated_at = now
+        if (opts.by === 'mandi') { mp.written_by = 'mandi'; delete mp.prefilm; mp.ed = null }
+      }
+      updated.platform_posts = posts
+    }
+  }
   db.content[idx] = updated
   writeDb(db)
-  return updated
+  return db.content[idx]
 }
 
 export function deleteContent(id: number): boolean {

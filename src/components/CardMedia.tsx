@@ -219,7 +219,9 @@ function PlatformPosts({ view, setView, onChanged }: { view: View; setView: (v: 
       )}
       {view.platforms.map(pl => {
         const pp = view.platform_posts.find(p => p.platform === pl) ?? { platform: pl, caption: '', status: 'draft' as const }
-        const text = drafts[pl] ?? pp.caption
+        // Dec 10: one caption everywhere. An empty platform box shows the card's caption (saved to it on edit).
+        const fromCard = !pp.caption.trim() && !!view.description.trim()
+        const text = drafts[pl] ?? (fromCard ? view.description : pp.caption)
         return (
           <div key={pl} className="cm-plat">
             <div className="cm-row between">
@@ -244,10 +246,10 @@ function PlatformPosts({ view, setView, onChanged }: { view: View; setView: (v: 
             {pp.ed?.verdict === 'sent_back' && <ul className="cm-why-list">{pp.ed.reasons.map((r, i) => <li key={i}>{r}</li>)}</ul>}
             {(pp.ed?.notes?.length ?? 0) > 0 && <p className="cm-note">Cap noticed: {pp.ed!.notes!.join(' ')}</p>}
             <textarea value={text} rows={3} placeholder={`The ${pl} caption`} onChange={e => setDrafts(d => ({ ...d, [pl]: e.target.value }))}
-              onBlur={() => { if (drafts[pl] !== undefined && drafts[pl] !== pp.caption) save(pl, { caption: drafts[pl] }).then(ok => ok && setDrafts(d => { const n = { ...d }; delete n[pl]; return n })) }} />
+              onBlur={() => { if (drafts[pl] !== undefined && drafts[pl] !== (fromCard ? view.description : pp.caption)) save(pl, { caption: drafts[pl] }).then(ok => ok && setDrafts(d => { const n = { ...d }; delete n[pl]; return n })) }} />
             <div className="cm-row">
               <button type="button" className="cm-btn" disabled={!text.trim()} onClick={() => copy(pl, text)}>{copied === pl ? <><Check size={13} /> Copied</> : <><Copy size={13} /> Copy</>}</button>
-              {!text.trim() && view.description.trim() && <button type="button" className="cm-btn" onClick={() => save(pl, { caption: view.description })}>Use the card’s caption</button>}
+              {fromCard && drafts[pl] === undefined && <span className="cm-note">Same as the card’s caption. Edit it here to give {pl} its own.</span>}
               {pp.status === 'scheduled' && (
                 <label className="cm-when">For<input type="datetime-local" value={pp.scheduled_at ? (pp.scheduled_at.includes('T') ? pp.scheduled_at : `${pp.scheduled_at}T09:00`) : when} onChange={e => save(pl, { scheduled_at: e.target.value })} /></label>
               )}

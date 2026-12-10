@@ -29,22 +29,8 @@ export function effectiveUpload(u: UploadRecord | null | undefined): (UploadReco
 }
 
 // Platform names, tidied so 'IG', 'instagram' and 'Instagram Reels' are one row.
-export function normPlatform(p: string): string {
-  const s = (p || '').trim().toLowerCase()
-  if (!s) return ''
-  if (/insta|^ig\b|reel/.test(s)) return 'Instagram'
-  if (/tik ?tok/.test(s)) return 'TikTok'
-  if (/youtube|^yt\b|shorts/.test(s)) return 'YouTube'
-  if (/facebook|^fb\b/.test(s)) return 'Facebook'
-  if (/linkedin/.test(s)) return 'LinkedIn'
-  if (/pinterest/.test(s)) return 'Pinterest'
-  if (/threads/.test(s)) return 'Threads'
-  if (/medium/.test(s)) return 'Medium'
-  if (/substack/.test(s)) return 'Substack'
-  if (/podcast|spotify|apple/.test(s)) return 'Podcast'
-  if (/email|newsletter/.test(s)) return 'Email'
-  return p.trim().replace(/\b\w/g, c => c.toUpperCase())
-}
+export { normPlatform } from './platformName'
+import { normPlatform } from './platformName'
 
 // Where this card goes: its account's platform plus any platforms on the card.
 export function cardPlatforms(c: ContentPiece, acct?: BrandAccount | null): string[] {

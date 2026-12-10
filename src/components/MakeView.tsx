@@ -137,7 +137,6 @@ export default function MakeView({ posts, accounts, dates, resetIds, openId, onO
     const isBroll = makeFormat(p) === 'broll'
     const shots = isBroll ? suggestShots(`${p.onscreen_text ?? ''} ${captionOf(p)} ${p.title}`).map(sh => `Shot idea: ${sh.name}. ${sh.how}`) : []
     const visual = [whatToFilm(p), ...shots, p.direction?.trim() && `Director notes:\n${p.direction}`, p.frame_plan?.trim() && p.frame_plan.slice(0, 600), p.image_prompt?.trim() && `Image idea: ${p.image_prompt}`, p.cover_note && `Cover: ${p.cover_note}`].filter(Boolean) as string[]
-    const caps = (p.platform_posts ?? []).filter(x => x.caption.trim())
     const miss = missingOf(p)
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: '11px', padding: '14px', marginTop: '8px', borderRadius: '14px', background: 'var(--surface-raised, rgba(124,77,219,0.04))', border: '1px solid var(--border)' }}>
@@ -146,21 +145,10 @@ export default function MakeView({ posts, accounts, dates, resetIds, openId, onO
         <Section k="Song"><MusicLine p={p} compact onSaved={onSaved} /></Section>
         <Section k="On-screen hook">{p.onscreen_text?.trim() ? <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}><p style={{ fontWeight: 800, fontSize: '16px' }}>{p.onscreen_text}</p><CopyBtn t={p.onscreen_text} k={`h${p.id}`} /></div> : none}</Section>
         {(p.script ?? '').trim() && <Section k={isBroll ? 'Voiceover (optional)' : 'Script · the words you say'}><div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}><p style={{ whiteSpace: 'pre-wrap' }}>{p.script}</p><CopyBtn t={p.script!} k={`s${p.id}`} /></div></Section>}
-        <Section k={caps.length > 1 ? 'Captions' : 'Caption + call to action'}>
-          {caps.length ? caps.map(x => (
-            <div key={x.platform} style={{ marginBottom: 8 }}>
-              <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 2 }}>
-                <span style={{ fontSize: '12px', fontWeight: 800, color: 'var(--text-muted)' }}>{x.platform}{x.prefilm ? ' · written from the plan (your footage rewrites it)' : ''}</span>
-                <CopyBtn t={x.caption} k={`c${p.id}${x.platform}`} />
-              </div>
-              <p style={{ whiteSpace: 'pre-wrap' }}>{x.caption}</p>
-            </div>
-          )) : (p.description ?? '').trim() ? <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}><p style={{ whiteSpace: 'pre-wrap' }}>{p.description}</p><CopyBtn t={p.description} k={`d${p.id}`} /></div> : none}
-          {(p.hashtags ?? '').trim() && <p style={{ fontSize: '13px', color: 'var(--purple)', marginTop: 4 }}>{p.hashtags}</p>}
-        </Section>
+        {/* Dec 10: Content Day is scripts for filming. Captions live on the card (Accounts, calendar). */}
         {/* Dec 4: upload here. It attaches to this same card (Accounts and the calendar show it too). */}
         <Section k="Upload">{hasVideo(p) ? <span style={{ color: '#2E8B60', fontWeight: 700 }}>Footage is on the card ✓</span> : <span style={{ color: 'var(--text-muted)' }}>Drop your footage or photos below.</span>}</Section>
-        <CardMedia contentId={p.id} onChanged={onReload} />
+        <CardMedia contentId={p.id} onChanged={onReload} showPlatforms={false} />
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
           {canFilm(p) && <button style={{ ...btn, border: 0, background: 'var(--purple)', color: '#fff' }} onClick={() => onFilm(p)}><Clapperboard size={13} /> Film it (director’s chair)</button>}
           {miss.includes('caption') && (

@@ -51,7 +51,7 @@ export async function PATCH(req: NextRequest) {
   }
   // Dec 8 · Decision 3: a card she filled in herself (her script, caption or hook) is one she asked for.
   if (['script', 'description', 'onscreen_text'].some(k => typeof updates[k] === 'string' && updates[k].trim())) updates.mandi_requested = true
-  const updated = updateContent(Number(id), updates)
+  const updated = updateContent(Number(id), updates, { by: 'mandi' })
   if (!updated) return NextResponse.json({ error: 'not found' }, { status: 404 })
   return NextResponse.json(sweep === true ? { ...updated, fixes } : updated)
 }

@@ -573,7 +573,6 @@ export default function ContentDay() {
         </div>
         {p.onscreen_text && <div><p style={label}>On-screen</p><p style={{ fontSize: '16px', fontWeight: 800 }}>{p.onscreen_text}</p></div>}
         <MusicLine p={p} onSaved={r => setPosts(ps => ps.map(x => x.id === p.id ? r : x))} />
-        {(p.description ?? '').trim() && <div><p style={label}>Caption</p><p style={{ fontSize: '14px', lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>{p.description}</p></div>}
         {(p.hashtags ?? '').trim() && <p style={{ fontSize: '13px', color: 'var(--purple)' }}>{p.hashtags}</p>}
         <div>
           <p style={label}>Characters</p>
