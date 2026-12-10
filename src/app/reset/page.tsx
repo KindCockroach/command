@@ -92,13 +92,13 @@ export default function ResetPage() {
           </div>
           <p className="lead">You&rsquo;ve spent your entire life learning how to be a person other people like.</p>
           <p className="one">But have you tried unplugging and plugging yourself back in?</p>
-          <RegisterButton />
         </div>
       </section>
 
       <section className="promise">
         <div className="wrap">
           <p className="just">You&rsquo;re due for a reset.</p>
+          <RegisterButton />
           <h2>The Reset</h2>
           <p>Save the date for a guided hour to step back into yourself.</p>
           <p className="forgive">Forgive me now.</p>
