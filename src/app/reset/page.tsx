@@ -100,9 +100,11 @@ export default function ResetPage() {
           <p className="just">You&rsquo;re due for a reset.</p>
           <RegisterButton />
           <h2>The Reset</h2>
-          <p>Save the date for a guided hour to step back into yourself.</p>
-          <p className="forgive">Forgive me now.</p>
-          <p>Leave with a quieter mind, a little more patience, and one less to-do in your head.</p>
+          <p className="sub">One guided hour to step back into yourself.</p>
+          <p>Forgive me for yet another invite, but this one is different because it isn&rsquo;t time that you will share with me or anyone else.</p>
+          <p>Show up ready for bed, with your camera off, for guided &ldquo;me time.&rdquo;</p>
+          <p>Leave with a quieter mind, a little more patience, and the most important &ldquo;to-do&rdquo; checked off.</p>
+          <p className="just">Caring for the woman who carries it all for everyone else.</p>
         </div>
       </section>
 
@@ -167,7 +169,8 @@ const css = `
 .rs .promise .beat { padding:0 0 8px; }
 .rs .choices { padding-bottom:28px; }
 .rs .promise { padding-top:28px; }
-.rs .promise .forgive { margin-top:34px !important; }
+.rs .promise .sub { margin:0 0 26px; }
+.rs .promise .just { margin-top:26px !important; }
 .rs .buy { white-space:nowrap; }
 /* Everything centered, to match the header */
 .rs .card { text-align:center; }
