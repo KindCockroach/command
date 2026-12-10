@@ -14,8 +14,14 @@ type Part = { text: string; prompt?: boolean }
 const TAG = 'hook-templates'
 const BRACKET = /\[([^\]]+)\]/g
 
-export const templatesFrom = (body: string): string[] =>
-  body.split('\n').map(l => l.trim().replace(/^(\d+[.)]|[-*•])\s*/, '')).filter(l => /\[[^\]]+\]/.test(l) && !/^filled example/i.test(l))
+// If the note numbers or bullets its templates, only those lines count (so an intro sentence that mentions
+// a [bracket] isn't mistaken for a template). Otherwise any line with a [prompt] counts.
+const LIST = /^(\d+[.)]|[-*•])\s+/
+export const templatesFrom = (body: string): string[] => {
+  const lines = body.split('\n').map(l => l.trim())
+  const listed = lines.filter(l => LIST.test(l))
+  return (listed.length ? listed : lines).map(l => l.replace(LIST, '')).filter(l => /\[[^\]]+\]/.test(l) && !/^filled example/i.test(l))
+}
 
 const partsOf = (t: string): Part[] => {
   const out: Part[] = []
