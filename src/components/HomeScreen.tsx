@@ -2,7 +2,6 @@
 import { useState, useEffect } from 'react'
 import { Settings2, X, ChevronUp, ChevronDown, Check } from 'lucide-react'
 import DailyCommand from './DailyCommand'
-import CommanderChat from './CommanderChat'
 import CommanderOrders from './CommanderOrders'
 import CommandQueue from './CommandQueue'
 import GoalsPace from './GoalsPace'
@@ -27,7 +26,6 @@ const WIDGETS: { id: string; label: string; emoji: string; render: () => React.R
   { id: 'shipnext',   label: 'Ship This Next',  emoji: '🚀', render: () => <ShipThisNext /> },
   { id: 'activity',   label: 'Activity',        emoji: '🫀', render: () => <ActivityFeed /> },
   { id: 'queue',      label: 'Work Queue',      emoji: '✅', render: () => <CommandQueue /> },
-  { id: 'commander',  label: 'The Commander',   emoji: '⚡', render: () => <CommanderChat /> },
   { id: 'research',   label: 'Research Brief',  emoji: '🔬', render: () => <ResearchBrief /> },
   { id: 'goalspace',  label: 'Goals & Pace',    emoji: '🎯', render: () => <GoalsPace /> },
   { id: 'command',    label: 'Daily Command',   emoji: '⚡', render: () => <DailyCommand /> },
@@ -43,7 +41,7 @@ const WIDGETS: { id: string; label: string; emoji: string; render: () => React.R
 ]
 
 const STORAGE_KEY = 'rise-home-widgets-v1'
-const DEFAULT_LAYOUT = ['yourmove', 'shipnext', 'activity', 'commander', 'research', 'goalspace', 'queue']   // Your Move → Ship This Next → Activity → Commander → Briefing → Goals → (Work Queue tucked last)
+const DEFAULT_LAYOUT = ['yourmove', 'shipnext', 'activity', 'research', 'goalspace', 'queue']   // Your Move → Ship This Next → Activity → Briefing → Goals → (Work Queue tucked last)
 
 // The customizable homescreen: pick which widgets show and in what order,
 // so Daily Command bends to the current focus (launch mode, research season…).
@@ -59,10 +57,10 @@ export default function HomeScreen() {
         const parsed = JSON.parse(saved)
         if (Array.isArray(parsed) && parsed.length) {
           let ids = parsed.filter((id: string) => WIDGETS.some(w => w.id === id))
-          // one-time v2: the new home — Commander, Daily Briefing, Goals & Pace —
+          // one-time v2: the new home — Daily Briefing, Goals & Pace —
           // and retire the old Daily Command widget (on-fire) she no longer wants.
           if (!localStorage.getItem('rise-home-v2')) {
-            const want = ['commander', 'research', 'goalspace']
+            const want = ['research', 'goalspace']
             const extras = ids.filter(id => id !== 'command' && !want.includes(id))
             ids = [...want, ...extras]
             localStorage.setItem('rise-home-v2', '1')
@@ -104,7 +102,7 @@ export default function HomeScreen() {
             localStorage.setItem('rise-home-v7', '1')
             localStorage.setItem(STORAGE_KEY, JSON.stringify(ids))
           }
-          // 12-11: the Her widget (v8) is gone; her chat lives in Agents › Talk. Saved layouts
+          // 12-11: the Her (v8) and Commander widgets are gone; those chats live in Agents › Talk. Saved layouts
           // drop it on their own, because ids not in WIDGETS are filtered out above.
           setLayout(ids)
         }
