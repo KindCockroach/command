@@ -12,6 +12,7 @@ import { openHandoff, AGENT_LABEL } from './handoffs'
 import { noSkill } from './skills'
 import { cut } from './jsonkit'
 import { getPlanConfig } from './plan'
+import { openSeriesScript } from './seriesSkits'
 
 const nowIso = () => new Date().toISOString()
 const MAX_PER_REPORT = 2
@@ -102,7 +103,10 @@ export function decideIdea(id: string, answer: 'yes' | 'no', reason?: string): A
   if (i.status === 'yes' || i.status === 'no') return { error: 'You already answered this one.' }
   const who = AGENT_LABEL[i.from as keyof typeof AGENT_LABEL] ?? i.from
   const now = nowIso()
-  if (answer === 'yes') {
+  if (answer === 'yes' && i.skit) {   // 12-11: a scenario for a series goes straight to Ed, her note with it
+    const h = openSeriesScript({ ...i.skit, scenario: cut(`${i.skit.scenario}${reason ? ` (Mandi added: ${reason})` : ''}`, 600) })
+    Object.assign(i, { status: 'yes', routed_to: 'cap', handoff_id: h.id, reason: reason ? cut(reason, 400) : null, decided_at: now, updated_at: now })
+  } else if (answer === 'yes') {
     const to: 'cap' | 'biz' = i.from === 'biz' || i.from === 'fin' ? 'biz' : 'cap'
     const h = openHandoff({ kind: 'piece', from: 'commander', to, what: cut(`${who}’s idea (Mandi said yes): ${i.text}`, 300), note: `This is ${who}’s idea, not Mandi’s words. Mandi said yes.\nWhy ${who} suggested it: ${i.why ?? '(no reason given)'}${reason ? `\nMandi added: ${reason}` : ''}` })
     if (to === 'biz') noSkill('biz', i.text)

@@ -12,7 +12,7 @@ const nowIso = () => new Date().toISOString()
 
 // Handoffs an agent picks up by itself. If one of these is still open after this long,
 // the run died (a restart, a timeout) and it shows as stuck with a retry.
-export const AUTO_KINDS: HandoffKind[] = ['footage_in', 'write', 'review', 'ed_check', 'rewrite', 'her_note', 'winners_in', 'film_now', 'email_write', 'email_review', 'email_rewrite', 'sweep', 'story', 'longform_write', 'longform_check', 'substack_series', 'substack_outline', 'story_find', 'interview_prep', 'interview_shape', 'card_fix', 'notes_mine', 'capacity_trim', 'trend_pick', 'script_rewrite', 'fill_gap', 'realign', 'cap_steer']
+export const AUTO_KINDS: HandoffKind[] = ['footage_in', 'write', 'review', 'ed_check', 'rewrite', 'her_note', 'winners_in', 'film_now', 'email_write', 'email_review', 'email_rewrite', 'sweep', 'story', 'longform_write', 'longform_check', 'substack_series', 'substack_outline', 'story_find', 'interview_prep', 'interview_shape', 'card_fix', 'notes_mine', 'capacity_trim', 'trend_pick', 'script_rewrite', 'fill_gap', 'realign', 'cap_steer', 'series_script']
 // Does code actually run this handoff? The ONLY honest answer to "who picks it up". A kind/agent pair
 // with no runner is a gap: the health check flags it within a day, by name, instead of promising a pickup.
 // Biz isn't built yet (12-10): a piece for Biz used to sit open forever ("Gap: nothing in RISE runs this").
@@ -63,7 +63,7 @@ let seq = 0
 export function openHandoff(data: {
   kind: HandoffKind; from: HandoffAgent; to: HandoffAgent; what: string
   content_id?: number | null; ref?: HandoffRef | null; account_id?: string | null; note?: string
-  parent_id?: string | null; thread_id?: string | null; calendar_item_id?: string | null
+  parent_id?: string | null; thread_id?: string | null; calendar_item_id?: string | null; skit?: Handoff['skit']
 }, opts: { log?: boolean } = {}): Handoff {
   const db = readDb()
   db.handoffs ??= []
@@ -73,6 +73,7 @@ export function openHandoff(data: {
     kind: data.kind, from: data.from, to: data.to, what: data.what.slice(0, 300),
     content_id: data.content_id ?? null, ref: data.ref ?? null, account_id: data.account_id ?? null,
     calendar_item_id: data.calendar_item_id ?? null, media_urls: [], missing: [], status: 'open',
+    ...(data.skit ? { skit: data.skit } : {}),
     ...(data.note ? { note: data.note.slice(0, 2000) } : {}),
     parent_id: data.parent_id ?? null, thread_id: data.thread_id ?? null, attempts: 0,
     created_at: now, updated_at: now,

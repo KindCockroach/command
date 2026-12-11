@@ -172,8 +172,8 @@ export function getApprovals(): { items: Approval[]; counts: Record<string, numb
   for (const i of (db.agent_ideas ?? []).filter(i => i.status === 'with_her' || i.status === 'with_commander')) {
     const who = AGENT_LABEL[i.from as keyof typeof AGENT_LABEL] ?? i.from
     items.push({ id: `idea:${i.id}`, source: 'idea', from: `${who} (its idea, not yours)`, view: 'command', at: i.created_at,
-      title: i.text, detail: i.why ? `Why: ${i.why}` : undefined,
-      actions: [{ label: 'Yes, hand it on', kind: 'post', url: '/api/ideas', method: 'PATCH', body: { id: i.id, answer: 'yes' }, primary: true }, { label: 'No…', kind: 'post', url: '/api/ideas', method: 'PATCH', body: { id: i.id, answer: 'no' }, reason: 'Why not? (goes to Notes with it)' }] })
+      title: i.text, detail: [i.skit && `For “${i.skit.series}”. Yes = Ed scripts it${i.skit.skip_approval ? ' and it goes straight to Content Day' : ''}.`, i.why && `Why: ${i.why}`].filter(Boolean).join(' ') || undefined,
+      actions: [{ label: i.skit ? 'Yes, script it' : 'Yes, hand it on', kind: 'post', url: '/api/ideas', method: 'PATCH', body: { id: i.id, answer: 'yes' }, primary: true }, { label: 'No…', kind: 'post', url: '/api/ideas', method: 'PATCH', body: { id: i.id, answer: 'no' }, reason: 'Why not? (goes to Notes with it)' }] })
   }
 
   // Questions Man sent back that only she can answer.

@@ -5,6 +5,7 @@ import { readDb, createNote } from './db'
 import { getProductsWithCadence, updateProduct, createProduct, type ProductBrand, type ProductKind, type ProductStatus } from './db'
 import { getPlans, editPlan, approvePlan, proposeWeekly, generateCalendar, removeCalendarItem } from './plan'
 import { rescheduleCard, setSeries, listSeries, openRealign, moveCardToAccount, setSeriesPurpose } from './cardOps'
+import { proposeSkits, writeHerSkits } from './seriesSkits'
 import { COMMANDER_TOOLS, type CommanderTool, type ToolResult, type ToolContext } from './commanderTools'
 
 type In = Record<string, unknown>
@@ -190,10 +191,41 @@ const capOwn: CommanderTool[] = [
       return { ok: true, summary: `Added campaign ${p.name}.` }
     },
   },
+  {
+    name: 'propose_skits',
+    description: 'Put YOUR scenarios for a skit series on Mandi\'s Home board as your ideas, one yes/no each. Use when she asks you for scenarios or ideas to approve before they are written. On her yes, Ed scripts that one to the template by himself. Needs the template saved in Notes first (create_note), then its note id.',
+    input_schema: { type: 'object', properties: {
+      series: { type: 'string', description: 'The series name; use the existing one if there is one (list_series).' }, account: { type: 'string' }, template_note_id: { type: 'integer' },
+      scenarios: { type: 'array', items: { type: 'object', properties: { text: { type: 'string', description: 'The present-day moment, specific, one line.' }, why: { type: 'string', description: 'The belief it stirs up, one line.' } }, required: ['text', 'why'] } },
+      skip_approval: { type: 'boolean', description: 'true ONLY when she said scripts skip approval and go straight to Content Day.' },
+    }, required: ['series', 'account', 'template_note_id', 'scenarios', 'skip_approval'] },
+    handler: (i: In) => {
+      const a = findAccount(i.account); if (!a) return fail(`No account “${str(i.account)}”.`)
+      const list = (Array.isArray(i.scenarios) ? i.scenarios : []).map(s => ({ text: str((s as In)?.text), why: str((s as In)?.why) })).filter(s => s.text)
+      if (!str(i.series) || !list.length) return fail('Send the series name and at least one scenario.')
+      const r = proposeSkits({ series: str(i.series), account_id: a.id, template_note_id: Number(i.template_note_id), skip_approval: i.skip_approval === true }, list)
+      return 'error' in r ? fail(r.error) : { ok: true, summary: `${r.added.length} scenario${r.added.length === 1 ? ' is' : 's are'} on your Home board as my ideas${r.skipped ? ` (${r.skipped} already there)` : ''}. Yes on one sends it to Ed${i.skip_approval === true ? ', then straight to Content Day' : ''}.` }
+    },
+  },
+  {
+    name: 'write_skits',
+    description: 'Have Ed script the scenarios MANDI named herself for a skit series (her own list needs no extra yes), one card each, to the template note. Never use it for scenarios you made up: those go through propose_skits.',
+    input_schema: { type: 'object', properties: {
+      series: { type: 'string' }, account: { type: 'string' }, template_note_id: { type: 'integer' }, scenarios: { type: 'array', items: { type: 'string' }, description: 'Her scenarios, in her words.' },
+      skip_approval: { type: 'boolean', description: 'true ONLY when she said scripts skip approval and go straight to Content Day.' },
+    }, required: ['series', 'account', 'template_note_id', 'scenarios', 'skip_approval'] },
+    handler: (i: In) => {
+      const a = findAccount(i.account); if (!a) return fail(`No account “${str(i.account)}”.`)
+      const list = (Array.isArray(i.scenarios) ? i.scenarios : []).map(str).filter(Boolean)
+      if (!str(i.series) || !list.length) return fail('Send the series name and at least one scenario.')
+      const r = writeHerSkits({ series: str(i.series), account_id: a.id, template_note_id: Number(i.template_note_id), skip_approval: i.skip_approval === true }, list)
+      return 'error' in r ? fail(r.error) : { ok: true, summary: `Ed is scripting ${r.opened.length} of your scenarios now${r.skipped ? ` (${r.skipped} already handed over)` : ''}, about a minute each. They land in ${i.skip_approval === true ? 'Content Day' : `${a.handle} for your approval`}.` }
+    },
+  },
 ]
 
-// Card read/edit tools shared with Man.
-const SHARED = ['get_card', 'list_cards', 'update_card', 'create_card']
+// Card read/edit and Notes tools shared with Man.
+const SHARED = ['get_card', 'list_cards', 'update_card', 'create_card', 'create_note', 'search_notes', 'get_note']
 export const CAP_TOOLS: CommanderTool[] = [...COMMANDER_TOOLS.filter(t => SHARED.includes(t.name)), ...capOwn]
 export const capToolDefinitions = () => CAP_TOOLS.map(({ name, description, input_schema }) => ({ name, description, input_schema }))
 export const capToolList = () => CAP_TOOLS.map(t => `- ${t.name}: ${t.description}`).join('\n')

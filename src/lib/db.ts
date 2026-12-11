@@ -192,6 +192,7 @@ export type HandoffKind =
   | 'review'          // Ed / Pod → Cap: drafts are in, confirm + schedule or send back
   | 'rewrite'         // Cap sent a draft back → the writer fixes exactly what Cap named
   | 'script_rewrite'  // B4: Mandi asked for a new script on Content Day → Cap briefs Ed → back in the deck
+  | 'series_script'   // 12-11: one scenario in a series → Ed scripts it to her template (lib/seriesSkits.ts)
   | 'fill_gap'        // B4: Mandi declined a card on Content Day → Cap refills the empty slot
   | 'ed_check'        // OLD (before Nov 22, when Ed checked Cap's drafts); runs as a Cap review now
   | 'film_now'        // Her let Mandi film an idea right now → Cap puts it on Content Day and adjusts the plan
@@ -237,6 +238,7 @@ export type Handoff = {
   missing: HandoffMissing[]         // footage_in: what the card still needs, when it was written
   status: 'open' | 'done' | 'failed'
   note?: string                     // optional: what changed from the plan (footage_in), or the reason (rewrite)
+  skit?: import('./seriesSkits').SkitJob | null   // series_script: the scenario, template and where it lands
   receipt?: string | null           // what was produced, in one or two plain lines
   receipt_refs?: HandoffRef[]       // the records produced (cards, notes, reviews, …)
   error?: string | null             // why it failed
@@ -952,6 +954,7 @@ export type AgentIdea = {
   routed_to?: 'cap' | 'biz' | null
   handoff_id?: string | null
   note_id?: number | null    // the killed-pile note on a no
+  skit?: import('./seriesSkits').SkitJob | null   // 12-11: a scenario for a series: yes → Ed scripts it
   reason?: string | null     // her reason on a no
   decided_at?: string | null
   created_at: string

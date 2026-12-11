@@ -51,6 +51,7 @@ export async function runHandoff(id: string): Promise<{ ok: boolean; error?: str
       case 'capacity_trim': await (await import('./capacity')).runCapacityTrim(h); break
       case 'trend_pick': await (await import('./trendPick')).runTrendPick(h); break
       case 'script_rewrite': await (await import('./contentDayActions')).runScriptRewrite(h); break
+      case 'series_script': await (await import('./seriesSkits')).runSeriesScript(h); break
       case 'fill_gap': await (await import('./contentDayActions')).runFillGap(h); break
       case 'cap_steer': await (await import('./capCampaign')).runCapSteer(h); break   // Dec 8 · Cap 6: steer the week toward the goals
       case 'realign': await (await import('./cardOps')).runRealign(h); break

@@ -66,6 +66,7 @@ export async function talkToCap(itemId: string, text: string, focus?: { id: numb
   if (said.length > SAY_MAX) return { error: `That’s ${said.length.toLocaleString()} characters, over the ${SAY_MAX.toLocaleString()} limit. Nothing was sent: split it into two messages.` }
   if (itemId === CAP_GENERAL) return talkToCapGeneral(said, focus)
   if (itemId === DAR_HOME) return talkToDarHome(said)
+  if (itemId === 'agent:cap') return talkToCapGeneral(said, focus, 'agent:cap')   // 12-11: Cap's chat in Agents has the same hands as everywhere else
   if (itemId.startsWith('agent:')) return talkToAgent(itemId.slice('agent:'.length), said)
   const item =getApprovals().items.find(i => i.id === itemId) ?? emailItem(itemId)
   if (!item) return { error: 'That item isn’t waiting on you any more.' }
@@ -169,8 +170,8 @@ function cardKind(p: ContentPiece): string {
 // Dec 4: Cap has hands here (Home chat and the floating bubble): he reschedules, moves cards between
 // accounts, groups series, matches a card to its final, changes frequency, edits campaigns and fills the
 // calendar (lib/capTools.ts). `focus` = the card she has open right now, so "this one" means that card.
-async function talkToCapGeneral(said: string, focus?: { id: number; where?: string } | null): Promise<{ turns: ChatTurn[] } | { error: string }> {
-  push(CAP_GENERAL, { role: 'mandi', text: said, at: nowIso() })
+async function talkToCapGeneral(said: string, focus?: { id: number; where?: string } | null, thread = CAP_GENERAL): Promise<{ turns: ChatTurn[] } | { error: string }> {
+  push(thread, { role: 'mandi', text: said, at: nowIso() })
   const db = readDb()
   const today = nowIso().slice(0, 10)
   const in14 = new Date(Date.now() + 14 * 864e5).toISOString().slice(0, 10)
@@ -198,7 +199,7 @@ async function talkToCapGeneral(said: string, focus?: { id: number; where?: stri
   const fc = focus?.id ? content.get(Number(focus.id)) : undefined
   const focusLine = fc ? `- card #${fc.id} · ${acctOf.get(fc.account_id ?? '') ?? fc.account_id ?? 'no account'} · ${cut(fc.title ?? '', 90)} · ${fc.status}${cardKind(fc)} · ${scheduled.has(fc.id) ? 'on the calendar ' + scheduled.get(fc.id) : 'not on the calendar'}${fc.series?.name ? ` · series “${fc.series.name}” part ${fc.series.part ?? '?'}` : ''}${focus?.where ? ` · open in ${focus.where}` : ''}\n  On-screen: ${cut(fc.onscreen_text ?? '', 160) || '(none)'}` : ''
   const facts = `TODAY: ${today}\n\n${focusLine ? `THE CARD SHE HAS OPEN RIGHT NOW ("this", "this one", "this post" = this card):\n${focusLine}\n\n` : ''}YOUR PLANS:\n${plans.join('\n') || '(none active)'}\n\nCALENDAR, NEXT 14 DAYS:\n${cal.join('\n') || '(empty)'}\n\nRESET PROMO POSTS COMING UP (next Reset ${nextResetDate() ?? 'not set'}):\n${resetPromos.join('\n') || '(none on the calendar yet)'}\n\nCARDS THAT MATCH HER WORDS:\n${found.join('\n') || '(none)'}\n\nWAITING ON HER YES:\n${waiting.join('\n') || '(nothing)'}`
-  const turns = shortenOld(getChat(CAP_GENERAL).slice(-12))
+  const turns = shortenOld(getChat(thread).slice(-12))
   const messages: { role: 'user' | 'assistant'; content: string }[] = []
   for (const t of turns) {
     const role = t.role === 'mandi' ? 'user' as const : 'assistant' as const
@@ -209,13 +210,15 @@ async function talkToCapGeneral(said: string, focus?: { id: number; where?: stri
   while (messages.length && messages[0].role !== 'user') messages.shift()
   let reply = ''
   try {
-    const r = await commanderAgent({ maxTokens: 4000, maxSteps: 10, messages, tools: capToolDefinitions(),
+    const r = await commanderAgent({ maxTokens: 10000, maxSteps: 12, messages, tools: capToolDefinitions(),
       runTool: (name, input) => runCapTool(name, input, { baseUrl: `http://127.0.0.1:${process.env.PORT || 3000}` }),
       system: `You are Cap, Mandi's campaign boss. ${ROLE_LINES.cap} You own the map: every account's plan and posting frequency, the calendar, series and campaigns. Mandi talks to you from her Home screen or the chat bubble while she makes content, uploads and spots things that don't line up.
 YOU HAVE HANDS. When she directs a change (move a post, put it on another account, group posts into a series, change how often an account posts, update or add a campaign, plan or fill the calendar, make the caption and on-screen text match what she actually filmed), DO IT with your tools in this turn, then tell her what the results confirmed. Don't send her somewhere else to do it. Only ask first when you can't tell which card or account she means, or when it would delete something.
 Never say something changed unless a tool result confirmed it. If a tool fails, say so plainly and what would fix it.
 When she says "this", "this one", "this post" or "the caption doesn't match", she means THE CARD SHE HAS OPEN (below), if there is one.
 When she drops a content idea (a hook, a format, a topic, a skit, a quote), save it with save_idea in her exact words and say it's in the bank. Notes are your bank. Don't put it on the calendar unless she asks.
+A SKIT SERIES: when she gives you a template, save it with create_note (her beats, in her order, cleaned up into a numbered list, nothing added). When she asks for scenarios to approve, put them on her board with propose_skits. Scenarios SHE named go to Ed with write_skits. Earlier messages in this chat count: if she asked for something and no result confirms it happened, do it now.
+There is no "later" for you: nothing runs after this reply except what a tool started. So never say "will do", "by tonight" or "I'll get that to you". Do it now and say it's done, or say plainly you can't.
 When she tells you she changed something while filming or editing (a new hook, a different ending, cut a part), use realign_card with her words as the note.
 Name cards as "card #123" (it becomes a button). Answer plainly and briefly (1–4 sentences, no lists unless she asks). Never invent numbers, dates or posts. Warm and direct.
 Your tools:
@@ -228,8 +231,8 @@ ${facts}` })
   } catch (e) {
     reply = `I couldn’t do that just now (${e instanceof Error ? e.message : 'no answer'}). Your note is saved here.`
   }
-  push(CAP_GENERAL, { role: 'cap', text: cut(reply || 'Got it.', 3000), at: nowIso() })
-  return { turns: getChat(CAP_GENERAL) }
+  push(thread, { role: 'cap', text: cut(reply || 'Got it.', 3000), at: nowIso() })
+  return { turns: getChat(thread) }
 }
 
 // ── Dar on Home (12-10) ───────────────────────────────────────────────────────────────────
@@ -274,7 +277,7 @@ async function talkToAgent(key: string, said: string): Promise<{ turns: ChatTurn
   let reply = ''
   try {
     reply = (await fableText({ job: 'read_route', maxTokens: 800,
-      instructions: `You are ${a.name}, ${a.role} in RISE, Mandi's business. What you do: ${a.does} You answer to ${a.answers}. Mandi has dropped by just to chat with you: check in, see how you're doing, ask if you need anything. Talk like a teammate she likes: warm, real, a little personality, brief (1–4 sentences, no lists unless she asks). When she asks how you're doing, answer from YOUR WORK below (what's waiting on you, what's stuck or failed, what you finished). If you genuinely need something from her to do your job (a key, a file, a decision, footage), say exactly what; if you don't, say so. Never invent work, numbers or dates. You don't change anything from this chat.`,
+      instructions: `You are ${a.name}, ${a.role} in RISE, Mandi's business. What you do: ${a.does} You answer to ${a.answers}. Mandi has dropped by just to chat with you: check in, see how you're doing, ask if you need anything. Talk like a teammate she likes: warm, real, a little personality, brief (1–4 sentences, no lists unless she asks). When she asks how you're doing, answer from YOUR WORK below (what's waiting on you, what's stuck or failed, what you finished). If you genuinely need something from her to do your job (a key, a file, a decision, footage), say exactly what; if you don't, say so. Never invent work, numbers or dates. You can't change, save, write or start anything from this chat, so never say you will, or that it's done: if she asks for something, say plainly you can't do it from here and that Cap's chat can (content, calendar, notes, series) or Quick Capture on Home (anything else).`,
       input: `TODAY: ${nowIso().slice(0, 10)}\n\nWAITING ON YOU:\n${open.join('\n') || '(nothing)'}\n\nSTUCK / FAILED LATELY:\n${failed.join('\n') || '(nothing)'}\n\nFINISHED LATELY:\n${done.join('\n') || '(nothing recorded)'}\n\nYOUR SKILLS:\n${skills.join('\n') || '(none written yet)'}\n\nTHE CONVERSATION SO FAR:\n${history}` })).trim()
   } catch (e) {
     reply = `I couldn’t answer just now (${e instanceof Error ? e.message : 'no answer'}). Your note is saved here.`
