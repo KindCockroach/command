@@ -11,6 +11,7 @@
 
 import { directionsText } from './capPieces'
 import { trendPicksForWriter } from './trendPicks'
+import { hasGaps, closeGaps } from './hookFill'
 import { slotJobText } from './capCampaign'
 import { readDb, updateContent, getBrandAccount, backupDb, type ContentPiece, type Handoff } from './db'
 import { craftFor, HOOK_RULES } from './craft'
@@ -40,7 +41,7 @@ export function auditCards(): { cards: CardGap[]; counts: Record<string, number>
     const where = [onCal.has(c.id) || c.scheduled_at ? 'calendar' : '', c.type === 'video' && !c.media_url && ['idea', 'in_progress', 'ready'].includes(c.status) ? 'content day' : '', 'board'].filter(Boolean)
     const missing: string[] = []
     if (blank(c.title) || isSlotTitle(c.title)) missing.push('title')
-    if (!EVENT_TYPES.has(c.type) && blank(c.onscreen_text)) missing.push('on-screen hook')
+    if (!EVENT_TYPES.has(c.type) && (blank(c.onscreen_text) || hasGaps(c.onscreen_text))) missing.push('on-screen hook')
     if (!EVENT_TYPES.has(c.type) && !c.post_job) missing.push('job')
     if (['ready', 'approved', 'scheduled'].includes(c.status) && blank(c.description) && !EVENT_TYPES.has(c.type)) missing.push('caption')
     if (!c.account_id) missing.push('account')
@@ -56,6 +57,13 @@ export async function fillCardBasics(id: number): Promise<{ filled: string[]; er
   const c = readDb().content.find(x => x.id === id)
   if (!c) return { filled: [], error: 'No such card.' }
   if (!c.account_id) return { filled: [], error: 'No account on this card (yours to pick).' }
+  const subject = [c.title, c.script, c.description, c.transcript, c.source_context, c.notes].filter(Boolean).join('\n')
+  // A hook still sitting there as a template ("Stop [habit]…"): Ed finishes that line, keeping her pick.
+  let finished = false
+  if (hasGaps(c.onscreen_text)) {
+    const { hook } = await closeGaps({ hook: c.onscreen_text }, c.account_id, subject)
+    if (hook) { c.onscreen_text = hook; updateContent(c.id, { onscreen_text: hook }); finished = true }
+  }
   const needTitle = blank(c.title) || isSlotTitle(c.title)
   const needHook = !EVENT_TYPES.has(c.type) && blank(c.onscreen_text)
   // Dec 7: the job is Cap's call from her results (capJobs), made before Ed writes anything.
@@ -64,12 +72,12 @@ export async function fillCardBasics(id: number): Promise<{ filled: string[]; er
   const needCaption = ['ready', 'approved', 'scheduled'].includes(c.status) && blank(c.description) && !EVENT_TYPES.has(c.type)
   const emptySlot = blank(c.script) && blank(c.description) && blank(c.transcript) && blank(c.onscreen_text)
   const needFilm = emptySlot && c.river_source === 'cap-plan' && !/What to film:/.test(c.notes ?? '')
-  if (!needTitle && !needHook && !needJob && !needCaption && !needFilm) return { filled: [] }
+  if (!needTitle && !needHook && !needJob && !needCaption && !needFilm) return { filled: finished ? ['on-screen hook'] : [] }
 
   const acct = getBrandAccount(c.account_id)
   const voice = acct ? `ACCOUNT: ${acct.handle} (${acct.brand_name}): ${acct.topic}. Tone: ${acct.tone}.${acct.notes ? `\nNON-NEGOTIABLE: ${acct.notes}` : ''}` : ''
   const isCarousel = c.type === 'carousel'
-  const trends = trendPicksForWriter()   // her Trends picks; Ed says which hook he used
+  const trends = trendPicksForWriter(c.account_id)   // her Trends picks; Ed says which hook he used
   let out: { title?: string; hook?: string; job?: string; job_why?: string; caption?: string; film?: string; trend_hook?: string } = {}
   try {
     out = await parseReply(await fableText({ job: 'write_short', json: true, useClaude: true, maxTokens: 3000,
@@ -91,8 +99,9 @@ Title: ${c.title}
 ${c.onscreen_text ? `On-screen: ${c.onscreen_text}\n` : ''}${c.script ? `Script: ${cut(c.script, 2500)}\n` : ''}${c.description ? `Caption: ${cut(c.description, 1500)}\n` : ''}${c.transcript ? `Transcript: ${cut(c.transcript, 1500)}\n` : ''}${c.notes ? `Notes: ${cut(c.notes, 800)}\n` : ''}${c.source_context ? `Context: ${cut(c.source_context, 600)}` : ''}${(() => { const d = directionsText(c.account_id); return d ? `\n\n${d}` : '' })()}${trends.text ? `\n\n${trends.text}` : ''}${(() => { const j = slotJobText(c.id); return j ? `\n\n${j}` : '' })()}` }))
   } catch (e) { return { filled: [], error: e instanceof Error ? e.message : 'no answer' } }
 
+  if (needHook || needCaption) out = { ...out, ...await closeGaps({ hook: out.hook, caption: out.caption }, c.account_id, subject) }
   const patch: Partial<ContentPiece> = {}
-  const filled: string[] = []
+  const filled: string[] = finished ? ['on-screen hook'] : []
   const t = (x?: string) => (x ?? '').trim()
   if (needTitle && t(out.title)) { patch.title = cut(t(out.title), 120); filled.push('title') }
   // Strip quotes only when they wrap the whole line (a hook can start with a quoted phrase).
@@ -102,7 +111,7 @@ ${c.onscreen_text ? `On-screen: ${c.onscreen_text}\n` : ''}${c.script ? `Script:
   if (needFilm && t(out.film)) { patch.notes = `${(c.notes ?? '').trim()}\nWhat to film: ${cut(t(out.film), 300)}`.trim(); filled.push('what to film') }
   const used = trends.hookFor(out.trend_hook)
   if (used && (patch.onscreen_text || patch.description)) patch.trend_hooks = { ...c.trend_hooks, ...(patch.onscreen_text ? { hook: used } : { caption: used }) }
-  if (filled.length) updateContent(c.id, patch)
+  if (Object.keys(patch).length) updateContent(c.id, patch)
   return { filled }
 }
 

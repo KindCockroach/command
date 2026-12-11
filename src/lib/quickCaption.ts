@@ -23,6 +23,7 @@ import { campaignWeek } from './trendPick'
 import { weekStart } from './capacity'
 import { withHashtags } from './hashtags'
 import { trendPicksForWriter } from './trendPicks'
+import { closeGaps } from './hookFill'
 import { isBlankCapSlot } from './herPosts'
 
 export type QuickWants = { hook: boolean; caption: boolean; hashtags: boolean; onscreen: boolean; cta: boolean; sound: boolean }
@@ -171,7 +172,7 @@ ${results || '(not enough yet)'}` })
   ].filter(Boolean)
   // Her starred hooks, words and notes from the Trends tab. Ed says which hook he used, so it shows there as written.
   const opens = w.hook || w.onscreen || w.caption
-  const trends = trendPicksForWriter()
+  const trends = trendPicksForWriter(acct.id)
   if (opens && trends.ask) fields.push(trendField(trends.ask))
   let out: { hook?: string; onscreen_text?: string; caption?: string; cta?: string; hashtags?: string; trend_hook?: string } = {}
   if (fields.length) {
@@ -195,6 +196,7 @@ The hook, the on-screen text and the caption's first line are never the same lin
 Reply ONLY with JSON containing exactly these keys: {${fields.join(', ')}}`,
         input: `ACCOUNT: ${acct.handle} (${acct.platform})\nHER CONTEXT: ${context || '(none, read the media)'}\n${said}${mediaNote}` })
       out = await parseReply(raw)
+      out = { ...out, ...await closeGaps({ hook: out.hook, onscreen_text: out.onscreen_text, caption: out.caption, cta: out.cta }, acct.id, `${context}\n${inp.transcript ?? ''}\n${String(call.angle ?? '')}`) }
     } catch (e) { return { error: `Ed couldn’t write it: ${e instanceof Error ? e.message : 'no answer'}. Try again.` } }
   }
   const t = (v: unknown) => String(v ?? '').trim()
@@ -252,13 +254,13 @@ async function handOver(c: ContentPiece, date: string, why: string, w: QuickWant
     w.hashtags && !have.hashtags && '"hashtags": 5–10 relevant hashtags, space separated',
   ].filter(Boolean)
   const filled: string[] = []
-  const trends = trendPicksForWriter()
+  const trends = trendPicksForWriter(c.account_id)
   const opens = (w.hook && !have.hook) || (w.onscreen && !have.onscreen_text) || (w.caption && !have.caption)
   if (opens && trends.ask) need.push(trendField(trends.ask))
   let starred: string | undefined
   if (need.length) {
     try {
-      const got = await parseReply<Partial<typeof have> & { trend_hook?: string }>(await fableText({ job: 'write_short', useClaude: true, json: true, maxTokens: 1500, imageUrls: x.images,
+      const raw = await parseReply<Partial<typeof have> & { trend_hook?: string }>(await fableText({ job: 'write_short', useClaude: true, json: true, maxTokens: 1500, imageUrls: x.images,
         instructions: `You are Ed. ${ROLE_LINES.ed}
 This post is already written and on the calendar. Mandi is posting it now and needs the pieces it is missing. Match what is already written; don't invent facts.
 ${craftFor(c.account_id)}
@@ -270,6 +272,7 @@ ${opens && trends.text ? `\n${trends.text}\n${OWN_HOOK_WINS}\n` : ''}
 The hook, the on-screen text and the caption's first line are never the same line twice.
 Reply ONLY with JSON containing exactly these keys: {${need.join(', ')}}`,
         input: `THE POST (#${c.id}): ${c.title}\nOn-screen: ${have.onscreen_text || '(none)'}\nScript: ${cut(t(c.script), 2500) || '(none)'}\nCaption: ${have.caption || '(none)'}\n\nWHAT SHE IS POSTING: ${x.context || '(see the media)'}${x.said}${x.mediaNote}` }))
+      const got = { ...raw, ...await closeGaps({ hook: raw.hook, onscreen_text: raw.onscreen_text, caption: raw.caption, cta: raw.cta }, c.account_id, `${c.title}\n${t(c.script)}\n${body}\n${x.context}`) }
       const save: Partial<ContentPiece> = {}
       const LABELS = { hook: 'hook', onscreen_text: 'on-screen text', caption: 'caption', cta: 'CTA', hashtags: 'hashtags' } as const
       for (const k of Object.keys(LABELS) as (keyof typeof have)[]) {

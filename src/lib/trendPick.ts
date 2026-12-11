@@ -16,6 +16,7 @@ import { NO_CROSS_PROMOTION } from './craft'
 import { upcomingMoments } from './seasons'
 import { getPlanConfig, addDays, resetPaused, resetPushFor } from './plan'
 import { weekStart, filmBudget, formatMinutes } from './capacity'
+import { lessonsAcross } from './capLessons'
 import { isProtectedFormat } from './protectedFormats'
 
 const MAX_KEEPERS = 3
@@ -79,7 +80,7 @@ Reply ONLY with JSON: {"picks":[{"trend":"","keep":true,"reason":"","account_id"
 ${accounts.map(x => `- ${x.a.id} (${x.a.handle}, ${x.a.platform}, ${x.branch === 'wfh' ? 'AI Mom / WFH' : 'Joyful Media'}): ${cut(x.a.topic ?? '', 120)} · formats: ${x.plan!.weekly!.channels.filter(c => c.per_week > 0).map(c => c.format).join(', ')}`).join('\n')}
 
 THIS WEEK'S TREND DIGEST (Note #${note.id}):
-${cut(note.body, 6000)}`
+${cut(note.body, 6000)}${lessonsAcross() ? `\n\n${lessonsAcross()}` : ''}`
 
   let picks: Pick[] = []
   try {

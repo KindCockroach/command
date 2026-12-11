@@ -4,6 +4,7 @@
 // next to Cap's direction, and borrows one only where it fits the account, the reader and the post's job.
 // No AI call here and no timer: it costs nothing. Ten's weekly trend note is switched off (tabled).
 import { readDb, writeDb, type TrendPick, type ContentPiece } from './db'
+import { FILL_LAW, nicheFor } from './hookFill'
 
 export const PICK_KINDS: TrendPick['kind'][] = ['hook', 'format', 'buzzword', 'keyword']
 const norm = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase()
@@ -57,7 +58,7 @@ const CAP: Record<TrendPick['kind'], number> = { hook: 15, format: 10, buzzword:
 /** One block for a writer's prompt ('' when she hasn't picked anything), plus hookFor: the writer answers with
  *  the tag of the hook it used ("H2") and hookFor turns that back into her favorited template, so the card
  *  remembers where its hook came from (trend_hooks → the Trends tab's "Hooks that became posts"). */
-export function trendPicksForWriter(): { text: string; ask: string; hookFor: (tag: unknown) => string | undefined } {
+export function trendPicksForWriter(accountId?: string | null): { text: string; ask: string; hookFor: (tag: unknown) => string | undefined } {
   const picks = listTrendPicks()
   const hooks = picks.filter(p => p.kind === 'hook').slice(0, CAP.hook)
   const hookFor = (tag: unknown) => { const m = String(tag ?? '').trim().match(/^\[?H(\d+)\]?\b/i); return m ? hooks[Number(m[1]) - 1]?.text : undefined }
@@ -71,7 +72,7 @@ export function trendPicksForWriter(): { text: string; ask: string; hookFor: (ta
     const body = xs.map((p, i) => k === 'hook' || k === 'format' ? `- ${k === 'hook' ? `H${i + 1}: ` : ''}${p.text}${p.from_handle ? ` (${p.from_handle})` : ''}${her(p)}` : `${p.text}${her(p)}`).join(sep)
     return `${LABEL[k]}:${k === 'hook' || k === 'format' ? '\n' : ' '}${body}`
   }).filter(Boolean)
-  const text = `MANDI'S PICKS FROM HER TRENDS TAB (hooks, formats and words she chose from accounts she watches). Use them where they fit THIS account, its reader and this post's job: borrow one hook structure and fill its [slots] with her story, or work in a buzzword or keyword naturally. Where a pick has Mandi's note, follow the note: it says how she wants it used. Never copy another creator's content, never force one in, and skip them all if none fit.\n${lines.join('\n')}`
+  const text = `MANDI'S PICKS FROM HER TRENDS TAB (hooks, formats and words she chose from accounts she watches). Use them where they fit THIS account, its reader and this post's job: borrow one hook structure and fill in every gap yourself, or work in a buzzword or keyword naturally. Where a pick has Mandi's note, follow the note: it says how she wants it used. Never copy another creator's content, never force one in, and skip them all if none fit.\n${lines.join('\n')}${hooks.length ? `\n${FILL_LAW}\n${nicheFor(accountId)}` : ''}`
   return { text, ask, hookFor }
 }
 
@@ -96,7 +97,7 @@ export function followsTemplate(template: string, line: string): boolean {
   return true
 }
 
-export type HookPost = { id: number; title: string; account_id: string; handle: string; state: 'waiting' | 'answers' | 'approved' | 'posted' }
+export type HookPost = { id: number; title: string; line: string; account_id: string; handle: string; state: 'waiting' | 'answers' | 'approved' | 'posted' }
 export type WrittenHook = { id: string; text: string; from_handle: string; posts: HookPost[] }
 
 const GONE = new Set(['declined', 'trash', 'deleted'])
@@ -119,7 +120,7 @@ export function writtenHooks(): WrittenHook[] {
     posts: cards.filter(x => x.from.includes(norm(h.text))
       // by words: only posts touched since she favorited it (older ones didn't come from her pick)
       || ((x.c.updated_at ?? x.c.created_at ?? '') >= h.created_at && x.lines.some(l => followsTemplate(h.text, l))))
-      .map(x => ({ id: x.c.id, title: x.c.title, account_id: x.c.account_id!, handle: handles.get(x.c.account_id!)!, state: stateOf(x.c) })),
+      .map(x => ({ id: x.c.id, title: x.c.title, line: (x.lines.find(l => followsTemplate(h.text, l)) ?? x.lines[0]).slice(0, 220), account_id: x.c.account_id!, handle: handles.get(x.c.account_id!)!, state: stateOf(x.c) })),
   })).filter(h => h.posts.length)
     .sort((a, b) => Number(b.posts.some(p => p.state === 'waiting')) - Number(a.posts.some(p => p.state === 'waiting')))
 }

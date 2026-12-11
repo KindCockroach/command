@@ -4,6 +4,7 @@ import { useDataChanged } from "@/lib/useDataChanged"
 import { Loader2, RefreshCw, ChevronDown } from 'lucide-react'
 import { TalkToCapButton, TalkToCapThread } from './TalkToCap'
 import GrowBox from './GrowBox'
+import ApprovePost from './ApprovePost'
 
 // Approve: everything waiting on your yes, in one window. Each thing still lives in its own tab;
 // this gathers them, lets you read the draft right here, and approve (or say no with a reason).
@@ -121,11 +122,11 @@ export default function ApprovalsPanel({ board }: { board?: BoardPart } = {}) {
       {msg && <p className="ap-msg">{msg}</p>}
 
       {/* Dec 4: posts to approve, IN ORDER (calendar soonest/overdue → Cap waiting → the rest). Each row
-          opens that exact post in its account; the chips open an account's whole To review list. */}
+          opens right here (12-11: components/ApprovePost.tsx); the chips open an account's whole To review list. */}
       {(d.queue ?? []).length > 0 && (
         <div className="ap-g">
           <p className="ap-gh">Posts to approve · {(d.queue ?? []).length} · in order</p>
-          <span className="ap-d">Top of the list goes out soonest. Approve in the account; approved posts go to Content Day.</span>
+          <span className="ap-d">Top of the list goes out soonest. Open one to read it, then approve, decline or improve it right here. Approved posts go to Content Day.</span>
           {(d.queue ?? []).slice(0, qShown).map(postRow)}
           {(d.queue ?? []).length > qShown && <button type="button" className="ap-ghost" style={{ alignSelf: 'flex-start', marginTop: 6 }} onClick={() => setQShown(x => x + 20)}>Show {Math.min(20, (d.queue ?? []).length - qShown)} more</button>}
           <div className="ap-row" style={{ marginTop: 10 }}>
@@ -165,17 +166,7 @@ export default function ApprovalsPanel({ board }: { board?: BoardPart } = {}) {
   )
 
   function postRow(r: Row, n: number) {
-    return (
-      <div key={r.id} className="ap-q">
-        <span className="ap-qn">{n + 1}</span>
-        <span className="ap-qt">
-          <span className={`ap-qw${r.date && r.why.startsWith('Overdue') ? ' late' : ''}`}>{r.why}{r.waiting && r.date ? ' · Cap is waiting' : ''}{r.question ? ' · ❓' : ''}</span>
-          <b>#{r.id} {r.title}</b>
-          <span className="ap-d">{r.handle}</span>
-        </span>
-        <button type="button" className="ap-p" onClick={() => openPost(r.id, r.account_id)}>Open post</button>
-      </div>
-    )
+    return <ApprovePost key={r.id} r={r} n={n} onOpenCard={() => openPost(r.id, r.account_id)} onDone={m => { setMsg(m); load() }} />
   }
 
   // A plain render helper, NOT a component: a component defined inside this one is a brand-new
@@ -243,10 +234,4 @@ button.ap-gh{cursor:pointer}
 .ap-p{border:0;background:#5A4FCF;color:#fff}
 .ap-ghost{border:1px solid var(--border);background:var(--surface);color:var(--text)}
 .ap-p:disabled,.ap-ghost:disabled{opacity:.5}
-.ap-q{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--border)}
-.ap-qn{flex-shrink:0;width:24px;height:24px;border-radius:99px;background:var(--surface-raised,#F4F1EC);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:var(--text-subtle)}
-.ap-qt{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;font-size:14px}
-.ap-qt b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
-.ap-qw{font-size:11.5px;font-weight:700;color:var(--link)}
-.ap-qw.late{color:var(--needs,#B3125A)}
 `

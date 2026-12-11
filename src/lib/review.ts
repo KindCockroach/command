@@ -9,6 +9,7 @@
 // Pass (Cap confirms and schedules), or send it back to the writer with the reason.
 // Cap never rewrites the piece himself.
 
+import { hasGaps } from './hookFill'
 import { readDb, branchOfAccount, getAllMemories, type ContentPiece, type EdVerdict } from './db'
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim()
@@ -63,6 +64,9 @@ export function capReview(c: ContentPiece, d: ReviewInput): Omit<EdVerdict, 'rou
   if (!text) return { verdict: 'sent_back', reasons: ['The caption is empty.'] }
   const first = text.split('\n').map(l => l.trim()).find(Boolean) ?? ''
   const hook = (c.onscreen_text ?? '').split('\n').map(l => l.trim()).find(Boolean) ?? ''
+
+  // 12-11: nothing goes out with a template's gap still open.
+  if (hasGaps(text)) reasons.push('There’s still a blank to fill in. Finish the line for this reader, this subject and this niche; no brackets left.')
 
   // Two hooks: the caption opens a different door than the on-screen line.
   if (hook && similar(first, hook)) reasons.push(`Two hooks: the caption opens with the on-screen line ("${hook.slice(0, 60)}"). Open a different door.`)

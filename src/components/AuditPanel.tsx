@@ -128,7 +128,9 @@ function WrittenHooks({ hooks, favorited }: { hooks: WrittenHook[]; favorited: n
             <button type="button" onClick={() => accts.length === 1 ? go(accts[0]) : setOpen(o => o === h.id ? null : h.id)} aria-expanded={accts.length > 1 ? isOpen : undefined}
               style={{ display: 'flex', width: '100%', minHeight: '44px', alignItems: 'center', gap: '10px', padding: '10px 12px', border: 'none', background: 'transparent', cursor: 'pointer', textAlign: 'left', fontFamily: 'inherit' }}>
               <span style={{ flex: 1, minWidth: 0 }}>
-                <span style={{ display: 'block', fontSize: '13px', fontWeight: 700, color: 'var(--text)', lineHeight: 1.4 }}>★ {h.text}</span>
+                {/* The finished hook leads; her starred template is only where it came from. */}
+                {[...new Set(show.map(p => p.line))].slice(0, 3).map(l => <span key={l} style={{ display: 'block', fontSize: '13px', fontWeight: 700, color: 'var(--text)', lineHeight: 1.4 }}>“{l}”</span>)}
+                <span style={{ display: 'block', fontSize: '11px', color: 'var(--text-muted)', lineHeight: 1.4, marginTop: '3px' }}>★ from {h.text}</span>
                 <span style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: '5px', fontSize: '11px', color: 'var(--text-muted)' }}>
                   {counts.map(({ s, n }) => <span key={s} style={{ fontWeight: 700, padding: '2px 8px', borderRadius: '20px', background: s === 'waiting' ? 'rgba(232,68,138,0.14)' : 'var(--surface)', color: 'var(--text)' }}>{n} {STATE[s]}</span>)}
                   <span style={{ padding: '2px 0' }}>{accts.length === 1 ? accts[0].posts[0].handle : `${accts.length} accounts`}</span>

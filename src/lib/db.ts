@@ -222,6 +222,8 @@ export type HandoffKind =
 export type HandoffRef = { type: 'card' | 'note' | 'thread' | 'results' | 'review' | 'build_log' | 'email' | 'story' | 'substack' | 'reuse' | 'interview'; id: string | number; label?: string }
 // Cap's direction book: what Mandi (via Man) told Cap to do across posts ("push the new episode this week",
 // "Reset promo the week of 12/6"). Cap's writers read the active ones on every card. until = last day it applies.
+// 12-11: one Decline or Improve from Approve, and what Cap should take from it (lib/capLessons.ts).
+export type CapAssessment = { id: string; content_id: number; account_id: string | null; title: string; action: 'decline' | 'improve'; said: string; assessment: string; lesson: string; changed?: string[]; before?: Record<string, string>; at: string }
 export type CapDirection = { id: string; text: string; account_id: string | null; branch: BranchId | null; until: string | null; from_handoff: string; created_at: string; active: boolean }
 
 export type Handoff = {
@@ -1315,6 +1317,7 @@ export type Db = {
   note_ideas?: NoteIdeaStore                                                             // Phase 8 A7: quotes, lines, skits from her Notes
   stories?: Story[]                                                                      // Phase 6b: Loop 11
   cap_directions?: CapDirection[]                                                        // Cap's standing/dated direction from Man's pieces (lib/capPieces.ts)
+  cap_assessments?: CapAssessment[]                                                      // what she declined or changed in Approve, and why (lib/capLessons.ts)
   trend_picks?: TrendPick[]                                                              // Mandi's picks from the Trends tab cards (lib/trendPicks.ts)
   story_pitches?: StoryPitch[]                                                           // Cora's story ideas from the Well
   story_seeds?: { at: string; count: number; seeds: string[] }                           // Cora's last read of the Well (pass 1)

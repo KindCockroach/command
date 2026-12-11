@@ -18,6 +18,7 @@ import { cut, parseReply } from './jsonkit'
 import { ROLE_LINES } from './roles'
 import { bankForSlot, markIdeaUsed } from './noteIdeas'
 import { readLine } from './ideaRead'
+import { lessonsText } from './capLessons'
 
 const JOBS = ['reach', 'authority', 'dms'] as const
 type JobId = typeof JOBS[number]
@@ -81,7 +82,7 @@ ${prof.text}
 
 CAP'S PLAN FOR THIS ACCOUNT:
 ${plan || '(none)'}
-
+${lessonsText(acctId) ? `\n${lessonsText(acctId)}\n` : ''}
 JOBS (exactly one per post):
 - "reach": a FOLLOW post. Only when the post matches the shape of what earned follows above (or, with no results, a bold relatable truth that travels to women who don't follow her yet).
 - "authority": the one to learn from, not a peer (a belief or hot take only she would say; teaching).

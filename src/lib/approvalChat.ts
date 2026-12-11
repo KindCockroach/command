@@ -19,6 +19,7 @@ import { AGENTS } from './agentRoster'
 import { getSkills } from './skills'
 import { ROLE_LINES } from './roles'
 import { nextResetDate } from './resetSequence'
+import { lessonsAcross } from './capLessons'
 import { markFindingOk } from './health'
 import { DAR_HOME, DAR_JOB, DAR_LIMITS, darHistory } from './dar'
 
@@ -198,7 +199,7 @@ async function talkToCapGeneral(said: string, focus?: { id: number; where?: stri
   const waiting = getApprovals().items.map(i => `- ${i.title} (from ${i.from})`).slice(0, 25)
   const fc = focus?.id ? content.get(Number(focus.id)) : undefined
   const focusLine = fc ? `- card #${fc.id} · ${acctOf.get(fc.account_id ?? '') ?? fc.account_id ?? 'no account'} · ${cut(fc.title ?? '', 90)} · ${fc.status}${cardKind(fc)} · ${scheduled.has(fc.id) ? 'on the calendar ' + scheduled.get(fc.id) : 'not on the calendar'}${fc.series?.name ? ` · series “${fc.series.name}” part ${fc.series.part ?? '?'}` : ''}${focus?.where ? ` · open in ${focus.where}` : ''}\n  On-screen: ${cut(fc.onscreen_text ?? '', 160) || '(none)'}` : ''
-  const facts = `TODAY: ${today}\n\n${focusLine ? `THE CARD SHE HAS OPEN RIGHT NOW ("this", "this one", "this post" = this card):\n${focusLine}\n\n` : ''}YOUR PLANS:\n${plans.join('\n') || '(none active)'}\n\nCALENDAR, NEXT 14 DAYS:\n${cal.join('\n') || '(empty)'}\n\nRESET PROMO POSTS COMING UP (next Reset ${nextResetDate() ?? 'not set'}):\n${resetPromos.join('\n') || '(none on the calendar yet)'}\n\nCARDS THAT MATCH HER WORDS:\n${found.join('\n') || '(none)'}\n\nWAITING ON HER YES:\n${waiting.join('\n') || '(nothing)'}`
+  const facts = `TODAY: ${today}\n\n${focusLine ? `THE CARD SHE HAS OPEN RIGHT NOW ("this", "this one", "this post" = this card):\n${focusLine}\n\n` : ''}YOUR PLANS:\n${plans.join('\n') || '(none active)'}\n\nCALENDAR, NEXT 14 DAYS:\n${cal.join('\n') || '(empty)'}\n\nRESET PROMO POSTS COMING UP (next Reset ${nextResetDate() ?? 'not set'}):\n${resetPromos.join('\n') || '(none on the calendar yet)'}\n\nCARDS THAT MATCH HER WORDS:\n${found.join('\n') || '(none)'}\n\nWAITING ON HER YES:\n${waiting.join('\n') || '(nothing)'}${lessonsAcross() ? `\n\n${lessonsAcross()}` : ''}`
   const turns = shortenOld(getChat(thread).slice(-12))
   const messages: { role: 'user' | 'assistant'; content: string }[] = []
   for (const t of turns) {

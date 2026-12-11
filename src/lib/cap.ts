@@ -18,6 +18,7 @@
 
 import { directionsText } from './capPieces'
 import { trendPicksForWriter } from './trendPicks'
+import { closeGaps } from './hookFill'
 import { slotJobText } from './capCampaign'
 import { parseReply } from './jsonkit'
 import { readDb, writeDb, createContent, type ContentPiece, type EdVerdict, type Handoff, type PlatformPost } from './db'
@@ -94,7 +95,7 @@ export async function writerDraft(writer: Writer, id: number, opts: { platforms:
   const cal = (db.calendar_items ?? []).find(i => i.content_id === id)
   // The newest live winner review for this account: its hypothesis and experiment steer the write.
   const lesson = (db.winner_reviews ?? []).filter(w => w.account_id === c.account_id && w.status !== 'dismissed').sort((a, b) => b.created_at.localeCompare(a.created_at))[0]
-  const trends = trendPicksForWriter()   // Mandi's picks from the Trends tab (12-09); the writer says which hook it used
+  const trends = trendPicksForWriter(c.account_id)   // Mandi's picks from the Trends tab (12-09); the writer says which hook it used
   const facts = [
     opts.brief && `CAP'S BRIEF:\n${opts.brief}`,
     directionsText(c.account_id, cal?.date),
@@ -133,8 +134,9 @@ Reply ONLY with JSON: {"captions": {${targets.map(p => `"${p}": "..."`).join(', 
     return { error: `${WRITER_NAME[writer]} couldn’t write: ${e instanceof Error ? e.message : 'the writer didn’t answer'}` }
   }
   const written: string[] = []
+  const captions = await closeGaps(Object.fromEntries(targets.map(p => [p, String(parsed.captions?.[p] ?? '')])), c.account_id, topic)
   for (const p of targets) {
-    const text = String(parsed.captions?.[p] ?? '').trim()
+    const text = (captions[p] ?? '').trim()
     if (!text) continue
     const r = setPlatformPost(id, p, { caption: text, ed: null }, writer)
     if (!('error' in r)) written.push(p)

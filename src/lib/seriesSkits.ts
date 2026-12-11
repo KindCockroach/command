@@ -70,6 +70,9 @@ export function writeHerSkits(o: Omit<SkitJob, 'scenario' | 'hers'>, scenarios: 
 
 const jobOf = (h: Handoff): SkitJob | null => h.skit?.scenario && h.skit.series && h.skit.account_id && h.skit.template_note_id ? h.skit : null
 
+// The older cards are titled "Day 9/30 — …" and Ed copies that with a number he made up. The order is hers.
+const noDay = (s?: string) => (s ?? '').replace(/\bday\s*\d+\s*(\/|of)\s*\d+\s*[—–:·-]*\s*/gi, '').trim()
+
 let chain: Promise<unknown> = Promise.resolve()
 export function runSeriesScript(h: Handoff): Promise<void> {
   const next = chain.then(() => writeOne(h))
@@ -97,7 +100,7 @@ THE TEMPLATE IS THE STRUCTURE. Hit every beat in it, in its order. Don't add bea
 - If the scenario names a family member doing something hurtful, keep the truth of the moment and leave out who: "someone at the table", "the grown-ups".
 - No medical advice: never say to take, skip or change a medication.
 - No hashtags, captions or calls to action. This is a script to film.
-"title" = the belief or moment in plain words, under 60 characters. "hook" = the first spoken line. "onscreen_text" = one headline a stranger understands in a second.
+"title" = the belief or moment in plain words, under 60 characters. "hook" = the first spoken line. "onscreen_text" = one headline a stranger understands in a second. Never leave it empty. Never write a day or part number anywhere ("Day 9/30"): Mandi decides the order she posts them in.
 
 ${craftFor(job.account_id)}
 
@@ -107,7 +110,8 @@ Reply ONLY with JSON: {"title":"","hook":"","onscreen_text":"","script":""}`,
   const script = (out.script ?? '').trim()
   if (script.length < 120) { failHandoff(h.id, 'Ed’s script came back empty or too short. Retry.'); return }
 
-  const card = createContent({ title: cut(out.title?.trim() || job.scenario, 120), script, onscreen_text: cut(out.onscreen_text?.trim() ?? '', 200), status: job.skip_approval ? 'approved' : 'ready', type: 'video',
+  const title = cut(noDay(out.title) || job.scenario, 120)
+  const card = createContent({ title, script, onscreen_text: cut(noDay(out.onscreen_text) || title, 200), status: job.skip_approval ? 'approved' : 'ready', type: 'video',
     account_id: job.account_id, tags: ['skit', 'series-script'], mandi_requested: true, river_source: 'series-script', note_id: tpl.id,
     notes: `${job.series} · scenario${job.hers ? ' from Mandi' : ' from Cap, Mandi said yes'}: ${job.scenario}${job.skip_approval ? '\nStraight to Content Day on Mandi’s order (no separate approval).' : ''}` })
   const d = readDb()

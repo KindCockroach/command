@@ -392,7 +392,7 @@ export default function QuickCaption() {
               {res.brief.cta_purpose && <p className="qc-p"><b>The CTA is for:</b> {res.brief.cta_purpose}</p>}
             </div>
           )}
-          {res.trend_hook && <p className="qc-sub">★ Ed built this on your starred hook: “{res.trend_hook}”</p>}
+          {res.trend_hook && <p className="qc-sub">★ Ed filled in your starred hook for {res.account.handle}: “{res.trend_hook}”</p>}
           {res.pieces.hook !== undefined && (
             <div><div className="qc-lrow"><p className="qc-label">Hook</p><CopyBtn text={hook} label="hook" /></div>
               <textarea className="qc-input qc-strong" value={hook} rows={2} aria-label="Hook" placeholder="No hook came back. Type yours."

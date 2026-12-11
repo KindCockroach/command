@@ -13,6 +13,7 @@ import { startAttempt, completeHandoff, failHandoff, isCapPiece } from './handof
 import { fableText } from './fable'
 import { cut, extractJsonObject } from './jsonkit'
 import { isBlankCapSlot } from './herPosts'
+import { lessonsText } from './capLessons'
 
 const today = () => new Date().toISOString().slice(0, 10)
 const addDays = (d: string, n: number) => new Date(Date.parse(d + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10)
@@ -25,9 +26,10 @@ export function activeDirections(accountId: string | null | undefined, on = toda
     && (d.account_id ? d.account_id === accountId : d.branch ? d.branch === branch : true))
 }
 /** One block for a writer's prompt; '' when there is nothing. */
-export function directionsText(accountId: string | null | undefined, on?: string): string {
+export function directionsText(accountId: string | null | undefined, on?: string, opts: { lessons?: boolean } = {}): string {
   const ds = activeDirections(accountId, on)
-  return ds.length ? `CAP'S STANDING DIRECTION (from Mandi, via Man; follow it where it fits this post):\n${ds.map(d => `- ${d.text}${d.until ? ` (through ${d.until})` : ''}`).join('\n')}` : ''
+  const standing = ds.length ? `CAP'S STANDING DIRECTION (from Mandi, via Man; follow it where it fits this post):\n${ds.map(d => `- ${d.text}${d.until ? ` (through ${d.until})` : ''}`).join('\n')}` : ''
+  return [standing, opts.lessons === false ? '' : lessonsText(accountId)].filter(Boolean).join('\n\n')   // 12-11: plus what she declined or changed in Approve (Improve leaves it out: there her new note is the brief)
 }
 
 export { isCapPiece } from './handoffs'

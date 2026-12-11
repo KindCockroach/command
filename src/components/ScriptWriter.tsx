@@ -332,7 +332,7 @@ export default function ScriptWriter() {
             </div>
           )}
 
-          <HookShelf onUse={putHook} />
+          <HookShelf belief={draft.belief} script={text} onUse={putHook} />
 
           <div>
             <div className="sw-row sw-head"><span style={label}>Character</span><span style={label}>Line</span></div>

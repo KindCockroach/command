@@ -14,7 +14,7 @@ export const RISE_MAP = `THE MAP OF RISE (8 tabs across the bottom/top; each has
 3. CREATE: "Film, write and record."
    - Content Day: ONLY for filming. Approved cards, each with the script, the emotion to hit and the context. Upload footage onto a card; swipe to decline. What to film today lives here (it comes from Cap's plan).
    - Story: Cora's Story Room (living stories; Cora talks with her, interviews her, drafts hooks; Full Send writes every piece from the whole story; 📅 sends a piece to Cap). Also the long-form desks (Story desk, Substack, Ready to send).
-   - Script: the skit writer. The belief goes at the top, then rows of character | line. Ed (script doctor) and Dar (brainstorm partner) sit beside it; "Hand to Ed" brings her draft back tightened plus one more on the same belief; Send to Cap schedules it. The Skit Library sits under the chat (Archived chip for old skits).
+   - Script: the skit writer. The belief goes at the top, then rows of character | line. Ed (script doctor) and Dar (brainstorm partner) sit beside it; "Hand to Ed" brings her draft back tightened plus one more on the same belief; Send to Cap schedules it. Hook templates: tap one and Ed brings back three finished hooks for this script (she never fills in the blanks). The Skit Library sits under the chat (Archived chip for old skits).
    - Podcast: the weekly show schedule (Sundays solo/scripted, Wednesdays guest), teleprompter scripts, every episode in a table, and the share/copy blocks.
    - (No longer a tab: /repurpose, the Repurpose Studio, still works by link: turn one finished piece into many, with a chat to Ed, Pod, Cap, Cora or Ten.)
 

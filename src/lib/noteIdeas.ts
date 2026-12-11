@@ -17,6 +17,7 @@ import {
 } from './db'
 import { openHandoff, startAttempt, completeHandoff, failHandoff } from './handoffs'
 import { fableText, WRITER_CLAUDE } from './fable'
+import { lessonsAcross } from './capLessons'
 import { estimateCost, BudgetError } from './spendCap'
 import { cut, extractJsonObject } from './jsonkit'
 import { ensureRoster, matchCharacter, setCardCharacters } from './characters'
@@ -238,7 +239,7 @@ export async function proposePicks(): Promise<NoteIdea[]> {
     instructions: `You are Cap. These are Mandi's own ideas, found in her notes. Pick the best ${PICKS} to turn into posts first. The bar: the reader says "BITCH, ME TOO!" (funny-true, specific, original). Mix the kinds when the bank allows (quotes, lines, skits). Prefer ideas without a "careful" flag; a careful one gets softened by Ed first.
 For each pick: the account (by id, keep the two companies apart) and the format: "still" (her photo + her words), "carousel", "broll_overlay" (b-roll with the words over it) or "film" (skits are always "film"). "why": one short line for Mandi.
 Some ideas carry your own earlier read (when it fits and why); ideas you held for this window come first, and the "why" you give her names the goal or purpose.
-Accounts:\n${acctText}\n${lastNo}Reply ONLY with JSON: {"picks":[{"id":"","account":"","format":"","why":""}]}`,
+Accounts:\n${acctText}\n${lastNo}${lessonsAcross() ? `${lessonsAcross()}\n` : ''}Reply ONLY with JSON: {"picks":[{"id":"","account":"","format":"","why":""}]}`,
     input: banked.map(i => `[${i.id}] ${i.kind.toUpperCase()}${i.account_id ? ` · ${i.account_id}` : ''}${i.careful ? ` · careful: ${i.careful}` : ''}${i.cap_read ? `\n${readLine(i)}` : ''}\n${cut(i.text, 500)}`).join('\n\n') })
   let picks: Pick[] = []
   try { picks = (JSON.parse(extractJsonObject(raw)) as { picks?: Pick[] }).picks ?? [] } catch { picks = [] }

@@ -17,7 +17,7 @@ import { cut } from './jsonkit'
 
 const todayCT = () => new Date(Date.now() - 6 * 3600000).toISOString().slice(0, 10)
 
-export function declineFromDeck(id: number, reason?: string): { ok: true; handoff_id: string; freed: string[] } | { error: string } {
+export function declineFromDeck(id: number, reason?: string, where = 'on Content Day'): { ok: true; handoff_id: string; freed: string[] } | { error: string } {
   const db = readDb()
   const c = db.content.find(x => x.id === id)
   if (!c) return { error: 'That card isn’t in RISE any more.' }
@@ -28,10 +28,10 @@ export function declineFromDeck(id: number, reason?: string): { ok: true; handof
   writeDb(db)
   const why = (reason ?? '').trim()
   const h = openHandoff({ kind: 'fill_gap', from: 'mandi', to: 'cap', content_id: id, account_id: c.account_id ?? null,
-    what: `Mandi declined card #${id} on Content Day${freed.length ? ` (was on ${freed.join(', ')})` : ''}. Fill the gap from the plan.`,
+    what: `Mandi declined card #${id} ${where}${freed.length ? ` (was on ${freed.join(', ')})` : ''}. Fill the gap from the plan.`,
     note: why || undefined })
   updateContent(id, { status: 'archived', film_hold: { kind: 'declined', at: new Date().toISOString(), note: why || undefined, handoff_id: h.id },
-    notes: `${c.notes ?? ''}\nDeclined on Content Day ${today}${why ? `: ${why}` : ''}.`.trim() })
+    notes: `${c.notes ?? ''}\nDeclined ${where} ${today}${why ? `: ${why}` : ''}.`.trim() })
   return { ok: true, handoff_id: h.id, freed }
 }
 

@@ -1,3 +1,4 @@
+import { closeGaps } from '@/lib/hookFill'
 import { NextRequest, NextResponse } from 'next/server'
 import { getAllNotes, createContent } from '@/lib/db'
 import { fableText } from '@/lib/fable'
@@ -83,6 +84,7 @@ Return ONLY valid JSON:
   let p: { title?: string; onscreen?: string; caption?: string; hashtags?: string[] } = parse(await write())
   if (!p.onscreen && !p.caption) p = parse(await write())
   if (!p.onscreen && !p.caption) return NextResponse.json({ error: 'The writer came back empty — try again.' }, { status: 502 })
+  p = { ...p, ...await closeGaps({ onscreen: p.onscreen, caption: p.caption }, accountId, topic || skeleton) }
   return NextResponse.json({
     title: p.title || 'Mirrored post',
     onscreen: p.onscreen || '',
