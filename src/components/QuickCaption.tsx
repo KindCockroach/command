@@ -31,7 +31,7 @@ type Acct = { id: string; handle: string; status: string; mirrors_account_id?: s
 type Pieces = { hook?: string; onscreen?: string; caption?: string; cta?: string; hashtags?: string }
 type Match = { why: string; date: string; when: string; status: string; filled: string[] }
 type Brief = { job_label: string; job_why: string; series: string | null; series_why: string; cta_purpose: string }
-type Result = { card: ContentPiece; account: { id: string; handle: string; why: string }; cta_basis: string; note_id?: number | null; pieces: Pieces; match: Match | null; brief: Brief | null }
+type Result = { card: ContentPiece; account: { id: string; handle: string; why: string }; cta_basis: string; note_id?: number | null; pieces: Pieces; trend_hook: string | null; match: Match | null; brief: Brief | null }
 type Fields = { onscreen_text: string; description: string }
 type FieldKey = keyof Fields
 type Tangle = { field: FieldKey; quote: string; why: string }
@@ -392,6 +392,7 @@ export default function QuickCaption() {
               {res.brief.cta_purpose && <p className="qc-p"><b>The CTA is for:</b> {res.brief.cta_purpose}</p>}
             </div>
           )}
+          {res.trend_hook && <p className="qc-sub">★ Ed built this on your starred hook: “{res.trend_hook}”</p>}
           {res.pieces.hook !== undefined && (
             <div><div className="qc-lrow"><p className="qc-label">Hook</p><CopyBtn text={hook} label="hook" /></div>
               <textarea className="qc-input qc-strong" value={hook} rows={2} aria-label="Hook" placeholder="No hook came back. Type yours."

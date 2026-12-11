@@ -22,6 +22,7 @@ import { ROLE_LINES } from './roles'
 import { campaignWeek } from './trendPick'
 import { weekStart } from './capacity'
 import { withHashtags } from './hashtags'
+import { trendPicksForWriter } from './trendPicks'
 import { isBlankCapSlot } from './herPosts'
 
 export type QuickWants = { hook: boolean; caption: boolean; hashtags: boolean; onscreen: boolean; cta: boolean; sound: boolean }
@@ -30,7 +31,7 @@ export type QuickInput = { context: string; wants: QuickWants; mediaUrl?: string
 export type QuickPieces = { hook?: string; onscreen?: string; caption?: string; cta?: string; hashtags?: string }
 export type QuickMatch = { why: string; date: string; when: string; status: string; filled: string[] }
 export type QuickBrief = { job: string; job_label: string; job_why: string; series: string | null; series_why: string; cta_purpose: string }
-export type QuickResult = { card: ContentPiece; account: { id: string; handle: string; why: string }; cta_basis: string; note_id: number | null; pieces: QuickPieces; match: QuickMatch | null; brief: QuickBrief | null }
+export type QuickResult = { card: ContentPiece; account: { id: string; handle: string; why: string }; cta_basis: string; note_id: number | null; pieces: QuickPieces; trend_hook: string | null; match: QuickMatch | null; brief: QuickBrief | null }
 
 const todayCT = () => new Date(Date.now() - 6 * 3600000).toISOString().slice(0, 10)
 
@@ -168,7 +169,11 @@ ${results || '(not enough yet)'}` })
     w.cta && '"cta": ONE direct call to action line that does exactly what Cap says the CTA is for',
     w.hashtags && '"hashtags": 5–10 relevant hashtags, space separated',
   ].filter(Boolean)
-  let out: { hook?: string; onscreen_text?: string; caption?: string; cta?: string; hashtags?: string } = {}
+  // Her starred hooks, words and notes from the Trends tab. Ed says which hook he used, so it shows there as written.
+  const opens = w.hook || w.onscreen || w.caption
+  const trends = trendPicksForWriter()
+  if (opens && trends.ask) fields.push(trendField(trends.ask))
+  let out: { hook?: string; onscreen_text?: string; caption?: string; cta?: string; hashtags?: string; trend_hook?: string } = {}
   if (fields.length) {
     try {
       const raw = await fableText({ job: 'write_short', useClaude: true, json: true, maxTokens: 1700, imageUrls: [...(isImage ? photos : []), ...frames],
@@ -185,6 +190,7 @@ ${call.angle ? `Angle: ${cut(String(call.angle), 500)}` : ''}
 CAP'S PLAN (the CTA falls in line with this, even for a one-off):
 ${plan}
 ${NO_CROSS_PROMOTION}
+${opens && trends.text ? `\n${trends.text}\n${OWN_HOOK_WINS}\n` : ''}
 The hook, the on-screen text and the caption's first line are never the same line twice: each is a different door into the same idea.
 Reply ONLY with JSON containing exactly these keys: {${fields.join(', ')}}`,
         input: `ACCOUNT: ${acct.handle} (${acct.platform})\nHER CONTEXT: ${context || '(none, read the media)'}\n${said}${mediaNote}` })
@@ -194,6 +200,7 @@ Reply ONLY with JSON containing exactly these keys: {${fields.join(', ')}}`,
   const t = (v: unknown) => String(v ?? '').trim()
   const caption = [t(out.caption), t(out.cta)].filter(Boolean).join('\n\n')
   const hashtags = t(out.hashtags)
+  const starred = opens ? trends.hookFor(out.trend_hook) : undefined
   const card = createContent({
     title: cut((t(out.onscreen_text) || t(out.hook) || context || 'Quick Post').split('\n')[0], 70),
     description: hashtags ? withHashtags(caption, hashtags) : caption,
@@ -210,7 +217,8 @@ Reply ONLY with JSON containing exactly these keys: {${fields.join(', ')}}`,
     notes: `Quick Post.${noteId ? ` Her raw context: Note #${noteId}.` : ''} Asked for: ${Object.entries(w).filter(([, v]) => v).map(([k]) => k).join(', ')}.${t(out.cta) ? ` CTA: ${t(out.cta)}` : ''}\nCap's brief: ${brief.job_label}. ${brief.job_why} CTA is for: ${brief.cta_purpose}\nCap's plan used: ${plan.replace(/\n/g, ' ')}`,
     tags: ['quick-caption', acct.id],
   })
-  updateContent(card.id, { post_job: job, job_why: brief.job_why, job_by: 'cap', ...(t(out.hook) ? { hook: t(out.hook) } : {}), ...(t(out.cta) ? { cta: t(out.cta) } : {}) })
+  updateContent(card.id, { post_job: job, job_why: brief.job_why, job_by: 'cap', ...(t(out.hook) ? { hook: t(out.hook) } : {}), ...(t(out.cta) ? { cta: t(out.cta) } : {}),
+    ...(starred ? { trend_hooks: w.hook || w.onscreen ? { hook: starred } : { caption: starred } } : {}) })
   if (run) setSeries([card.id], run.name)
   logActivity({ type: 'plan', icon: '✍️', source: 'cap', account_id: acct.id, content_id: card.id, title: `Cap briefed Ed on your Quick Post “${cut(card.title, 60)}”`,
     detail: `${brief.job_label}${brief.series ? ` · series “${brief.series}”` : ''} · CTA is for: ${brief.cta_purpose}` })
@@ -219,8 +227,11 @@ Reply ONLY with JSON containing exactly these keys: {${fields.join(', ')}}`,
   if (noteId) { try { updateNote(noteId, { tags: ['quick-caption', 'raw-context', acct.id], body: `${rawBody(context, inp.transcript)}\n\n(For ${acct.handle} · card #${card.id})` }) } catch { /* banked already */ } }
   return { card: fresh, account: { id: acct.id, handle: acct.handle, why }, cta_basis: brief.cta_purpose || plan.split('\n')[0], note_id: noteId,
     pieces: { ...(w.hook ? { hook: t(out.hook) } : {}), ...(w.onscreen ? { onscreen: fresh.onscreen_text ?? '' } : {}), ...(w.caption ? { caption: fresh.description } : {}), ...(w.cta ? { cta: t(out.cta) } : {}), ...(w.hashtags ? { hashtags: fresh.hashtags ?? '' } : {}) },
-    match: null, brief }
+    trend_hook: starred ?? null, match: null, brief }
 }
+
+const trendField = (ask: string) => ask.replace(/^trend_hook:/, '"trend_hook":')
+const OWN_HOOK_WINS = 'If she already gave you the hook or opening line in her own words, keep hers and leave the hook templates alone.'
 
 const HOOK_FIELD = '"hook": the hook: ONE opening line, the first thing she says on camera (or, with no video, the line that opens the post). A bold, specific claim in her voice, under 15 words'
 
@@ -241,9 +252,13 @@ async function handOver(c: ContentPiece, date: string, why: string, w: QuickWant
     w.hashtags && !have.hashtags && '"hashtags": 5–10 relevant hashtags, space separated',
   ].filter(Boolean)
   const filled: string[] = []
+  const trends = trendPicksForWriter()
+  const opens = (w.hook && !have.hook) || (w.onscreen && !have.onscreen_text) || (w.caption && !have.caption)
+  if (opens && trends.ask) need.push(trendField(trends.ask))
+  let starred: string | undefined
   if (need.length) {
     try {
-      const got = await parseReply<Partial<typeof have>>(await fableText({ job: 'write_short', useClaude: true, json: true, maxTokens: 1500, imageUrls: x.images,
+      const got = await parseReply<Partial<typeof have> & { trend_hook?: string }>(await fableText({ job: 'write_short', useClaude: true, json: true, maxTokens: 1500, imageUrls: x.images,
         instructions: `You are Ed. ${ROLE_LINES.ed}
 This post is already written and on the calendar. Mandi is posting it now and needs the pieces it is missing. Match what is already written; don't invent facts.
 ${craftFor(c.account_id)}
@@ -251,6 +266,7 @@ ${craftFor(c.account_id)}
 CAP'S PLAN:
 ${capPlanFor(c.account_id!)}
 ${NO_CROSS_PROMOTION}
+${opens && trends.text ? `\n${trends.text}\n${OWN_HOOK_WINS}\n` : ''}
 The hook, the on-screen text and the caption's first line are never the same line twice.
 Reply ONLY with JSON containing exactly these keys: {${need.join(', ')}}`,
         input: `THE POST (#${c.id}): ${c.title}\nOn-screen: ${have.onscreen_text || '(none)'}\nScript: ${cut(t(c.script), 2500) || '(none)'}\nCaption: ${have.caption || '(none)'}\n\nWHAT SHE IS POSTING: ${x.context || '(see the media)'}${x.said}${x.mediaNote}` }))
@@ -263,6 +279,10 @@ Reply ONLY with JSON containing exactly these keys: {${need.join(', ')}}`,
         filled.push(LABELS[k])
         if (k === 'caption') save.description = v; else save[k] = v
       }
+      starred = opens ? trends.hookFor(got.trend_hook) : undefined
+      if (starred && (save.hook || save.onscreen_text)) save.trend_hooks = { ...c.trend_hooks, hook: starred }
+      else if (starred && save.description) save.trend_hooks = { ...c.trend_hooks, caption: starred }
+      else starred = undefined
       if (Object.keys(save).length) updateContent(c.id, save)
     } catch { /* she still gets everything that was written; the missing piece just isn't there */ }
   }
@@ -272,7 +292,7 @@ Reply ONLY with JSON containing exactly these keys: {${need.join(', ')}}`,
   logActivity({ type: 'plan', icon: '🗓️', source: 'cap', account_id: c.account_id, content_id: c.id, title: `Cap found your Quick Post already written: “${cut(c.title, 60)}”`, detail: `${nice(date)}. ${why}` })
   return { card, account: { id: c.account_id!, handle: acct?.handle ?? c.account_id!, why: '' }, cta_basis: '', note_id: x.noteId,
     pieces: { ...(w.hook ? { hook: have.hook } : {}), ...(w.onscreen ? { onscreen: card.onscreen_text ?? '' } : {}), ...(w.caption ? { caption: card.description } : {}), ...(w.cta ? { cta: have.cta } : {}), ...(w.hashtags ? { hashtags: card.hashtags || have.hashtags } : {}) },
-    match: { why, date, when: nice(date), status: c.status, filled }, brief: null }
+    trend_hook: starred ?? null, match: { why, date, when: nice(date), status: c.status, filled }, brief: null }
 }
 
 /** She posted or scheduled a post Cap found: the media she dropped in Quick Post goes on that card, if it has none. */
