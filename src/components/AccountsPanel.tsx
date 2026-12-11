@@ -1864,10 +1864,10 @@ export default function AccountsPanel() {
 
   useEffect(() => {
     const onOpen = (e: Event) => {
-      const d = (e as CustomEvent<{ id?: number; account: string; bucket?: string }>).detail
+      const d = (e as CustomEvent<{ id?: number; search?: string; account: string; bucket?: string }>).detail
       if (!d?.account) return
       try { localStorage.removeItem('station-flip-account'); localStorage.removeItem('station-flip-search'); localStorage.removeItem('station-flip-bucket') } catch { /* ok */ }
-      setFlipped(d.account); setShowArchive(false); setQueueFilter((d.bucket ?? 'all') as typeof queueFilter); setPurposeFilter('all'); setPostSearch(d.id ? `#${d.id}` : ''); setSeriesPick(''); setDueFilter('any')
+      setFlipped(d.account); setShowArchive(false); setQueueFilter((d.bucket ?? 'all') as typeof queueFilter); setPurposeFilter('all'); setPostSearch(d.search || (d.id ? `#${d.id}` : '')); setSeriesPick(''); setDueFilter('any')
       // Dec 8: this tab stays mounted in the background, so its list can predate the card she
       // tapped (made or moved since). Fetch fresh, or the account opens on "no posts match #1399".
       fetch('/api/accounts').then(r => r.json()).then(setAccounts).catch(() => {})
@@ -2036,7 +2036,10 @@ export default function AccountsPanel() {
         const terms = q.split(/\s+/).filter(Boolean)
         // "#123" or "123" alone finds that card by its number (Content Day shows it on every card).
         const idOnly = terms.length === 1 && /^#?\d+$/.test(terms[0]) ? Number(terms[0].replace('#', '')) : null
+        // "#12 #15" finds exactly those cards (the Trends tab opens a hook's posts this way).
+        const idList = terms.length > 1 && terms.every(t => /^#\d+$/.test(t)) ? terms.map(t => Number(t.slice(1))) : null
         const matchSearch = (p: ContentPiece) => {
+          if (idList) return idList.includes(p.id)
           if (idOnly !== null) return p.id === idOnly
           const blob = `${p.title} ${p.description} ${p.script ?? ''} ${p.onscreen_text ?? ''} ${p.hashtags ?? ''} ${p.notes ?? ''} ${(p.tags ?? []).join(' ')}`.toLowerCase()
           return terms.every(t => blob.includes(t))

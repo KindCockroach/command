@@ -10,7 +10,7 @@
 // exception). The bulk fix runs as a Cap → Ed handoff after a backup of db.json.
 
 import { directionsText } from './capPieces'
-import { trendPicksText } from './trendPicks'
+import { trendPicksForWriter } from './trendPicks'
 import { slotJobText } from './capCampaign'
 import { readDb, updateContent, getBrandAccount, backupDb, type ContentPiece, type Handoff } from './db'
 import { craftFor, HOOK_RULES } from './craft'
@@ -69,7 +69,8 @@ export async function fillCardBasics(id: number): Promise<{ filled: string[]; er
   const acct = getBrandAccount(c.account_id)
   const voice = acct ? `ACCOUNT: ${acct.handle} (${acct.brand_name}): ${acct.topic}. Tone: ${acct.tone}.${acct.notes ? `\nNON-NEGOTIABLE: ${acct.notes}` : ''}` : ''
   const isCarousel = c.type === 'carousel'
-  let out: { title?: string; hook?: string; job?: string; job_why?: string; caption?: string; film?: string } = {}
+  const trends = trendPicksForWriter()   // her Trends picks; Ed says which hook he used
+  let out: { title?: string; hook?: string; job?: string; job_why?: string; caption?: string; film?: string; trend_hook?: string } = {}
   try {
     out = await parseReply(await fableText({ job: 'write_short', json: true, useClaude: true, maxTokens: 3000,
       instructions: `You are Ed, writing the missing pieces of ONE card for Mandi Beck. Cap picks the post's job. Write ONLY the fields listed as NEEDED; leave the rest empty. Never contradict what's already on the card; build from it.
@@ -81,12 +82,13 @@ FIELDS:
 - hook: the on-screen hook${isCarousel ? ' (slide 1 only)' : ''}.
 - job (Cap's pick): "reach" (get in front of new women), "authority" (stop being seen as a peer), or "dms" (turn watchers into DMs). job_why: one short line.
 - caption: the caption that posts (one call to action; its first line must differ from the hook).
-- film: for an empty planned slot, ONE line telling Mandi exactly what to film for it (shot, where, what she does or says).
-Reply ONLY with JSON: {"title":"","hook":"","job":"","job_why":"","caption":"","film":""}`,
+- film: for an empty planned slot, ONE line telling Mandi exactly what to film for it (shot, where, what she does or says).${trends.ask ? `
+- ${trends.ask}` : ''}
+Reply ONLY with JSON: {"title":"","hook":"","job":"","job_why":"","caption":"","film":""${trends.ask ? ',"trend_hook":""' : ''}}`,
       input: `NEEDED: ${[needTitle && 'title', needHook && 'hook', needJob && 'job', needCaption && 'caption', needFilm && 'film'].filter(Boolean).join(', ')}
 THE CARD #${c.id} (${c.type}, ${c.status}):
 Title: ${c.title}
-${c.onscreen_text ? `On-screen: ${c.onscreen_text}\n` : ''}${c.script ? `Script: ${cut(c.script, 2500)}\n` : ''}${c.description ? `Caption: ${cut(c.description, 1500)}\n` : ''}${c.transcript ? `Transcript: ${cut(c.transcript, 1500)}\n` : ''}${c.notes ? `Notes: ${cut(c.notes, 800)}\n` : ''}${c.source_context ? `Context: ${cut(c.source_context, 600)}` : ''}${(() => { const d = directionsText(c.account_id); return d ? `\n\n${d}` : '' })()}${(() => { const t = trendPicksText(); return t ? `\n\n${t}` : '' })()}${(() => { const j = slotJobText(c.id); return j ? `\n\n${j}` : '' })()}` }))
+${c.onscreen_text ? `On-screen: ${c.onscreen_text}\n` : ''}${c.script ? `Script: ${cut(c.script, 2500)}\n` : ''}${c.description ? `Caption: ${cut(c.description, 1500)}\n` : ''}${c.transcript ? `Transcript: ${cut(c.transcript, 1500)}\n` : ''}${c.notes ? `Notes: ${cut(c.notes, 800)}\n` : ''}${c.source_context ? `Context: ${cut(c.source_context, 600)}` : ''}${(() => { const d = directionsText(c.account_id); return d ? `\n\n${d}` : '' })()}${trends.text ? `\n\n${trends.text}` : ''}${(() => { const j = slotJobText(c.id); return j ? `\n\n${j}` : '' })()}` }))
   } catch (e) { return { filled: [], error: e instanceof Error ? e.message : 'no answer' } }
 
   const patch: Partial<ContentPiece> = {}
@@ -98,6 +100,8 @@ ${c.onscreen_text ? `On-screen: ${c.onscreen_text}\n` : ''}${c.script ? `Script:
   if (needJob && JOBS.includes(t(out.job) as typeof JOBS[number])) { patch.post_job = t(out.job); patch.job_why = t(out.job_why) || undefined; patch.job_by = 'cap'; filled.push('job') }
   if (needCaption && t(out.caption)) { patch.description = cut(t(out.caption), 2200); filled.push('caption') }
   if (needFilm && t(out.film)) { patch.notes = `${(c.notes ?? '').trim()}\nWhat to film: ${cut(t(out.film), 300)}`.trim(); filled.push('what to film') }
+  const used = trends.hookFor(out.trend_hook)
+  if (used && (patch.onscreen_text || patch.description)) patch.trend_hooks = { ...c.trend_hooks, ...(patch.onscreen_text ? { hook: used } : { caption: used }) }
   if (filled.length) updateContent(c.id, patch)
   return { filled }
 }

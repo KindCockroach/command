@@ -1,7 +1,11 @@
 'use client'
-import { useState, useEffect } from 'react'
-import { Radar, Plus, Sparkles, Loader2, Trash2, X, ExternalLink, Users, MessageSquareQuote, KeyRound, LayoutTemplate, RefreshCw, TrendingUp } from 'lucide-react'
+import { useState, useEffect, useCallback } from 'react'
+import { createPortal } from 'react-dom'
+import { Radar, Plus, Sparkles, Loader2, Trash2, X, ExternalLink, Users, MessageSquareQuote, KeyRound, LayoutTemplate, RefreshCw, TrendingUp, ChevronRight } from 'lucide-react'
 import type { WatchAccount, TrendPick } from '@/lib/db'
+import type { WrittenHook, HookPost } from '@/lib/trendPicks'
+import { openInAccount } from '@/lib/openCard'
+import { useDataChanged } from '@/lib/useDataChanged'
 
 const PLATFORMS = ['Instagram', 'TikTok', 'YouTube', 'Threads', 'LinkedIn', 'Pinterest']
 
@@ -49,7 +53,7 @@ function PickLine({ text, kind, watchId, picker, accent, prefix = '' }: { text: 
   return (
     <button onClick={() => picker.toggle(kind, text, watchId)} title={PICK_TIP}
       style={{ display: 'block', width: '100%', textAlign: 'left', fontFamily: 'inherit', fontSize: '11px', color: 'var(--text)', padding: '4px 8px', borderRadius: '6px', marginBottom: '3px', cursor: 'pointer',
-        border: `1px solid ${on ? 'var(--hot-pink)' : 'transparent'}`, background: on ? 'rgba(232,68,138,0.12)' : 'var(--bg)', ...(accent ? { borderLeft: `3px solid ${accent}` } : {}) }}>
+        borderStyle: 'solid', borderWidth: accent ? '1px 1px 1px 3px' : '1px', borderColor: `${on ? 'var(--hot-pink) '.repeat(3) : 'transparent '.repeat(3)}${accent ?? (on ? 'var(--hot-pink)' : 'transparent')}`, background: on ? 'rgba(232,68,138,0.12)' : 'var(--bg)' }}>
       {on ? '★ ' : prefix}{text}
     </button>
   )
@@ -65,6 +69,89 @@ function topTerms(watched: WatchAccount[], field: 'buzzwords' | 'keywords', limi
   return [...counts.entries()].map(([term, count]) => ({ term, count })).sort((a, b) => b.count - a.count).slice(0, limit)
 }
 
+// 12-11: starring anything opens this: how does she want it used? Ed reads the note with the pick.
+// The star is already saved; tapping outside or Esc keeps whatever she typed.
+const KIND_NAME: Record<PickKind, string> = { hook: 'hook', format: 'format', buzzword: 'buzzword', keyword: 'keyword' }
+function NotePopup({ pick, fresh, onSave, onClose }: { pick: TrendPick; fresh: boolean; onSave: (note: string) => Promise<boolean>; onClose: () => void }) {
+  const [note, setNote] = useState(pick.note ?? '')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const save = async () => {
+    if (busy) return
+    if (note.trim() === (pick.note ?? '')) return onClose()
+    setBusy(true); setError('')
+    if (await onSave(note)) onClose()
+    else { setBusy(false); setError('That didn’t save. Your note is still here, try again.') }
+  }
+  return createPortal(
+    <div onClick={e => { if (e.target === e.currentTarget) void save() }} onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); void save() } }}
+      style={{ position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(20,12,40,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' }}>
+      <div role="dialog" aria-modal="true" aria-label={`Note on this ${KIND_NAME[pick.kind]}`}
+        style={{ width: '100%', maxWidth: '440px', maxHeight: '100%', overflowY: 'auto', background: 'var(--surface)', color: 'var(--text)', borderRadius: '18px', border: '1px solid var(--border)', padding: '18px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+        <div>
+          <p style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-muted)' }}>{fresh ? `Starred. This ${KIND_NAME[pick.kind]} is on Cap’s list.` : `Your note on this ${KIND_NAME[pick.kind]}`}</p>
+          <p style={{ fontSize: '15px', fontWeight: 800, lineHeight: 1.4, marginTop: '4px' }}>★ {pick.text}</p>
+        </div>
+        <textarea autoFocus value={note} onChange={e => setNote(e.target.value)} rows={4} aria-label="Your note"
+          placeholder="Add a note: what it makes you think of, which account it’s for, how to use it…"
+          style={{ width: '100%', boxSizing: 'border-box', padding: '12px', borderRadius: '12px', border: '1px solid var(--border)', background: 'var(--bg)', color: 'var(--text)', fontSize: '16px', lineHeight: 1.5, fontFamily: 'inherit', resize: 'vertical' }} />
+        {error && <p role="alert" style={{ fontSize: '12px', fontWeight: 700, color: 'var(--needs)' }}>{error}</p>}
+        <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
+          <button type="button" onClick={onClose} disabled={busy} style={{ minHeight: '44px', padding: '8px 18px', borderRadius: '999px', border: '1px solid var(--border)', background: 'transparent', color: 'var(--text)', fontWeight: 700, fontSize: '13px', fontFamily: 'inherit', cursor: 'pointer' }}>{fresh ? 'No note' : 'Cancel'}</button>
+          <button type="button" onClick={() => void save()} disabled={busy} style={{ minHeight: '44px', padding: '8px 20px', borderRadius: '999px', border: 'none', background: 'var(--purple)', color: '#fff', fontWeight: 700, fontSize: '13px', fontFamily: 'inherit', cursor: 'pointer' }}>{busy ? 'Saving…' : 'Save note'}</button>
+        </div>
+      </div>
+    </div>, document.body)
+}
+
+// 12-11: her favorited hooks that became posts. Tapping a hook opens the account with just those posts:
+// the ones waiting for her approval, or (when none wait) the ones already approved or posted.
+const STATE: Record<HookPost['state'], string> = { waiting: 'waiting for approval', answers: 'needs your answers', approved: 'approved', posted: 'posted' }
+function WrittenHooks({ hooks, favorited }: { hooks: WrittenHook[]; favorited: number }) {
+  const [open, setOpen] = useState<string | null>(null)
+  if (!favorited) return null
+  const rest = favorited - hooks.length
+  return (
+    <section aria-label="Hooks that became posts" style={{ borderRadius: '14px', border: '1px solid var(--border)', background: 'var(--surface)', padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: '9px' }}>
+      <p style={{ fontSize: '13px', fontWeight: 800, color: 'var(--text)' }}>
+        ✍️ Hooks that became posts <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-subtle)' }}>· {hooks.length ? `tap one to see its posts in Accounts${rest ? ` · ${rest} not written yet` : ''}` : 'a favorited hook shows up here once a post is written from it'}</span>
+      </p>
+      {hooks.map(h => {
+        const lead = (['waiting', 'answers', 'approved', 'posted'] as const).find(s => h.posts.some(p => p.state === s))!
+        const show = h.posts.filter(p => p.state === lead)
+        const accts = [...new Set(show.map(p => p.account_id))].map(id => ({ id, posts: show.filter(p => p.account_id === id) }))
+        const go = (a: typeof accts[number]) => openInAccount(a.posts.map(p => p.id), a.id)
+        const isOpen = open === h.id && accts.length > 1
+        const counts = (Object.keys(STATE) as HookPost['state'][]).map(s => ({ s, n: h.posts.filter(p => p.state === s).length })).filter(x => x.n)
+        return (
+          <div key={h.id} style={{ borderRadius: '10px', border: '1px solid var(--border)', background: 'var(--bg)', overflow: 'hidden' }}>
+            <button type="button" onClick={() => accts.length === 1 ? go(accts[0]) : setOpen(o => o === h.id ? null : h.id)} aria-expanded={accts.length > 1 ? isOpen : undefined}
+              style={{ display: 'flex', width: '100%', minHeight: '44px', alignItems: 'center', gap: '10px', padding: '10px 12px', border: 'none', background: 'transparent', cursor: 'pointer', textAlign: 'left', fontFamily: 'inherit' }}>
+              <span style={{ flex: 1, minWidth: 0 }}>
+                <span style={{ display: 'block', fontSize: '13px', fontWeight: 700, color: 'var(--text)', lineHeight: 1.4 }}>★ {h.text}</span>
+                <span style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: '5px', fontSize: '11px', color: 'var(--text-muted)' }}>
+                  {counts.map(({ s, n }) => <span key={s} style={{ fontWeight: 700, padding: '2px 8px', borderRadius: '20px', background: s === 'waiting' ? 'rgba(232,68,138,0.14)' : 'var(--surface)', color: 'var(--text)' }}>{n} {STATE[s]}</span>)}
+                  <span style={{ padding: '2px 0' }}>{accts.length === 1 ? accts[0].posts[0].handle : `${accts.length} accounts`}</span>
+                </span>
+              </span>
+              <ChevronRight size={16} color="var(--text-subtle)" style={{ flexShrink: 0, transform: isOpen ? 'rotate(90deg)' : undefined }} />
+            </button>
+            {isOpen && (
+              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', padding: '0 12px 12px' }}>
+                {accts.map(a => (
+                  <button key={a.id} type="button" onClick={() => go(a)} style={{ minHeight: '44px', padding: '8px 14px', borderRadius: '999px', border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--text)', fontWeight: 700, fontSize: '12px', fontFamily: 'inherit', cursor: 'pointer' }}>
+                    {a.posts[0].handle} · {a.posts.length} post{a.posts.length === 1 ? '' : 's'}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )
+      })}
+    </section>
+  )
+}
+
 export default function AuditPanel() {
   const [watched, setWatched] = useState<WatchAccount[]>([])
   const [adding, setAdding] = useState(false)
@@ -76,15 +163,24 @@ export default function AuditPanel() {
   const [pasteText, setPasteText] = useState('')
   const [platformFilter, setPlatformFilter] = useState<string>('all')
   const [view, setView] = useState<'accounts' | 'intelligence'>('accounts')
-  const [pulls, setPulls] = useState<{ id: number; title: string; kind: string; when: string | null; best_bet: string; audio: string; body: string }[]>([])
-  const [openPull, setOpenPull] = useState<number | null>(null)
+  const [written, setWritten] = useState<WrittenHook[]>([])
+  const [noting, setNoting] = useState<{ pick: TrendPick; fresh: boolean } | null>(null)   // the note pop-up
   const [picks, setPicks] = useState<TrendPick[]>([])
-  useEffect(() => { fetch('/api/trends/picks').then(r => r.json()).then(d => setPicks(d.picks || [])).catch(() => {}) }, [])
+  const loadPicks = useCallback(() => fetch('/api/trends/picks').then(r => r.json()).then(d => { setPicks(d.picks || []); setWritten(d.written || []) }).catch(() => {}), [])
+  useEffect(() => { loadPicks() }, [loadPicks])
+  useDataChanged(loadPicks)
   const same = (a: string, b: string) => a.trim().replace(/\s+/g, ' ').toLowerCase() === b.trim().replace(/\s+/g, ' ').toLowerCase()
   const findPick = (kind: PickKind, text: string) => picks.find(p => p.kind === kind && same(p.text, text))
   const unpick = async (id: string) => {
     setPicks(ps => ps.filter(p => p.id !== id))
+    setWritten(ws => ws.filter(w => w.id !== id))
     await fetch(`/api/trends/picks?id=${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => {})
+  }
+  const saveNote = async (id: string, note: string) => {
+    const r = await fetch('/api/trends/picks', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, note }) }).catch(() => null)
+    const p = r?.ok ? await r.json().catch(() => null) : null
+    if (p?.id) setPicks(ps => ps.map(x => x.id === p.id ? p : x))
+    return !!p?.id
   }
   const picker: Picker = {
     picked: (kind, text) => !!findPick(kind, text),
@@ -93,10 +189,9 @@ export default function AuditPanel() {
       if (have) return unpick(have.id)
       const r = await fetch('/api/trends/picks', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind, text, watch_id: watchId }) }).catch(() => null)
       const p = r && r.ok ? await r.json() : null
-      if (p?.id) setPicks(ps => ps.some(x => x.id === p.id) ? ps : [p, ...ps])
+      if (p?.id) { setPicks(ps => ps.some(x => x.id === p.id) ? ps : [p, ...ps]); setNoting({ pick: p, fresh: true }); loadPicks() }
     },
   }
-  useEffect(() => { fetch('/api/trends/list').then(r => r.json()).then(d => setPulls(d.pulls || [])).catch(() => {}) }, [])
 
   useEffect(() => {
     fetch('/api/watch').then(r => r.json()).then(setWatched).catch(() => {})
@@ -217,10 +312,12 @@ export default function AuditPanel() {
         </div>
       </div>
 
+      {noting && <NotePopup key={noting.pick.id} pick={noting.pick} fresh={noting.fresh} onSave={n => saveNote(noting.pick.id, n)} onClose={() => setNoting(null)} />}
+
       {/* Cap's list — what Mandi picked off the cards. Ed reads it every time he writes (lib/trendPicks.ts). */}
       <div style={{ borderRadius: '14px', border: '1px solid var(--border)', background: 'var(--surface)', padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
         <p style={{ fontSize: '13px', fontWeight: 800, color: 'var(--text)' }}>
-          ★ On Cap’s list <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-subtle)' }}>· {picks.length ? `${picks.length} picked · Ed writes from these where they fit` : 'click any hook, format, buzzword or keyword on a card below to add it'}</span>
+          ★ On Cap’s list <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-subtle)' }}>· {picks.length ? `${picks.length} picked · Ed writes from these where they fit · tap one to add a note` : 'click any hook, format, buzzword or keyword on a card below to add it'}</span>
         </p>
         {(['hook', 'format', 'buzzword', 'keyword'] as PickKind[]).map(k => {
           const xs = picks.filter(p => p.kind === k)
@@ -229,8 +326,11 @@ export default function AuditPanel() {
             <div key={k} style={{ display: 'flex', gap: '5px', flexWrap: 'wrap', alignItems: 'center' }}>
               <span style={{ fontSize: '9px', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--text-subtle)', minWidth: '64px' }}>{k === 'hook' ? 'Hooks' : k === 'format' ? 'Formats' : k === 'buzzword' ? 'Buzzwords' : 'Keywords'}</span>
               {xs.map(p => (
-                <span key={p.id} title={p.from_handle ? `From ${p.from_handle}` : undefined} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '11px', padding: '3px 4px 3px 9px', borderRadius: '20px', background: 'rgba(232,68,138,0.1)', color: 'var(--text)' }}>
-                  {p.text}
+                <span key={p.id} title={p.from_handle ? `From ${p.from_handle}` : undefined} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '11px', padding: '3px 4px 3px 9px', borderRadius: '14px', background: 'rgba(232,68,138,0.1)', color: 'var(--text)' }}>
+                  <button type="button" onClick={() => setNoting({ pick: p, fresh: false })} title={p.note ? 'Edit your note' : 'Add a note'}
+                    style={{ border: 'none', background: 'transparent', padding: '2px 0', font: 'inherit', color: 'inherit', cursor: 'pointer', textAlign: 'left' }}>
+                    {p.text}{p.note && <span style={{ color: 'var(--text-muted)', fontStyle: 'italic' }}> · 📝 {p.note}</span>}
+                  </button>
                   <button onClick={() => unpick(p.id)} title="Take it off Cap’s list" style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: 'var(--text-subtle)', display: 'flex', padding: '2px' }}><X size={11} /></button>
                 </span>
               ))}
@@ -239,27 +339,7 @@ export default function AuditPanel() {
         })}
       </div>
 
-      {/* Recently pulled — the running log of what the auto-run + scout found */}
-      {pulls.length > 0 && (
-        <div style={{ borderRadius: '14px', border: '1px solid var(--border)', background: 'var(--surface)', padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: '9px' }}>
-          <p style={{ fontSize: '13px', fontWeight: 900, color: 'var(--text)', display: 'flex', alignItems: 'center', gap: '7px' }}>
-            📡 Recently pulled <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-subtle)' }}>· what RISE scouted while you were away</span>
-          </p>
-          {pulls.map(p => (
-            <div key={p.id} onClick={() => setOpenPull(o => o === p.id ? null : p.id)}
-              style={{ borderRadius: '10px', border: '1px solid var(--border)', background: 'var(--bg)', padding: '10px 12px', cursor: 'pointer' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <span style={{ fontSize: '9px', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.04em', color: p.kind === 'hashtag' ? '#C2477E' : '#5A4FCF', background: p.kind === 'hashtag' ? 'rgba(194,71,126,0.1)' : 'rgba(90,79,207,0.1)', borderRadius: '5px', padding: '2px 6px' }}>{p.kind}</span>
-                <span style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text)', flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.title}</span>
-                <span style={{ fontSize: '10.5px', color: 'var(--text-subtle)', whiteSpace: 'nowrap' }}>{p.when ? new Date(p.when).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : ''}</span>
-              </div>
-              {p.audio && openPull !== p.id && <p style={{ fontSize: '11.5px', color: 'var(--text-muted)', marginTop: '5px', display: 'flex', gap: '6px' }}>🎵 <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.audio}</span></p>}
-              {p.best_bet && openPull !== p.id && <p style={{ fontSize: '11.5px', color: 'var(--text-subtle)', marginTop: '3px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}><strong>Best bet:</strong> {p.best_bet}</p>}
-              {openPull === p.id && <pre style={{ fontSize: '11.5px', color: 'var(--text-muted)', marginTop: '8px', whiteSpace: 'pre-wrap', fontFamily: 'inherit', lineHeight: 1.5 }}>{p.body}</pre>}
-            </div>
-          ))}
-        </div>
-      )}
+      <WrittenHooks hooks={written} favorited={picks.filter(p => p.kind === 'hook').length} />
 
       {/* Stats strip */}
       {watched.length > 0 && (

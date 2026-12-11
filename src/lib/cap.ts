@@ -17,7 +17,7 @@
 // approval. Nothing is posted by RISE.
 
 import { directionsText } from './capPieces'
-import { trendPicksText } from './trendPicks'
+import { trendPicksForWriter } from './trendPicks'
 import { slotJobText } from './capCampaign'
 import { parseReply } from './jsonkit'
 import { readDb, writeDb, createContent, type ContentPiece, type EdVerdict, type Handoff, type PlatformPost } from './db'
@@ -94,10 +94,11 @@ export async function writerDraft(writer: Writer, id: number, opts: { platforms:
   const cal = (db.calendar_items ?? []).find(i => i.content_id === id)
   // The newest live winner review for this account: its hypothesis and experiment steer the write.
   const lesson = (db.winner_reviews ?? []).filter(w => w.account_id === c.account_id && w.status !== 'dismissed').sort((a, b) => b.created_at.localeCompare(a.created_at))[0]
+  const trends = trendPicksForWriter()   // Mandi's picks from the Trends tab (12-09); the writer says which hook it used
   const facts = [
     opts.brief && `CAP'S BRIEF:\n${opts.brief}`,
     directionsText(c.account_id, cal?.date),
-    trendPicksText(),  // Mandi's picks from the Trends tab (12-09)
+    trends.text,
     slotJobText(id),   // Dec 8 Part D: this slot's job (invite = the one campaign CTA; value = no hard sell)
     `Card: ${c.title}`,
     c.post_job && `The one job of this post: ${c.post_job}`,
@@ -121,10 +122,10 @@ export async function writerDraft(writer: Writer, id: number, opts: { platforms:
 ${role} ${opts.prefilm ? 'Mandi has NOT filmed this card yet. Write from the plan (the hook, the one job, what to film) so she sees the whole post before she makes it; it gets refreshed once her footage lands. Never describe what happens in the video beyond the plan.' : 'Mandi has filmed this card.'} Write ONE caption per platform below, each adapted to its platform:
 ${targets.map(p => '- ' + (PLATFORM_STYLE[p] ?? p)).join('\n') || '- (no captions needed this time)'}
 Write to the reader (you/your), in Mandi's voice, from her own words first. Exactly ONE call to action, inside this account's branch. The caption's first line is a SECOND hook: a different door from the on-screen text, never a repeat. Vary the call to action across posts. Never invent facts about her life or the video; if you know little about the video, stay honest and general. Cap reviews every draft before it is scheduled.
-${wantsCover ? 'Also write "cover_note": one line for the cover frame: which moment to grab and the few words to put on it.' : ''}
-Reply ONLY with JSON: {"captions": {${targets.map(p => `"${p}": "..."`).join(', ')}}${wantsCover ? ', "cover_note": "..."' : ''}}`
+${wantsCover ? 'Also write "cover_note": one line for the cover frame: which moment to grab and the few words to put on it.' : ''}${trends.ask ? `\n${trends.ask}` : ''}
+Reply ONLY with JSON: {"captions": {${targets.map(p => `"${p}": "..."`).join(', ')}}${wantsCover ? ', "cover_note": "..."' : ''}${trends.ask ? ', "trend_hook": ""' : ''}}`
 
-  let parsed: { captions?: Record<string, string>; cover_note?: string } = {}
+  let parsed: { captions?: Record<string, string>; cover_note?: string; trend_hook?: string } = {}
   try {
     // Captions are multi-line: parseReply keeps real line breaks inside the strings from failing the parse.
     parsed = await parseReply(await fableText({ job: 'write_short', instructions, input: facts, json: true, maxTokens: writer === 'pod' ? 2000 : 1600 }))
@@ -141,6 +142,8 @@ Reply ONLY with JSON: {"captions": {${targets.map(p => `"${p}": "..."`).join(', 
   if (written.length) {
     const d = readDb(); const cc = d.content.find(x => x.id === id)
     for (const pp of cc?.platform_posts ?? []) if (written.includes(pp.platform)) { if (opts.prefilm) pp.prefilm = true; else delete pp.prefilm }
+    const used = trends.hookFor(parsed.trend_hook)
+    if (cc && (used || cc.trend_hooks?.caption)) cc.trend_hooks = { ...cc.trend_hooks, caption: used }
     writeDb(d)
   }
   if (targets.length && !written.length) return { error: `${WRITER_NAME[writer]} came back empty. Retry, or add a note about the video.` }

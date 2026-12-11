@@ -40,6 +40,7 @@ export type ContentPiece = {
   onscreen_text?: string           // text overlay (video) or slide lines (carousel) — can differ from script
   hook?: string                    // 12-11: the opening line she says first (Quick Post); never the on-screen line repeated
   cta?: string                     // 12-11: the call to action on its own, to copy (it's also the caption's last line)
+  trend_hooks?: { hook?: string; caption?: string }  // 12-11: the favorited Trends hook Ed built the on-screen hook / caption from (its template text; lib/trendPicks.ts)
   direction?: string               // Dec 9: director notes (Visual:, Text overlay:, Notes:) kept OUT of the script (lib/scriptSplit.ts)
   media_role?: 'post' | 'inspo'    // Dec 9: does the attached media post, or is it only a reference? (unset = she hasn't said)
   music?: MusicPick                // Phase 8 · A8: the song for a video (Cap's pick on review, or Mandi's)
@@ -506,6 +507,7 @@ export type TrendPick = {
   text: string
   watch_id: number
   from_handle: string
+  note?: string                    // 12-11: her note when she starred it (how to use it); Ed reads it with the pick
   created_at: string
 }
 

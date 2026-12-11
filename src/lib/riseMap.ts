@@ -23,7 +23,7 @@ export const RISE_MAP = `THE MAP OF RISE (8 tabs across the bottom/top; each has
    - Accounts: every social account and its posts (To review, ready, scheduled, posted).
    - Goals: active goals with real numbers (stepping stone + north star) and Cap's report, with the posting calendar.
    - Winners: paste the week's reel results; RISE scores each against the account's normal and says what to make more of ("Break it down", "Spin more").
-   - Trends: the accounts she watches and logs herself, each with its hooks, formats, buzzwords and keywords (her writing library).
+   - Trends: the accounts she watches and logs herself, each with its hooks, formats, buzzwords and keywords (her writing library). What she clicks goes on Cap's list, and a pop-up lets her add a note (how to use it) that Ed follows; tap a pick on the list to edit its note. "Hooks that became posts" shows her favorited hooks that have a post written from them; tapping one opens those posts in Accounts, the ones waiting for approval first.
 
 5. CAMPAIGNS: "Your emails and the people who get them."
    - Campaigns: the email composer (pick what you're sending → Cap drafts → pick who gets it → send).
