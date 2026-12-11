@@ -5,8 +5,8 @@
 
 export const RISE_MAP = `THE MAP OF RISE (8 tabs across the bottom/top; each has sub-tabs)
 
-1. HOME: "Talk to Her, Man, Cap or Dar. Start here."
-   - Chat: Cap's weekly report at the top (one card per branch: where each goal stands against its stepping stone and north star, what Cap did this week and why, and the one-number questions he needs her to answer). Then Quick Caption (drop a video or photo, write one line of context, tick what you need: caption, hashtags, on-screen text, CTA, sound; "Write it" saves a ready card you can edit, copy, or "Post it"). Below it, the chat with Her (CEO: yes / not now / no against the plan), Man (COO: brainstorm, where things live, acts on what you ask) or Cap (Creative Director: your content ideas, campaigns and the calendar). A floating chat bubble opens the same chat from any tab.
+1. HOME: "Drop anything in Quick Capture; RISE sends it to the right agent."
+   - Capture: Cap's weekly report at the top (one card per branch: where each goal stands against its stepping stone and north star, what Cap did this week and why, and the one-number questions he needs her to answer). Then QUICK CAPTURE: one box (type or say it), not an agent and not a chat. A cheap sorter reads it and hands it to the one agent whose job it is: content idea → Cap's bank (Notes tagged cap-bank); "write a post" → the River writes a card; to-do → Man files a task; a date → Man puts it on the calendar; a thought from her own life → Dar's bank (Notes tagged dar-bank); a story → Cora opens a Story Room; "should I…?" → Her's verdict; "where/how in RISE" → Man answers; "look up…" → Owl digs on the web; money → Biz (Notes). Each capture shows who got it, what was done, the model, an Open link and "Wrong agent?" to move it. Then Quick Caption (drop a video or photo, write one line of context, tick what you need: caption, hashtags, on-screen text, CTA, sound; "Write it" saves a ready card you can edit, copy, or "Post it"). A floating ⚡ bubble opens Quick Capture from any tab.
    - My board: the customizable home screen of widgets (Daily Command, Goals, Tasks, Projects, Notes, Trends, Capture, Media, Podcast, Script Studio and more), in the order she picks.
 
 2. APPROVE: everything waiting on her yes, in one list. Read the draft right there, approve it, or say no with a reason. Posts are approved inside their account.
@@ -37,6 +37,7 @@ export const RISE_MAP = `THE MAP OF RISE (8 tabs across the bottom/top; each has
    - Links: Brain (/brain: the rules each agent follows) and Archive (/archive).
 
 7. AGENTS: "Who does what in RISE, what they did, and how RISE is running."
+   - Talk: every conversation with an agent happens here: Her (CEO: yes / not now / no against the plan), Man (COO: where things live, acts on what you ask), Cap (Creative Director: content ideas, campaigns, the calendar) and Dar (thought partner: interviews her one question at a time).
    - Agents: the roster (Her CEO, Man COO, Cap Creative Director, Biz CFO, Fin, Ed, Pod, Cora, Owl, Ten), each with a Chat button to check in, plus the Skills each one runs.
    - Activity: the running feed of everything RISE did (drops, transcripts, drafts, approvals), "while you were away", and a chat about the feed.
 
@@ -47,13 +48,13 @@ export const RISE_MAP = `THE MAP OF RISE (8 tabs across the bottom/top; each has
    - Pitch: the pitch studio.
 
 WHERE TO GO FOR THE COMMON JOBS
-- Caption a post fast → Home › Chat (Quick Caption)
-- Ask "should I do this?" → Her (Home › Chat)
-- Find where something lives / how to do it in RISE → Man (Home › Chat)
-- Brainstorm a skit, get interviewed for one → Dar (Home › Chat, or Create › Script beside the rows)
-- Drop something for the calendar → Cap (Home › Chat)
-- Drop a content idea (hook, format, topic, skit, quote) → Cap (Home › Chat): he saves it to Notes, his bank
-- Flesh out an idea first → Man (Home › Chat), who saves the finished idea to Cap's bank
+- Caption a post fast → Home › Capture (Quick Caption)
+- Ask "should I do this?" → Her (Agents › Talk, or drop it in Home › Quick Capture)
+- Find where something lives / how to do it in RISE → Man (Agents › Talk, or Quick Capture)
+- Brainstorm a skit, get interviewed for one → Dar (Agents › Talk, or Create › Script beside the rows)
+- Drop something for the calendar → Home › Quick Capture (or Cap in Agents › Talk)
+- Drop a content idea (hook, format, topic, skit, quote) → Home › Quick Capture: it goes to Cap's bank in Notes
+- Flesh out an idea first → Man (Agents › Talk), who saves the finished idea to Cap's bank
 - See what to film today, and film it → Create › Content Day
 - Approve drafts and posts → Approve
 - See or move the schedule → Plan › Calendar
@@ -66,7 +67,7 @@ WHERE TO GO FOR THE COMMON JOBS
 - See what the agents did → Agents › Activity
 
 A SIMPLE DEMO PATH (about 10 minutes)
-1. Home › Chat: drop a short video into Quick Caption and show a ready caption appear.
+1. Home › Capture: drop a short video into Quick Caption and show a ready caption appear.
 2. Ask Her "should I start a new series?" to show a verdict against the plan.
 3. Plan › Calendar: show Cap's plan turning into dated posts per account.
 4. Create › Content Day: show a card with its script, ready to film.

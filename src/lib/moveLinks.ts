@@ -28,7 +28,8 @@ export const MOVE_DESTINATIONS: Record<string, { view: string; label: string }> 
   audience:   { view: 'audience',   label: 'Audience' },
   projects:   { view: 'projects',   label: 'Projects' },
   pitch:      { view: 'pitch',      label: 'Pitch' },
-  chat:       { view: 'command',    label: 'Home chat' },
+  chat:       { view: 'command',    label: 'Agents › Talk' },
+  capture:    { view: 'home/chat',  label: 'Quick Capture' },
 }
 
 export const MOVE_DESTINATION_KEYS = Object.keys(MOVE_DESTINATIONS)

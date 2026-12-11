@@ -35,6 +35,7 @@ import WinnersPanel from './WinnersPanel'
 import PlanPanel from './PlanPanel'
 import { Archive, Brain, Sun, Moon, LayoutGrid, Home as HomeIcon, CheckSquare, Clapperboard, CalendarDays, MoreHorizontal } from 'lucide-react'
 import HomeChat from './HomeChat'
+import QuickCapture from './QuickCapture'
 import CapReport from './CapReport'
 import AgentsRoster from './AgentsRoster'
 import Banner from './glow/Banner'
@@ -55,8 +56,9 @@ type Tab = { id: TabId; label: string; sub: string; subs: Sub[]; links?: { href:
 const stack = (...n: React.ReactNode[]) => <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>{n}</div>
 
 const TABS: Tab[] = [
-  { id: 'home', label: 'Home', sub: 'Talk to Her, Man or Cap. Start here; RISE AI always brings you back.', subs: [
-    { id: 'chat', label: 'Chat', keep: true, render: () => stack(<CapReport key="cap" compact />, <QuickCaption key="qc" />, <HomeChat key="chat" />) },
+  { id: 'home', label: 'Home', sub: 'Drop anything in Quick Capture; RISE sends it to the right agent. Talk with agents in Agents › Talk.', subs: [
+    // 12-11: Home is Quick Capture (no agent chat). Her / Man / Cap / Dar chats moved to Agents › Talk.
+    { id: 'chat', label: 'Capture', old: 'Chat', keep: true, render: () => stack(<CapReport key="cap" compact />, <QuickCapture key="qcap" />, <QuickCaption key="qc" />) },
     { id: 'board', label: 'My board', old: 'Daily Command', keep: true, render: () => <HomeScreen /> },
   ] },
   { id: 'approve', label: 'Approve', sub: 'Everything waiting on your yes, in one list.', subs: [
@@ -85,7 +87,8 @@ const TABS: Tab[] = [
     { id: 'research', label: 'Research', keep: true, render: () => <ResearchPanel /> },
     { id: 'vision', label: 'Vision', render: () => <VisionPanel /> },
   ] },
-  { id: 'agents', label: 'Agents', sub: 'Who does what in RISE, what they did, and how RISE is running.', subs: [
+  { id: 'agents', label: 'Agents', sub: 'Talk with your agents, see who does what, what they did, and how RISE is running.', subs: [
+    { id: 'talk', label: 'Talk', keep: true, render: () => <HomeChat /> },   // 12-11: every agent conversation lives here
     { id: 'roster', label: 'Agents', old: 'Assistants', render: () => stack(<AgentsRoster key="a" />, <SkillsPanel key="b" />) },
     { id: 'activity', label: 'Activity', keep: true, render: () => <ActivityStation /> },
   ] },
@@ -101,7 +104,7 @@ const TAB_IDS = TABS.map(t => t.id)
 // Every old tab name → its new tab + sub-tab (links, Approve, Commander, her saved menu order).
 // Lines and Workflows are retired: off the menu, code and data kept, names forward here.
 const FORWARD: Record<string, [TabId, string]> = {
-  lines: ['home', 'chat'], command: ['home', 'chat'], pipeline: ['home', 'board'], board: ['home', 'board'],
+  lines: ['home', 'chat'], command: ['agents', 'talk'], talk: ['agents', 'talk'], pipeline: ['home', 'board'], board: ['home', 'board'],
   approve: ['approve', 'approve'],
   contentday: ['create', 'contentday'], story: ['create', 'story'], script: ['create', 'script'], scripts: ['create', 'script'], podcast: ['create', 'podcast'],
   plan: ['plan', 'plan'], goals: ['plan', 'goals'], winners: ['plan', 'winners'], audit: ['plan', 'trends'], trends: ['plan', 'trends'],
@@ -187,7 +190,7 @@ export default function Dashboard(_props: Props) {
       if (!r) return
       const rec = String((e as CustomEvent).detail?.record ?? '') || null
       open(r[0], r[1], 'push', parseRecord(rec) ? rec : null)
-      if (view === 'command') window.dispatchEvent(new CustomEvent('rise-home-who', { detail: { who: 'her' } }))
+      if (view === 'command') setTimeout(() => window.dispatchEvent(new CustomEvent('rise-home-who', { detail: { who: 'her' } })), 50)
     }
     window.addEventListener('station:navigate', nav)
     // Deep link: /station?view=contentday (Her's Brief "Open" link) opens that view once on load.
@@ -282,7 +285,7 @@ export default function Dashboard(_props: Props) {
       <header className="rp-top">
         <div style={{ padding: '0 16px', height: '60px', display: 'flex', alignItems: 'center', gap: '12px', overflow: 'hidden' }}>
           {/* RISE AI → Home, always */}
-          <button type="button" className="rp-brand" onClick={goHome} title="Home: talk to Her, Man or Cap">
+          <button type="button" className="rp-brand" onClick={goHome} title="Home: Quick Capture">
             <img src="/balloon-512.png" alt="" style={{ width: '36px', height: '36px', objectFit: 'contain' }} />
             <span className="rp-wordmark">RISE AI</span>
           </button>
@@ -376,7 +379,7 @@ export default function Dashboard(_props: Props) {
           <MoreHorizontal size={20} />More
         </button>
       </nav>
-      <FloatingChat hidden={tab === 'home' && curSub === 'chat'} />
+      <FloatingChat hidden={(tab === 'home' && curSub === 'chat') || (tab === 'agents' && curSub === 'talk')} />
       <BudgetConfirm />
     </div>
   )

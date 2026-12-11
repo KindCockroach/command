@@ -1290,6 +1290,7 @@ export type Db = {
   series_info?: Record<string, { name: string; purpose: string; updated_at: string }>   // Dec 7: what each series is FOR (keyed by lowercase name); Ed writes to it
   handoffs?: Handoff[]
   her_threads?: HerThread[]
+  captures?: import('./capture').Capture[]   // 12-11: Quick Capture on Home (lib/capture.ts)
   characters?: Character[]
   characters_backfilled_at?: string | null   // existing cards were tagged once (a backup was made first)
   winner_reviews?: WinnerReview[]
