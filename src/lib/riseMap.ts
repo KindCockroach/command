@@ -6,7 +6,7 @@
 export const RISE_MAP = `THE MAP OF RISE (8 tabs across the bottom/top; each has sub-tabs)
 
 1. HOME: "Drop anything in Quick Capture; RISE sends it to the right agent."
-   - Capture: Cap's weekly report at the top (one card per branch: where each goal stands against its stepping stone and north star, what Cap did this week and why, and the one-number questions he needs her to answer). Then QUICK CAPTURE: one box (type or say it), not an agent and not a chat. A cheap sorter reads it and hands it to the one agent whose job it is: content idea → Cap's bank (Notes tagged cap-bank); "write a post" → the River writes a card; to-do → Man files a task; a date → Man puts it on the calendar; a thought from her own life → Dar's bank (Notes tagged dar-bank); a story → Cora opens a Story Room; "should I…?" → Her's verdict; "where/how in RISE" → Man answers; "look up…" → Owl digs on the web; money → Biz (Notes). Each capture shows who got it, what was done, the model, an Open link and "Wrong agent?" to move it. Then Quick Caption (drop a video or photo, write one line of context, tick what you need: caption, hashtags, on-screen text, CTA, sound; "Write it" saves a ready card you can edit, copy, or "Post it"). A floating ⚡ bubble opens Quick Capture from any tab.
+   - Capture: Cap's weekly report at the top (one card per branch: where each goal stands against its stepping stone and north star, what Cap did this week and why, and the one-number questions he needs her to answer). Then QUICK CAPTURE: one box (type or say it), not an agent and not a chat. A cheap sorter reads it and hands it to the one agent whose job it is: content idea → Cap's bank (Notes tagged cap-bank); "write a post" → the River writes a card; to-do → Man files a task; a date → Man puts it on the calendar; a thought from her own life → Dar's bank (Notes tagged dar-bank); a story → Cora opens a Story Room; "should I…?" → Her's verdict; "where/how in RISE" → Man answers; "look up…" → Owl digs on the web; money → Biz (Notes). Each capture shows who got it, what was done, the model, an Open link and "Wrong agent?" to move it. Then QUICK POST (drop a video or photo, write one line of context, tick what you need: hook, caption, hashtags, on-screen text, CTA, sound; "Send to Cap"). Cap glances at the calendar first: if the post is already written he hands over its pieces, each with a Copy button ("Not this one, write it new" if it's wrong); if nothing fits he decides the post's job, whether it belongs in a series and what the CTA is for, and Ed writes it right away. Then edit, copy, Schedule or "Post it". A floating ⚡ bubble opens Quick Capture from any tab.
    - My board: the customizable home screen of widgets. On top: Agent Ideas, Approvals and Health Check (answer them right there; same lists as Approve). Others to pick from (Daily Command, Goals, Tasks, Projects, Notes, Trends, Capture, Media, Podcast, Script Studio and more), in the order she picks.
 
 2. APPROVE: everything waiting on her yes, in one list. Read the draft right there, approve it, or say no with a reason. Posts are approved inside their account.
@@ -48,7 +48,7 @@ export const RISE_MAP = `THE MAP OF RISE (8 tabs across the bottom/top; each has
    - Pitch: the pitch studio.
 
 WHERE TO GO FOR THE COMMON JOBS
-- Caption a post fast → Home › Capture (Quick Caption)
+- Caption a post fast → Home › Capture (Quick Post)
 - Ask "should I do this?" → Her (Agents › Talk, or drop it in Home › Quick Capture)
 - Find where something lives / how to do it in RISE → Man (Agents › Talk, or Quick Capture)
 - Brainstorm a skit, get interviewed for one → Dar (Agents › Talk, or Create › Script beside the rows)
@@ -67,7 +67,7 @@ WHERE TO GO FOR THE COMMON JOBS
 - See what the agents did → Agents › Activity
 
 A SIMPLE DEMO PATH (about 10 minutes)
-1. Home › Capture: drop a short video into Quick Caption and show a ready caption appear.
+1. Home › Capture: drop a short video into Quick Post and show the ready pieces appear.
 2. Ask Her "should I start a new series?" to show a verdict against the plan.
 3. Plan › Calendar: show Cap's plan turning into dated posts per account.
 4. Create › Content Day: show a card with its script, ready to film.

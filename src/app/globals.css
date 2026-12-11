@@ -656,6 +656,9 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adj
 .qc-terr { position: absolute; left: 0; right: 0; bottom: 6px; text-align: center; font-size: 11px; font-weight: var(--fw-bold); color: #fff; }
 .qc-add { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; background: var(--surface); border: 2px dashed var(--border); color: var(--act); font-size: var(--fs-xs); font-weight: var(--fw-bold); cursor: pointer; }
 
+/* 12-11: Quick Post, a Copy button on every piece */
+.qc-lrow { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.qc-lrow .qc-label { margin: 0; }
 /* Dec 4: Quick Caption · Schedule beside Post it */
 .qc-two { flex-wrap: nowrap; }
 .qc-two .qc-go { flex: 1; width: auto; min-width: 0; }

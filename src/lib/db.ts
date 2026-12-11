@@ -38,6 +38,8 @@ export type ContentPiece = {
   long_ed?: EdLongVerdict | null   // Dec 8: Ed's check of that article
   image_prompt?: string            // AI image/video generation prompt for the visual
   onscreen_text?: string           // text overlay (video) or slide lines (carousel) — can differ from script
+  hook?: string                    // 12-11: the opening line she says first (Quick Post); never the on-screen line repeated
+  cta?: string                     // 12-11: the call to action on its own, to copy (it's also the caption's last line)
   direction?: string               // Dec 9: director notes (Visual:, Text overlay:, Notes:) kept OUT of the script (lib/scriptSplit.ts)
   media_role?: 'post' | 'inspo'    // Dec 9: does the attached media post, or is it only a reference? (unset = she hasn't said)
   music?: MusicPick                // Phase 8 · A8: the song for a video (Cap's pick on review, or Mandi's)

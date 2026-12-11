@@ -210,12 +210,12 @@ export default function MediaLibrary() {
     }
   }
 
-  // Hand this media off to Instant Compose (the media-native tool) and jump to it.
+  // Hand this media off to Quick Post (the media-native tool) and jump to it.
   const sendToCompose = () => {
     if (!preview) return
     localStorage.setItem('rise-media-handoff', JSON.stringify({ url: preview.url, name: preview.name, type: preview.type }))
     window.dispatchEvent(new CustomEvent('rise-goto-compose'))
-    setSent('✓ Sent to Instant Compose — opening…')
+    setSent('✓ Sent to Quick Post — opening…')
   }
 
   // Transcribe an audio file straight from Media → save the transcript as a note.
@@ -513,7 +513,7 @@ export default function MediaLibrary() {
               <div>
                 <button onClick={sendToCompose}
                   style={{ width: '100%', padding: '10px', background: 'var(--purple)', color: '#fff', border: 'none', borderRadius: '10px', fontSize: '13px', fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
-                  <Sparkles size={13} /> Send to Instant Compose
+                  <Sparkles size={13} /> Send to Quick Post
                 </button>
                 {sent && <p style={{ fontSize: '11px', marginTop: '5px', textAlign: 'center', color: '#3DAA7C', fontWeight: 600 }}>{sent}</p>}
                 <p style={{ fontSize: '10px', color: 'var(--text-subtle)', textAlign: 'center', marginTop: '4px' }}>Composes 3 ready posts from this media. (Full Send &amp; Shredder work on written stories, not raw files.)</p>

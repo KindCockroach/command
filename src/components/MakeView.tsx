@@ -143,6 +143,7 @@ export default function MakeView({ posts, accounts, dates, resetIds, openId, onO
         <Section k="Objective">{p.post_job ? <><p>{objectiveOf(p)}{resetIds.has(p.id) ? '. Its call to action: the next Reset.' : ''}</p>{p.job_why && <p style={{ fontSize: '12.5px', color: 'var(--text-muted)', marginTop: 3 }}>Why: {p.job_why}</p>}</> : none}{planFormat(p) && <p style={{ fontSize: '12.5px', color: 'var(--text-muted)', marginTop: 3 }}>Format: {planFormat(p)}</p>}</Section>
         <Section k="Visual">{visual.length ? visual.map((v, i) => <p key={i} style={{ whiteSpace: 'pre-wrap' }}>{v}</p>) : <span style={{ color: 'var(--text-subtle)' }}>Your call</span>}</Section>
         <Section k="Song"><MusicLine p={p} compact onSaved={onSaved} /></Section>
+        {p.hook?.trim() && <Section k="Hook (opening line)"><p style={{ fontWeight: 800, fontSize: '16px' }}>{p.hook}</p></Section>}
         <Section k="On-screen hook">{p.onscreen_text?.trim() ? <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}><p style={{ fontWeight: 800, fontSize: '16px' }}>{p.onscreen_text}</p><CopyBtn t={p.onscreen_text} k={`h${p.id}`} /></div> : none}</Section>
         {(p.script ?? '').trim() && <Section k={isBroll ? 'Voiceover (optional)' : 'Script · the words you say'}><div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}><p style={{ whiteSpace: 'pre-wrap' }}>{p.script}</p><CopyBtn t={p.script!} k={`s${p.id}`} /></div></Section>}
         {/* Dec 10: Content Day is scripts for filming. Captions live on the card (Accounts, calendar). */}

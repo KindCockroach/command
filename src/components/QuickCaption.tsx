@@ -1,5 +1,8 @@
 'use client'
-// Phase 8 · B5: QUICK CAPTION (Mandi, Nov 27). One card, mobile-first, its own block at the top of Home.
+// QUICK POST (12-11; was Quick Caption, the file keeps that name). Cap gets the request: if the post is already
+// written on the calendar he hands her the pieces, each with a Copy button; if not, he decides the job, the series
+// and what the CTA is for, and Ed writes it right away (lib/quickCaption.ts).
+// Phase 8 · B5 (Mandi, Nov 27). One card, mobile-first, its own block at the top of Home.
 // Media drop (a video is transcribed + a few frames) → ONE context box → five checkboxes for what she
 // needs (caption, hashtags, on-screen text, CTA, sound) → "Write it". The result shows in the same card,
 // already saved as a ready card; she can edit it, copy it, and "Post it" (published + today's calendar).
@@ -17,15 +20,18 @@ import { extractFrames } from '@/lib/videoFrames'
 import MusicLine from './MusicLine'
 import type { ContentPiece } from '@/lib/db'
 
-type Wants = { caption: boolean; hashtags: boolean; onscreen: boolean; cta: boolean; sound: boolean }
+type Wants = { hook: boolean; caption: boolean; hashtags: boolean; onscreen: boolean; cta: boolean; sound: boolean }
 const CHIPS: { k: keyof Wants; label: string }[] = [
-  { k: 'caption', label: 'Caption' }, { k: 'hashtags', label: 'Hashtags' }, { k: 'onscreen', label: 'On-screen text' }, { k: 'cta', label: 'CTA' }, { k: 'sound', label: 'Sound' },
+  { k: 'hook', label: 'Hook' }, { k: 'caption', label: 'Caption' }, { k: 'hashtags', label: 'Hashtags' }, { k: 'onscreen', label: 'On-screen text' }, { k: 'cta', label: 'CTA' }, { k: 'sound', label: 'Sound' },
 ]
 const WANTS_KEY = 'rise-qc-wants'
 const MAX_IMGS = 10
 type Img = { key: string; name: string; preview: string; url: string; pct: number | null; err?: boolean }
 type Acct = { id: string; handle: string; status: string; mirrors_account_id?: string | null }
-type Result = { card: ContentPiece; account: { id: string; handle: string; why: string }; cta_basis: string; note_id?: number | null }
+type Pieces = { hook?: string; onscreen?: string; caption?: string; cta?: string; hashtags?: string }
+type Match = { why: string; date: string; when: string; status: string; filled: string[] }
+type Brief = { job_label: string; job_why: string; series: string | null; series_why: string; cta_purpose: string }
+type Result = { card: ContentPiece; account: { id: string; handle: string; why: string }; cta_basis: string; note_id?: number | null; pieces: Pieces; match: Match | null; brief: Brief | null }
 type Fields = { onscreen_text: string; description: string }
 type FieldKey = keyof Fields
 type Tangle = { field: FieldKey; quote: string; why: string }
@@ -43,6 +49,16 @@ function grow(t: HTMLTextAreaElement | null, max = 480) {
   if (window.scrollY !== y) window.scrollTo({ top: y })
 }
 
+function CopyBtn({ text, label, say = 'Copy' }: { text: string; label: string; say?: string }) {
+  const [ok, setOk] = useState(false)
+  return (
+    <button type="button" className="rp-pill rp-quiet qc-copy" disabled={!text.trim()} aria-label={`Copy ${label}`}
+      onClick={async () => { try { await navigator.clipboard.writeText(text); setOk(true); setTimeout(() => setOk(false), 1600) } catch { /* no clipboard */ } }}>
+      {ok ? <CheckCircle2 size={14} /> : <Copy size={14} />} {ok ? 'Copied' : say}
+    </button>
+  )
+}
+
 export default function QuickCaption() {
   const [file, setFile] = useState<File | null>(null)
   const [preview, setPreview] = useState('')
@@ -53,13 +69,14 @@ export default function QuickCaption() {
   const [imgs, setImgs] = useState<Img[]>([])   // photos (one or many); a video uses file/mediaUrl above
   const moreRef = useRef<HTMLInputElement>(null)
   const [context, setContext] = useState('')
-  const [wants, setWants] = useState<Wants>({ caption: true, hashtags: true, onscreen: true, cta: true, sound: false })
+  const [wants, setWants] = useState<Wants>({ hook: true, caption: true, hashtags: true, onscreen: true, cta: true, sound: false })
   const [accounts, setAccounts] = useState<Acct[]>([])
   const [accountId, setAccountId] = useState('')
   const [step, setStep] = useState('')
   const [error, setError] = useState('')
   const [res, setRes] = useState<Result | null>(null)
-  const [copied, setCopied] = useState(false)
+  const [hook, setHook] = useState('')
+  const heard = useRef('')   // the transcript of her video, kept so "write it new" doesn't listen twice
   const [posted, setPosted] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
   const taRef = useRef<HTMLTextAreaElement>(null)
@@ -86,7 +103,7 @@ export default function QuickCaption() {
       setAccounts(list.filter(a => a.status === 'active' && !a.mirrors_account_id))
     }).catch(() => {})
   }, [])
-  // "Send to Quick Caption" from the Media library: it saves the file's url, then opens Home.
+  // "Send to Quick Post" from the Media library: it saves the file's url, then opens Home.
   useEffect(() => {
     const load = () => {
       try {
@@ -142,26 +159,29 @@ export default function QuickCaption() {
     finally { setPct(null) }
   }
   const clearMedia = () => { setImgs([]); setFile(null); setHandoff(null); setPreview(''); setMediaUrl(''); setFrames([]); if (inputRef.current) inputRef.current.value = '' }
-  const clearEdit = () => { setOrig(null); setCheck(null); setReview(null); setSent(false); lastChecked.current = ''; seq.current++ }
-  const reset = () => { clearMedia(); setContext(''); setRes(null); setError(''); setPosted(false); setStep(''); clearEdit() }
+  const clearEdit = () => { setOrig(null); setCheck(null); setReview(null); setSent(false); setSched(null); setHook(''); lastChecked.current = ''; seq.current++ }
+  const reset = () => { clearMedia(); setContext(''); setRes(null); setError(''); setPosted(false); setStep(''); heard.current = ''; clearEdit() }
 
   const imgUrls = imgs.filter(x => x.url).map(x => x.url)
   const mType = imgs.length ? 'image/jpeg' : file?.type || handoff?.type || ''
-  const run = async () => {
+  // fresh = "not this one": skip the calendar and have Cap brief Ed for a new one.
+  const run = async (fresh = false) => {
+    const noteId = fresh ? res?.note_id : undefined
     setError(''); setRes(null); setPosted(false); clearEdit()
     try {
-      let transcript = ''
-      if (mType.startsWith('video') && mediaUrl) {
+      let transcript = fresh ? heard.current : ''
+      if (!transcript && mType.startsWith('video') && mediaUrl) {
         setStep('Listening to your video…')
         const t = await fetch('/api/transcribe', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ audioUrl: mediaUrl }) }).then(r => r.json()).catch(() => ({}))
         transcript = typeof t?.transcript === 'string' ? t.transcript : ''
       }
-      setStep('Cap checks the plan, Ed writes…')
+      heard.current = transcript
+      setStep(fresh ? 'Cap briefs Ed, Ed writes…' : 'Cap is checking the calendar…')
       const r = await fetch('/api/quick-caption', { method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ context, wants, mediaUrl: (imgs.length ? imgUrls[0] : mediaUrl) || undefined, mediaUrls: imgUrls.length ? imgUrls : undefined, mediaType: mType || undefined, frames: frames.length ? frames : undefined, transcript: transcript || undefined, accountId: accountId || undefined }) })
+        body: JSON.stringify({ context, wants, mediaUrl: (imgs.length ? imgUrls[0] : mediaUrl) || undefined, mediaUrls: imgUrls.length ? imgUrls : undefined, mediaType: mType || undefined, frames: frames.length ? frames : undefined, transcript: transcript || undefined, accountId: accountId || undefined, fresh: fresh || undefined, note_id: noteId || undefined }) })
       const d = await r.json()
       if (!r.ok || d?.error) setError(d?.error || 'That didn’t work. Try again.')
-      else { const f = fieldsOf(d.card); clearEdit(); setOrig(f); setEd(f); setMine(f); setRes(d); window.dispatchEvent(new Event('rise-data-changed')) }
+      else { const f = fieldsOf(d.card); clearEdit(); setOrig(f); setEd(f); setMine(f); setHook(d.pieces?.hook ?? ''); setRes(d); window.dispatchEvent(new Event('rise-data-changed')) }
     } catch { setError('That didn’t work. Try again.') }
     finally { setStep('') }
   }
@@ -229,14 +249,21 @@ export default function QuickCaption() {
     return [src.changed && `Changed: ${src.changed}`, src.better && `Better: ${src.better}`, ...src.tangles.map(t => `Tangled at "${t.quote}": ${t.why}`)].filter(Boolean).join(' ')
   }, [review, check])
 
-  const copy = async () => {
-    if (!res) return
-    try { await navigator.clipboard.writeText(ed.description); setCopied(true); setTimeout(() => setCopied(false), 1600) } catch { /* no clipboard */ }
-  }
+  // What she ticked, in posting order. A planned post shows ONLY those; CTA and hashtags get their own box
+  // when the caption on screen doesn't already carry them.
+  const showOn = !!res && (res.match ? res.pieces.onscreen !== undefined : (orig?.onscreen_text ?? '') !== '')
+  const showCap = !!res && (res.match ? res.pieces.caption !== undefined : res.pieces.caption !== undefined && (orig?.description ?? '') !== '')
+  const tagsInCap = /(^|\s)#\w/.test(ed.description)
+  const ctaAlone = res?.pieces.cta && !(showCap && ed.description.includes(res.pieces.cta)) ? res.pieces.cta : ''
+  const tagsAlone = res?.pieces.hashtags && !(showCap && tagsInCap) ? res.pieces.hashtags : ''
+  const everything = [res?.pieces.hook !== undefined && hook && `HOOK\n${hook}`, showOn && ed.onscreen_text && `ON-SCREEN TEXT\n${ed.onscreen_text}`, showCap && ed.description && `CAPTION\n${ed.description}`, ctaAlone && `CTA\n${ctaAlone}`, tagsAlone && `HASHTAGS\n${tagsAlone}`].filter(Boolean).join('\n\n')
+  const saveHook = async () => { if (res && hook.trim() !== (res.pieces.hook ?? '').trim()) await patch({ hook: hook.trim() }) }
+  // The media she dropped goes on the planned card when she posts or schedules it (only if it has none).
+  const media = () => res?.match ? { urls: imgUrls.length ? imgUrls : mediaUrl ? [mediaUrl] : [], transcript: heard.current || undefined } : undefined
   const postIt = async () => {
     if (!res) return
     await flush()
-    const r = await fetch('/api/quick-caption', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'post', id: res.card.id, original: orig, mine, note_id: res.note_id }) }).then(x => x.json()).catch(() => null)
+    const r = await fetch('/api/quick-caption', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'post', media: media(), id: res.card.id, original: orig, mine, note_id: res.note_id }) }).then(x => x.json()).catch(() => null)
     if (r?.card) { setRes(v => v ? { ...v, card: r.card } : v); setPosted(true); window.dispatchEvent(new Event('rise-data-changed')) }
     else setError(r?.error || 'Couldn’t mark it posted. Try again.')
   }
@@ -245,7 +272,7 @@ export default function QuickCaption() {
     if (!res) return
     setSending(true); setError('')
     await flush()
-    const r = await fetch('/api/quick-caption', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'schedule', id: res.card.id, original: orig, mine, note_id: res.note_id }) }).then(x => x.json()).catch(() => null)
+    const r = await fetch('/api/quick-caption', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'schedule', media: media(), id: res.card.id, original: orig, mine, note_id: res.note_id }) }).then(x => x.json()).catch(() => null)
     setSending(false)
     if (r?.ok) { setSched({ when: r.when, why: r.why }); setSent(true); setRes(v => v ? { ...v, card: r.card } : v); window.dispatchEvent(new Event('rise-data-changed')) }
     else setError(r?.error || 'Cap couldn’t schedule it. Try again.')
@@ -266,9 +293,9 @@ export default function QuickCaption() {
   const isVideo = mType.startsWith('video')
 
   return (
-    <section className="rp-card qc" aria-label="Quick Caption">
+    <section className="rp-card qc" aria-label="Quick Post">
       <div className="qc-head">
-        <h2>Quick Caption</h2>
+        <h2>Quick Post</h2>
         {res && <button type="button" className="rp-pill rp-quiet" onClick={reset}>Start over</button>}
       </div>
 
@@ -336,8 +363,8 @@ export default function QuickCaption() {
             </select>
           </div>
 
-          <button type="button" className="qc-go" disabled={!ready} onClick={run}>
-            {busy ? <><Loader2 size={16} className="qc-spin" /> {step}</> : 'Write it'}
+          <button type="button" className="qc-go" disabled={!ready} onClick={() => { void run() }}>
+            {busy ? <><Loader2 size={16} className="qc-spin" /> {step}</> : 'Send to Cap'}
           </button>
         </>
       )}
@@ -349,17 +376,40 @@ export default function QuickCaption() {
       {res && (
         <div className="qc-result">
           <p className="qc-sub">For <b>{res.account.handle}</b>{res.account.why ? ` · ${res.account.why}` : ''}</p>
-          {wants.cta && <p className="qc-sub">CTA follows Cap’s plan: {res.cta_basis}</p>}
-          {(orig?.onscreen_text ?? '') !== '' && (
-            <div><p className="qc-label">On-screen text</p>
+          {res.match && (
+            <div className="qc-review">
+              <p className="qc-label">Cap: this one’s already written</p>
+              <p className="qc-p"><b>“{res.card.title}”</b> is on the calendar for {res.match.when}. {res.match.why}</p>
+              {res.match.filled.length > 0 && <p className="qc-sub">It had no {res.match.filled.join(' or ')}, so Ed just wrote that part. Everything else is as it was on the card.</p>}
+              {!posted && !sent && <div className="qc-actions"><button type="button" className="rp-pill rp-secondary" disabled={busy} onClick={() => { void run(true) }}>Not this one, write it new</button></div>}
+            </div>
+          )}
+          {res.brief && (
+            <div className="qc-review">
+              <p className="qc-label">Cap’s call</p>
+              <p className="qc-p"><b>Job:</b> {res.brief.job_label}. {res.brief.job_why}</p>
+              <p className="qc-p"><b>Series:</b> {res.brief.series ? `“${res.brief.series}”. ` : 'None, it stands alone. '}{res.brief.series_why}</p>
+              {res.brief.cta_purpose && <p className="qc-p"><b>The CTA is for:</b> {res.brief.cta_purpose}</p>}
+            </div>
+          )}
+          {res.pieces.hook !== undefined && (
+            <div><div className="qc-lrow"><p className="qc-label">Hook</p><CopyBtn text={hook} label="hook" /></div>
+              <textarea className="qc-input qc-strong" value={hook} rows={2} aria-label="Hook" placeholder="No hook came back. Type yours."
+                onChange={e => setHook(e.target.value)} onBlur={() => { void saveHook() }} /></div>
+          )}
+          {showOn && (
+            <div><div className="qc-lrow"><p className="qc-label">On-screen text</p><CopyBtn text={ed.onscreen_text} label="on-screen text" /></div>
               <textarea ref={onRef} className="qc-input qc-strong" value={ed.onscreen_text} rows={2}
                 onChange={e => type('onscreen_text', e.target.value)} onBlur={() => { void flush() }} /></div>
           )}
-          {(orig?.description ?? '') !== '' && (
-            <div><p className="qc-label">Caption{res.card.hashtags ? ' + hashtags' : ''}</p>
+          {showCap && (
+            <div><div className="qc-lrow"><p className="qc-label">Caption{res.pieces.cta && !ctaAlone ? ' + CTA' : ''}{tagsInCap ? ' + hashtags' : ''}</p><CopyBtn text={ed.description} label="caption" /></div>
               <textarea ref={capRef} className="qc-input" value={ed.description} rows={6}
                 onChange={e => type('description', e.target.value)} onBlur={() => { void flush() }} /></div>
           )}
+
+          {ctaAlone && <div><div className="qc-lrow"><p className="qc-label">CTA</p><CopyBtn text={ctaAlone} label="CTA" /></div><p className="qc-rev">{ctaAlone}</p></div>}
+          {tagsAlone && <div><div className="qc-lrow"><p className="qc-label">Hashtags</p><CopyBtn text={tagsAlone} label="hashtags" /></div><p className="qc-rev">{tagsAlone}</p></div>}
 
           {/* Live read of her edit. Its space is held so nothing above it moves. */}
           <div className={`qc-live${check?.tangled ? ' bad' : check ? ' ok' : ''}`} aria-live="polite">
@@ -407,15 +457,15 @@ export default function QuickCaption() {
 
           {wants.sound && <MusicLine p={res.card} onSaved={c => setRes(v => v ? { ...v, card: c } : v)} />}
           <div className="qc-actions">
-            {ed.description !== '' && <button type="button" className="rp-pill rp-secondary" onClick={copy}>{copied ? <CheckCircle2 size={14} /> : <Copy size={14} />} {copied ? 'Copied' : 'Copy caption'}</button>}
+            {everything && <CopyBtn text={everything} label="everything" say="Copy all" />}
             <button type="button" className="rp-pill rp-secondary" disabled={reviewing} onClick={runReview}>{reviewing ? <><Loader2 size={14} className="qc-spin" /> Reviewing…</> : <><Sparkles size={14} /> Review</>}</button>
           </div>
           <div className="qc-actions qc-two">
-            <button type="button" className="qc-go qc-sched" disabled={sent || sending || posted} onClick={schedule}>{sent ? <><CheckCircle2 size={16} /> Scheduled</> : sending ? <><Loader2 size={16} className="qc-spin" /> Cap is finding the slot…</> : <><CalendarPlus size={16} /> Schedule</>}</button>
+            <button type="button" className="qc-go qc-sched" disabled={sent || sending || posted || res.match?.status === 'scheduled'} onClick={schedule}>{sent || res.match?.status === 'scheduled' ? <><CheckCircle2 size={16} /> Scheduled</> : sending ? <><Loader2 size={16} className="qc-spin" /> Cap is finding the slot…</> : <><CalendarPlus size={16} /> Schedule</>}</button>
             <button type="button" className="qc-go" disabled={posted} onClick={postIt}>{posted ? <><CheckCircle2 size={16} /> Posted · on today’s calendar</> : <><Send size={16} /> Post it</>}</button>
           </div>
-          {sched && <p className="qc-sched-msg" role="status"><b>Cap: it fits {sched.when}.</b> {sched.why} It’s on the calendar and the account as scheduled (no approval needed: you made it).</p>}
-          <p className="qc-sub">Saved as a ready card (#{res.card.id}){res.note_id ? ` · your words saved to Note #${res.note_id}` : ''}. <b>Review</b>: Ed’s read on your edit plus an improved version of yours. <b>Schedule</b>: Cap tells you the day and time and puts it there, no approval needed. <b>Post it</b>: you posted it now; it goes on today’s calendar. Both teach the writers from your edits.</p>
+          {sched && <p className="qc-sched-msg" role="status"><b>Cap: it fits {sched.when}.</b> {sched.why} It’s on the calendar and the account as scheduled, no approval needed.</p>}
+          <p className="qc-sub">{res.match ? 'This is card' : 'Saved as a ready card'} (#{res.card.id}){res.note_id ? ` · your words saved to Note #${res.note_id}` : ''}. <b>Review</b>: Ed’s read on your edit plus an improved version of yours. <b>Schedule</b>: Cap tells you the day and time and puts it there, no approval needed. <b>Post it</b>: you posted it now; it goes on today’s calendar. Both teach the writers from your edits.</p>
         </div>
       )}
     </section>

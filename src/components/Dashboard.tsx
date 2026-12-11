@@ -213,7 +213,7 @@ export default function Dashboard(_props: Props) {
       showRecord(pr ? pr[0] : null, pr ? pr[1] : undefined)   // B3: step into / out of the record
     }
     window.addEventListener('popstate', onPop)
-    // "Send to Quick Caption" from Media → Home, where Quick Caption lives (B5)
+    // "Send to Quick Post" from Media → Home, where Quick Post lives (B5)
     const compose = () => open('home', 'chat')
     window.addEventListener('rise-goto-compose', compose)
     return () => { window.removeEventListener('station:navigate', nav); window.removeEventListener('rise-goto-compose', compose); window.removeEventListener('popstate', onPop) }

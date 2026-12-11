@@ -571,6 +571,7 @@ export default function ContentDay() {
           {a && <span style={{ fontSize: '13px', fontWeight: 800, color: ink(a.color) || 'var(--text)' }}>{a.emoji ? `${a.emoji} ` : ''}{a.handle}</span>}
           <span style={{ fontFamily: MONO, fontSize: '11px', color: 'var(--text-subtle)' }}>{p.status}{dates[p.id] ? ` · ${dates[p.id]}` : ' · not on the calendar'}</span>
         </div>
+        {p.hook && <div><p style={label}>Hook (say this first)</p><p style={{ fontSize: '16px', fontWeight: 800 }}>{p.hook}</p></div>}
         {p.onscreen_text && <div><p style={label}>On-screen</p><p style={{ fontSize: '16px', fontWeight: 800 }}>{p.onscreen_text}</p></div>}
         <MusicLine p={p} onSaved={r => setPosts(ps => ps.map(x => x.id === p.id ? r : x))} />
         {(p.hashtags ?? '').trim() && <p style={{ fontSize: '13px', color: 'var(--purple)' }}>{p.hashtags}</p>}

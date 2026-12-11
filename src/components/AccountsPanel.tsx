@@ -154,6 +154,19 @@ export function PlatformPreviewModal({ post, account, onClose }: { post: Content
             <p style={{ padding: '12px', fontSize: '12px', color: 'var(--text)', lineHeight: 1.6, whiteSpace: 'pre-wrap', wordBreak: 'break-word', maxHeight: '180px', overflowY: 'auto', margin: 0 }}>{pasteReady(post)}</p>
           </div>
 
+          {post.hook && (
+            <div style={{ marginTop: '10px', border: '1px solid var(--border)', borderRadius: '12px', overflow: 'hidden' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px', background: 'var(--surface-raised, var(--bg))' }}>
+                <p style={{ fontSize: '10px', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--text-subtle)' }}>Hook</p>
+                <button onClick={() => navigator.clipboard.writeText(post.hook!)}
+                  style={{ display: 'flex', alignItems: 'center', gap: '4px', padding: '6px 12px', borderRadius: '8px', border: '1px solid var(--border)', background: 'var(--surface)', fontWeight: 700, fontSize: '10px', cursor: 'pointer', color: 'var(--text-muted)' }}>
+                  <Copy size={11} /> Copy
+                </button>
+              </div>
+              <p style={{ padding: '12px', fontSize: '12px', fontWeight: 700, color: 'var(--text)', lineHeight: 1.6, whiteSpace: 'pre-wrap', margin: 0 }}>{post.hook}</p>
+            </div>
+          )}
+
           {post.onscreen_text && (
             <div style={{ marginTop: '10px', border: '1px solid var(--border)', borderRadius: '12px', overflow: 'hidden' }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px', background: 'var(--surface-raised, var(--bg))' }}>
@@ -1116,6 +1129,8 @@ export function PostCard({ post, accentColor, onApprove, approving, approveNote,
               </>)}
             </div>
           )}
+          {/* 12-11: the spoken hook from Quick Post (the opening line). Only when the card has one. */}
+          {(post.hook ?? '').trim() && <EditableSection postId={post.id} field="hook" value={post.hook ?? ''} accent={accentColor} frame="plain" big onSaved={sectionSaved} label="🪝 Hook · the opening line" placeholder="Click to write it." />}
           {/* THE HOOK FIRST: every post has an on-screen hook (the line that opens the gap). Click it to edit. */}
           <EditableSection postId={post.id} field="onscreen_text" value={post.onscreen_text ?? ''} accent={accentColor} frame={(post.onscreen_text ?? '').trim() ? 'hook' : 'warn'} big={fmt !== 'carousel'} learn onSaved={sectionSaved}
             label={fmt === 'carousel' ? '📱 On-screen · slides (one per line, first line = the hook)' : fmt === 'broll' ? '📱 On-screen line · goes over the b-roll' : '📱 On-screen hook'}
