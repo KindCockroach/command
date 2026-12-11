@@ -39,7 +39,18 @@ const openFocus = (o: Owed) => {
   go(o.view)
 }
 
-export default function ApprovalsPanel() {
+// 12-11: the same list also feeds three My board widgets (board = which one). Same rows, same buttons,
+// so an answer on the board clears it in the Approve tab too.
+export type BoardPart = 'ideas' | 'approvals' | 'health'
+const BOARD: Record<BoardPart, { title: string; empty: string; open: string; view: string }> = {
+  ideas:     { title: 'Agent ideas',  empty: 'No agent ideas waiting on you.',            open: 'Open Approve', view: 'approve' },
+  approvals: { title: 'Approvals',    empty: 'Nothing waiting on your yes.',              open: 'Open Approve', view: 'approve' },
+  health:    { title: 'Health check', empty: 'Nothing needs you from the health check.',  open: 'Full check',   view: 'activity' },
+}
+const BOARD_MAX = 5
+
+export default function ApprovalsPanel({ board }: { board?: BoardPart } = {}) {
+  const [boardAll, setBoardAll] = useState(false)
   const [d, setD] = useState<Data | null>(null)
   const [busy, setBusy] = useState('')
   const [msg, setMsg] = useState('')
@@ -53,6 +64,8 @@ export default function ApprovalsPanel() {
   const load = useCallback(async () => { const r = await fetch('/api/approvals').then(x => x.json()).catch(() => null); if (r?.items) setD(r) }, [])
   useEffect(() => { load(); const t = setInterval(load, 60000); return () => clearInterval(t) }, [load])
   useDataChanged(load)
+  // The health widget runs Man's quick check when the board opens (it used to run when Her opened on Home).
+  useEffect(() => { if (board === 'health') fetch('/api/health?for=her').then(() => load()).catch(() => {}) }, [board, load])
 
   const run = async (it: Item, a: Action, reason?: string) => {
     if (a.kind === 'open') return go(a.view)
@@ -66,6 +79,34 @@ export default function ApprovalsPanel() {
 
   if (!d) return <div style={{ display: 'flex', justifyContent: 'center', padding: 40 }}><Loader2 size={20} style={{ animation: 'spin 1s linear infinite' }} /></div>
   const groups = ORDER.map(s => ({ s, items: d.items.filter(i => i.source === s) })).filter(g => g.items.length && (g.s !== 'health' || true))
+
+  if (board) {
+    const b = BOARD[board]
+    const posts = board === 'approvals' ? (d.queue ?? []) : []
+    const items = board === 'ideas' ? d.items.filter(i => i.source === 'idea')
+      : board === 'health' ? d.items.filter(i => i.source === 'health')
+      : groups.filter(g => g.s !== 'idea' && g.s !== 'health').flatMap(g => g.items)
+    const total = items.length + posts.length
+    const cap = boardAll ? Infinity : BOARD_MAX
+    const more = Math.max(0, items.length - cap) + Math.max(0, posts.length - cap)
+    return (
+      <section className="ap" style={{ maxWidth: 'none' }} aria-label={b.title}>
+        <style>{css}</style>
+        <div className="ap-g">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+            <p className="ap-gh">{b.title}{total ? ` · ${total}` : ''}</p>
+            <button type="button" className="ap-ghost" onClick={() => go(b.view)}>{b.open} →</button>
+          </div>
+          {msg && <p className="ap-msg" role="status">{msg}</p>}
+          {!total && <span className="ap-d">{b.empty}</span>}
+          {items.slice(0, cap).map(row)}
+          {posts.length > 0 && <p className="ap-gh" style={{ marginTop: items.length ? 10 : 4 }}>Posts to approve · {posts.length} · in order</p>}
+          {posts.slice(0, cap).map(postRow)}
+          {(more > 0 || boardAll) && <button type="button" className="ap-ghost" style={{ alignSelf: 'flex-start', marginTop: 8 }} onClick={() => setBoardAll(x => !x)}>{boardAll ? 'Show fewer' : `Show ${more} more`}</button>}
+        </div>
+      </section>
+    )
+  }
 
   return (
     <div className="ap">
@@ -85,17 +126,7 @@ export default function ApprovalsPanel() {
         <div className="ap-g">
           <p className="ap-gh">Posts to approve · {(d.queue ?? []).length} · in order</p>
           <span className="ap-d">Top of the list goes out soonest. Approve in the account; approved posts go to Content Day.</span>
-          {(d.queue ?? []).slice(0, qShown).map((r, n) => (
-            <div key={r.id} className="ap-q">
-              <span className="ap-qn">{n + 1}</span>
-              <span className="ap-qt">
-                <span className={`ap-qw${r.date && r.why.startsWith('Overdue') ? ' late' : ''}`}>{r.why}{r.waiting && r.date ? ' · Cap is waiting' : ''}{r.question ? ' · ❓' : ''}</span>
-                <b>#{r.id} {r.title}</b>
-                <span className="ap-d">{r.handle}</span>
-              </span>
-              <button type="button" className="ap-p" onClick={() => openPost(r.id, r.account_id)}>Open post</button>
-            </div>
-          ))}
+          {(d.queue ?? []).slice(0, qShown).map(postRow)}
           {(d.queue ?? []).length > qShown && <button type="button" className="ap-ghost" style={{ alignSelf: 'flex-start', marginTop: 6 }} onClick={() => setQShown(x => x + 20)}>Show {Math.min(20, (d.queue ?? []).length - qShown)} more</button>}
           <div className="ap-row" style={{ marginTop: 10 }}>
             {(d.posts ?? []).map(p => <button key={p.account_id} type="button" className="ap-ghost" onClick={() => openAccountReview(p.account_id)}>Review all in {p.handle} ({p.count})</button>)}
@@ -132,6 +163,20 @@ export default function ApprovalsPanel() {
       ))}
     </div>
   )
+
+  function postRow(r: Row, n: number) {
+    return (
+      <div key={r.id} className="ap-q">
+        <span className="ap-qn">{n + 1}</span>
+        <span className="ap-qt">
+          <span className={`ap-qw${r.date && r.why.startsWith('Overdue') ? ' late' : ''}`}>{r.why}{r.waiting && r.date ? ' · Cap is waiting' : ''}{r.question ? ' · ❓' : ''}</span>
+          <b>#{r.id} {r.title}</b>
+          <span className="ap-d">{r.handle}</span>
+        </span>
+        <button type="button" className="ap-p" onClick={() => openPost(r.id, r.account_id)}>Open post</button>
+      </div>
+    )
+  }
 
   // A plain render helper, NOT a component: a component defined inside this one is a brand-new
   // type every render, so React threw away each row (and the text she was typing) on every refresh.

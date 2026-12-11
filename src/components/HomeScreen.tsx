@@ -2,6 +2,7 @@
 import { useState, useEffect } from 'react'
 import { Settings2, X, ChevronUp, ChevronDown, Check } from 'lucide-react'
 import DailyCommand from './DailyCommand'
+import ApprovalsPanel from './ApprovalsPanel'
 import CommanderOrders from './CommanderOrders'
 import CommandQueue from './CommandQueue'
 import GoalsPace from './GoalsPace'
@@ -22,6 +23,9 @@ import GuestNotices from './GuestNotices'
 // ── The widget registry — every tab available as a homescreen widget ──────────
 // DailyCommand stays the anchor widget (quick capture + brief + tasks + fire).
 const WIDGETS: { id: string; label: string; emoji: string; render: () => React.ReactNode }[] = [
+  { id: 'ideas',      label: 'Agent Ideas',     emoji: '💡', render: () => <ApprovalsPanel board="ideas" /> },
+  { id: 'approvals',  label: 'Approvals',       emoji: '👍', render: () => <ApprovalsPanel board="approvals" /> },
+  { id: 'health',     label: 'Health Check',    emoji: '🩺', render: () => <ApprovalsPanel board="health" /> },
   { id: 'yourmove',   label: 'Your Move',       emoji: '⚡', render: () => <CommanderOrders /> },
   { id: 'shipnext',   label: 'Ship This Next',  emoji: '🚀', render: () => <ShipThisNext /> },
   { id: 'activity',   label: 'Activity',        emoji: '🫀', render: () => <ActivityFeed /> },
@@ -41,7 +45,7 @@ const WIDGETS: { id: string; label: string; emoji: string; render: () => React.R
 ]
 
 const STORAGE_KEY = 'rise-home-widgets-v1'
-const DEFAULT_LAYOUT = ['yourmove', 'shipnext', 'activity', 'research', 'goalspace', 'queue']   // Your Move → Ship This Next → Activity → Briefing → Goals → (Work Queue tucked last)
+const DEFAULT_LAYOUT = ['ideas', 'approvals', 'health', 'yourmove', 'shipnext', 'research', 'goalspace', 'queue']   // Agent Ideas → Approvals → Health → Your Move → Ship This Next → Briefing → Goals → (Work Queue tucked last)
 
 // The customizable homescreen: pick which widgets show and in what order,
 // so Daily Command bends to the current focus (launch mode, research season…).
@@ -104,8 +108,20 @@ export default function HomeScreen() {
           }
           // 12-11: the Her (v8) and Commander widgets are gone; those chats live in Agents › Talk. Saved layouts
           // drop it on their own, because ids not in WIDGETS are filtered out above.
+          // v9 (12-11, her words): agent ideas on top, then approvals, then the health check; Activity
+          // comes off the board (it has its own tab). She can still add it back in Edit home.
+          if (!localStorage.getItem('rise-home-v9')) {
+            const top = ['ideas', 'approvals', 'health']
+            ids = [...top, ...ids.filter(id => !top.includes(id) && id !== 'activity')]
+            localStorage.setItem('rise-home-v9', '1')
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(ids))
+          }
           setLayout(ids)
         }
+      } else {
+        // Nothing saved yet = already on the newest default, so the one-time moves above must not
+        // run later and undo her first edit.
+        for (let v = 2; v <= 9; v++) localStorage.setItem(`rise-home-v${v}`, '1')
       }
     } catch { /* fall back to default */ }
     setLoaded(true)
