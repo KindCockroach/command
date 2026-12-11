@@ -58,10 +58,15 @@ const CAP: Record<TrendPick['kind'], number> = { hook: 15, format: 10, buzzword:
 /** One block for a writer's prompt ('' when she hasn't picked anything), plus hookFor: the writer answers with
  *  the tag of the hook it used ("H2") and hookFor turns that back into her favorited template, so the card
  *  remembers where its hook came from (trend_hooks → the Trends tab's "Hooks that became posts"). */
-export function trendPicksForWriter(accountId?: string | null): { text: string; ask: string; hookFor: (tag: unknown) => string | undefined } {
+export function trendPicksForWriter(accountId?: string | null): { text: string; ask: string; hookFor: (tag: unknown, ...lines: (string | undefined)[]) => string | undefined } {
   const picks = listTrendPicks()
   const hooks = picks.filter(p => p.kind === 'hook').slice(0, CAP.hook)
-  const hookFor = (tag: unknown) => { const m = String(tag ?? '').trim().match(/^\[?H(\d+)\]?\b/i); return m ? hooks[Number(m[1]) - 1]?.text : undefined }
+  // The tag only counts when a line he wrote still carries the template's own words (he sometimes claims one he didn't use).
+  const hookFor = (tag: unknown, ...lines: (string | undefined)[]) => {
+    const m = String(tag ?? '').trim().match(/^\[?H(\d+)\]?\b/i)
+    const text = m ? hooks[Number(m[1]) - 1]?.text : undefined
+    return text && lines.some(l => l && sharesTemplate(text, l)) ? text : undefined
+  }
   const ask = hooks.length ? `trend_hook: if you built this on one of Mandi's picked hook templates (H1, H2…), its tag, like "H2". If you didn't, "". Be honest: this is how she sees which hooks became posts.` : ''
   if (!picks.length) return { text: '', ask, hookFor }
   const her = (p: TrendPick) => p.note ? ` (Mandi's note: ${p.note.replace(/\s+/g, ' ')})` : ''
@@ -81,6 +86,11 @@ export function trendPicksForWriter(accountId?: string | null): { text: string; 
 // post's opening words follow the template. The word match also catches posts written elsewhere (Quick Post,
 // Mandi herself) and is strict on purpose: a template with too few fixed words never matches by words.
 const words = (s: string) => ` ${s.toLowerCase().replace(/[’']/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `
+export function sharesTemplate(template: string, line: string): boolean {
+  const own = [...new Set(words(template.replace(/\[[^\]]*\]/g, ' ')).trim().split(' ').filter(Boolean))]
+  const said = new Set(words(line.split('\n').slice(0, 3).join(' ')).trim().split(' '))
+  return own.length > 0 && own.filter(w => said.has(w)).length / own.length >= 0.4
+}
 export function followsTemplate(template: string, line: string): boolean {
   const open = /^\s*["“'(]?\s*\[/.test(template)
   const parts = template.split(/\[[^\]]*\]/).map(words).filter(p => p.trim())

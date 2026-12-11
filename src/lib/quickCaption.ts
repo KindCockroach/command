@@ -202,7 +202,7 @@ Reply ONLY with JSON containing exactly these keys: {${fields.join(', ')}}`,
   const t = (v: unknown) => String(v ?? '').trim()
   const caption = [t(out.caption), t(out.cta)].filter(Boolean).join('\n\n')
   const hashtags = t(out.hashtags)
-  const starred = opens ? trends.hookFor(out.trend_hook) : undefined
+  const starred = opens ? trends.hookFor(out.trend_hook, out.hook, out.onscreen_text, out.caption) : undefined
   const card = createContent({
     title: cut((t(out.onscreen_text) || t(out.hook) || context || 'Quick Post').split('\n')[0], 70),
     description: hashtags ? withHashtags(caption, hashtags) : caption,
@@ -282,7 +282,7 @@ Reply ONLY with JSON containing exactly these keys: {${need.join(', ')}}`,
         filled.push(LABELS[k])
         if (k === 'caption') save.description = v; else save[k] = v
       }
-      starred = opens ? trends.hookFor(got.trend_hook) : undefined
+      starred = opens ? trends.hookFor(got.trend_hook, got.hook, got.onscreen_text, got.caption) : undefined
       if (starred && (save.hook || save.onscreen_text)) save.trend_hooks = { ...c.trend_hooks, hook: starred }
       else if (starred && save.description) save.trend_hooks = { ...c.trend_hooks, caption: starred }
       else starred = undefined

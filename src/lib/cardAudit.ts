@@ -109,7 +109,7 @@ ${c.onscreen_text ? `On-screen: ${c.onscreen_text}\n` : ''}${c.script ? `Script:
   if (needJob && JOBS.includes(t(out.job) as typeof JOBS[number])) { patch.post_job = t(out.job); patch.job_why = t(out.job_why) || undefined; patch.job_by = 'cap'; filled.push('job') }
   if (needCaption && t(out.caption)) { patch.description = cut(t(out.caption), 2200); filled.push('caption') }
   if (needFilm && t(out.film)) { patch.notes = `${(c.notes ?? '').trim()}\nWhat to film: ${cut(t(out.film), 300)}`.trim(); filled.push('what to film') }
-  const used = trends.hookFor(out.trend_hook)
+  const used = trends.hookFor(out.trend_hook, patch.onscreen_text, patch.description)
   if (used && (patch.onscreen_text || patch.description)) patch.trend_hooks = { ...c.trend_hooks, ...(patch.onscreen_text ? { hook: used } : { caption: used }) }
   if (Object.keys(patch).length) updateContent(c.id, patch)
   return { filled }

@@ -144,7 +144,7 @@ Reply ONLY with JSON: {"captions": {${targets.map(p => `"${p}": "..."`).join(', 
   if (written.length) {
     const d = readDb(); const cc = d.content.find(x => x.id === id)
     for (const pp of cc?.platform_posts ?? []) if (written.includes(pp.platform)) { if (opts.prefilm) pp.prefilm = true; else delete pp.prefilm }
-    const used = trends.hookFor(parsed.trend_hook)
+    const used = trends.hookFor(parsed.trend_hook, ...Object.values(captions))
     if (cc && (used || cc.trend_hooks?.caption)) cc.trend_hooks = { ...cc.trend_hooks, caption: used }
     writeDb(d)
   }
