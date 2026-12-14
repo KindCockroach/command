@@ -32,32 +32,30 @@ export default function BeThereForHer() {
       <section className="hero">
         <div className="wrap">
           <p className="eyebrow">LISTEN TO YOUR INTUITION</p>
-          <h1>A woman&rsquo;s intuition is her single most important <em>superpower.</em></h1>
-          <p className="sub">
-            You are about to radically change your life, align with everything you&rsquo;ve been calling
-            in, and step into future you &mdash; virtually overnight. This is what you&rsquo;ve been waiting
-            for. And I&rsquo;m not being dramatic.
-          </p>
-          <BuyButton href={CHECKOUT} label="Listen to your intuition — $9" />
-          <p className="preview-label">Grab your headphones after bedtime and drop in. &nbsp;·&nbsp; Listen free &mdash; &ldquo;The Little You&rdquo;:</p>
+          <h1>She&rsquo;s been trying to tell you.</h1>
+          <p className="heroquote">&ldquo;I wish I listened to my intuition. I wish I&rsquo;d just do the thing I
+            want to do.&rdquo;</p>
+          <p className="sub">If that&rsquo;s you &mdash; you&rsquo;re not broken, you&rsquo;re just outnumbered. The
+            anxious part, the tired part, the part that has to be right: they&rsquo;ve been running the meeting for
+            years. These seven short audios quiet the committee so you can finally hear the little you underneath.
+            She&rsquo;s the one who knew all along.</p>
+          <p className="preview-label"><strong>Start free &mdash; &ldquo;The Little You.&rdquo;</strong>{' '}Seven minutes,
+            headphones, after bedtime. Hear her first, decide later.</p>
           <audio controls preload="none" src={PREVIEW_FILE} className="preview" />
+          <BuyButton href={CHECKOUT} label="Listen to your intuition — $9" />
         </div>
       </section>
 
       <section className="band">
         <div className="wrap">
-          <h2>Your intuition is a wellspring.</h2>
-          <p>The quiet knowing underneath everything. Follow it and the doors fly open &mdash; every yes
-            you&rsquo;ve been waiting for, your people, the life you want but haven&rsquo;t let yourself step
-            into yet.</p>
-          <p>Turn away from it &mdash; for all the good reasons: comfort, convenience, consistency &mdash; and
-            your superpower sense of knowing slips through unnoticed. Until you&rsquo;re the one going unnoticed.</p>
-          <p>After years of being there for everyone else, your intuition turned its own volume all the way
-            down.</p>
+          <h2>She&rsquo;s not gone. She&rsquo;s just quiet.</h2>
+          <p>Your intuition didn&rsquo;t leave. She got talked over &mdash; by the part that people-pleases, the part
+            that&rsquo;s exhausted, the part that&rsquo;s sure everyone will be mad if you choose yourself.</p>
+          <p>After years of being there for everyone else, her volume went all the way down.</p>
           <p className="untilnow"><strong>Until now.</strong></p>
           <p className="callout">This is for the woman who&rsquo;s done saying &ldquo;yes&rdquo; when she means
             &ldquo;no&rdquo; &mdash; done abandoning herself in the parking lot, at the menu, in her own
-            marriage. Your knowing didn&rsquo;t leave. It&rsquo;s about to come roaring back.</p>
+            marriage. Your knowing didn&rsquo;t leave. She&rsquo;s about to get a turn to talk.</p>
         </div>
       </section>
 
@@ -72,7 +70,7 @@ export default function BeThereForHer() {
             <li>You lie awake wondering if it&rsquo;s him or if it&rsquo;s you, studying his moods for an answer your gut already has.</li>
             <li>You keep a running list of what you want, right next to the list of what you won&rsquo;t let yourself have.</li>
           </ul>
-          <p className="callout">That&rsquo;s not indecision. That&rsquo;s a signal you stopped listening to your intuition &mdash; and we&rsquo;re about to turn the volume back up.</p>
+          <p className="callout">That&rsquo;s not indecision. That&rsquo;s a committee with no chairperson. We&rsquo;re about to give her the gavel.</p>
         </div>
       </section>
 
@@ -88,11 +86,10 @@ export default function BeThereForHer() {
           <p className="lead"><strong>Listen To Your Intuition</strong>{' '}is seven guided sessions in my
             real voice. Not the meditation you&rsquo;ve quit before &mdash; you don&rsquo;t have to empty your
             mind, sit still, or get it right. You just listen. Ten minutes after bedtime, headphones in, drop in.</p>
-          <p className="walkhead">You won&rsquo;t believe how you feel when you wake up tomorrow.</p>
           <ul className="walkaway">
-            <li>Your intuition, turned all the way back up</li>
+            <li>The committee, quieter</li>
             <li>The little girl who went quiet &mdash; safe again</li>
-            <li>Your yes and your no, trustworthy for the first time in years</li>
+            <li>Your yes and your no, trustworthy again</li>
           </ul>
           <p className="lead sevenhead">Seven sessions. Ten minutes of your day.</p>
           <ol className="medlist">
@@ -146,11 +143,9 @@ export default function BeThereForHer() {
 
       <section className="optin">
         <div className="wrap">
-          <p className="eyebrow2">START FREE</p>
-          <h2>Not ready? Take one on me.</h2>
-          <p className="osub">Drop your email and &ldquo;The Little You&rdquo; is yours right now &mdash; free.
-            Grab your headphones after bedtime and drop in. You won&rsquo;t believe how you feel when you wake up
-            tomorrow.</p>
+          <h2>Start with her. Free.</h2>
+          <p className="osub">Drop your email and &ldquo;The Little You&rdquo; is yours right now. Seven minutes tonight,
+            headphones in, after bedtime. If she doesn&rsquo;t move you, don&rsquo;t buy anything. She will, though.</p>
           <FreeOptin />
         </div>
       </section>
@@ -159,8 +154,8 @@ export default function BeThereForHer() {
         <div className="wrap">
           <h2>What changes</h2>
           <p>You stop asking everyone else what they think before you let yourself know. You feel the yes and
-            the no again &mdash; and you <em>move</em> on them. You stop second-guessing your gut about your kid,
-            your marriage, your money, your whole life. The woman who knew comes roaring back &mdash; and this
+            the no again &mdash; and you <em>move</em>{' '}on them. You stop second-guessing your gut about your kid,
+            your marriage, your money, your whole life. The woman who knew gets heard again &mdash; and this
             time, she doesn&rsquo;t leave.</p>
         </div>
       </section>
@@ -222,8 +217,10 @@ const extraCss = `
 .bthf .bumpcard{ background:#F6EBDC; border-color:#d3a488; }
 .bthf .bumpsell strong{ color:#b26a52; }
 
-.bthf .preview-label { font-size:14px; color:#f2e2d7; margin:22px 0 8px; letter-spacing:.3px; }
-.bthf audio.preview { width:100%; max-width:420px; }
+.bthf .hero .heroquote { font-family:Georgia,"Times New Roman",serif; font-style:italic; font-size:clamp(21px,3.4vw,27px);
+  line-height:1.4; color:#f2b872; margin:0 0 20px; }
+.bthf .preview-label { font-size:17px; line-height:1.5; color:#f2e2d7; margin:26px 0 12px; }
+.bthf audio.preview { display:block; width:100%; max-width:420px; margin:0 0 26px; }
 .bthf .medlist { list-style:none; counter-reset:med; padding:0; margin:18px 0; }
 .bthf .medlist li { counter-increment:med; display:flex; flex-direction:column; gap:2px;
   padding:14px 0 14px 44px; border-top:1px solid #e7e0d3; position:relative; }
