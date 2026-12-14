@@ -114,7 +114,6 @@ export default function ContentDay() {
   const [q, setQ] = useState('')
   const [focus, setFocus] = useState<Focus | null>(null)
   const [holding, setHolding] = useState<number | null>(null)
-  const [retiring, setRetiring] = useState(false)
 
   const load = useCallback((quiet?: boolean) => {
     if (!quiet) setLoading(true)
@@ -176,7 +175,6 @@ export default function ContentDay() {
   // Plus Substack/Medium: Content Day is image-based social only, never newsletters or articles.
   const dead = useMemo(() => new Set([...accounts.filter(a => a.status === 'paused' || isLongformAccount(a)).map(a => a.id), ...DEAD_ACCOUNTS, 'substack', 'medium']), [accounts])
   const live = useMemo(() => posts.filter(p => !p.account_id || !dead.has(p.account_id)), [posts, dead])
-  const deadOpen = useMemo(() => posts.filter(p => p.account_id && DEAD_ACCOUNTS.includes(p.account_id) && acct(p.account_id)?.status !== 'paused' && !['published', 'archived'].includes(p.status)), [posts, accounts]) // eslint-disable-line react-hooks/exhaustive-deps
   const words = useMemo(() => q.toLowerCase().split(/\s+/).filter(Boolean), [q])
   const matches = useCallback((p: ContentPiece) => {
     if (!words.length) return true
@@ -408,18 +406,6 @@ export default function ContentDay() {
     if (!r || r.error) { setErr('Couldn’t save that. Try again.'); return }
     setPosts(ps => ps.map(x => x.id === p.id ? r : x))
     setNote(status === 'published' ? `#${p.id} marked posted. Cap counts it and checks how it does.` : `#${p.id} marked scheduled. Tap Posted once it’s live.`)
-  }
-  const retireDead = async () => {
-    const ids = Array.from(new Set(deadOpen.map(p => p.account_id!)))
-    setRetiring(true); setErr('')
-    const done: string[] = []
-    for (const id of ids) {
-      const r = await fetch('/api/contentday', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'retire_account', account: id }) }).then(x => x.json()).catch(() => null)
-      if (r?.ok) done.push(`${r.handle}: ${r.archived} card${r.archived === 1 ? '' : 's'} archived`)
-      else setErr(r?.error ?? 'Couldn’t archive them. Try again.')
-    }
-    setRetiring(false)
-    if (done.length) { setNote(`${done.join(' · ')}. Kept in the archive, off the calendar.`); load(true) }
   }
 
   // Direction (emotion + camera per line) for a card that hasn't been directed yet.
@@ -713,12 +699,6 @@ export default function ContentDay() {
         <div role="status" style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '10px 14px', borderBottom: '1px solid var(--border)', background: 'var(--purple-light)', fontSize: 13, color: 'var(--text)' }}>
           <span style={{ flex: 1, minWidth: 180 }}><b>From Approve:</b> {focus.kind === 'filming' ? 'only the cards to film this week' : 'only the filmed cards waiting for footage'} ({mode === 'shoot' ? shoot.filter(p => !p.filmed_at).length : live.filter(p => focusIds!.has(p.id) && !['published', 'archived'].includes(p.status)).length} left).</span>
           <button onClick={() => setFocus(null)} style={{ ...btn, padding: '6px 11px' }}>Show everything</button>
-        </div>
-      )}
-      {deadOpen.length > 0 && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '10px 14px', borderBottom: '1px solid var(--border)', fontSize: 13, color: 'var(--text)' }}>
-          <span style={{ flex: 1, minWidth: 180 }}>{deadOpen.length} open card{deadOpen.length === 1 ? '' : 's'} on {Array.from(new Set(deadOpen.map(p => acct(p.account_id)?.handle ?? p.account_id))).join(', ')} (a dead account) are hidden here.</span>
-          <button onClick={retireDead} disabled={retiring} style={{ ...btn, padding: '6px 11px', color: 'var(--needs, #B3125A)' }}>{retiring ? <Loader2 size={13} style={{ animation: 'spin 1s linear infinite' }} /> : null}Archive them</button>
         </div>
       )}
 
