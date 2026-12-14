@@ -5,6 +5,7 @@ import SwipeRow from './SwipeRow'
 import CardMedia from './CardMedia'
 import type { ContentPiece, BrandAccount } from '@/lib/db'
 import MusicLine from './MusicLine'
+import { cardNumbers } from '@/lib/cardNumbers'
 import { hasVideo } from '@/lib/shootList'
 import { ink } from '@/lib/ink'
 import { suggestShots } from '@/lib/brollKit'
@@ -72,8 +73,8 @@ export default function MakeView({ posts, accounts, dates, resetIds, openId, onO
 
   const list = useMemo(() => {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean)
-    const idOnly = words.length === 1 && /^#?\d+$/.test(words[0]) ? Number(words[0].replace('#', '')) : null
-    if (idOnly !== null) return pool.filter(p => p.id === idOnly)
+    const ids = cardNumbers(q)
+    if (ids) return pool.filter(p => ids.includes(p.id))
     return pool.filter(p => {
       // From Approve (onlyIds): exactly that list. Her remembered format/filters never hide one of them.
       if (!onlyIds) {

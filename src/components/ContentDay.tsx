@@ -3,6 +3,7 @@ import MusicLine from './MusicLine'
 import MakeView from './MakeView'
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useDataChanged } from "@/lib/useDataChanged"
+import { cardNumbers } from '@/lib/cardNumbers'
 import type { ContentPiece, BrandAccount, Character, Db } from '@/lib/db'
 import { parseScript, isChildCharacter, type ScriptLine } from '@/lib/characters'
 import { RefreshCw, Camera, Clapperboard, Loader2, ChevronLeft, ChevronRight, Check, X, Plus, Send, Search } from 'lucide-react'
@@ -176,12 +177,14 @@ export default function ContentDay() {
   const dead = useMemo(() => new Set([...accounts.filter(a => a.status === 'paused' || isLongformAccount(a)).map(a => a.id), ...DEAD_ACCOUNTS, 'substack', 'medium']), [accounts])
   const live = useMemo(() => posts.filter(p => !p.account_id || !dead.has(p.account_id)), [posts, dead])
   const words = useMemo(() => q.toLowerCase().split(/\s+/).filter(Boolean), [q])
+  // Dec 14 (Mandi): card numbers, one or several ("1519, 1524 #1530"). Each one gets a row under the search.
+  const nums = useMemo(() => cardNumbers(q), [q])
   const matches = useCallback((p: ContentPiece) => {
     if (!words.length) return true
-    if (words.length === 1 && /^#?\d+$/.test(words[0])) return p.id === Number(words[0].replace('#', ''))
+    if (nums) return nums.includes(p.id)
     const hay = `${p.title} ${p.onscreen_text ?? ''} ${p.script ?? ''} ${p.description ?? ''} ${(p.platform_posts ?? []).map(x => x.caption).join(' ')} ${p.post_job ?? ''} ${(p.tags ?? []).join(' ')} ${(p.characters ?? []).join(' ')} ${accounts.find(a => a.id === p.account_id)?.handle ?? ''} #${p.id}`.toLowerCase()
     return words.every(w => hay.includes(w))
-  }, [words, accounts])
+  }, [words, nums, accounts])
 
   // The shoot list: scripted, not faceless, no video yet, not filmed (unless filmed just now).
   const shootAll = useMemo(() => live.filter(p =>
@@ -325,6 +328,22 @@ export default function ContentDay() {
     // The card left the top of the deck: the next card slides into this spot.
     if (on && (all || !isAll)) setIdx(i => Math.min(i, Math.max(0, left - 2)))
   }
+
+  // Dec 14: from a card-number search. Every take at once (or back to not filmed).
+  const markWholeCard = async (p: ContentPiece, on: boolean) => {
+    const body: Partial<ContentPiece> = { filmed_at: on ? new Date().toISOString() : null, filmed_chars: on ? (p.characters ?? []) : [] }
+    setPosts(ps => ps.map(x => x.id === p.id ? { ...x, ...body } : x))
+    setFilmedNow(f => f.filter(id => id !== p.id))
+    const r = await patch(p.id, body)
+    if (!r || r.error) { setErr('Couldn’t save that. Try again.'); setPosts(ps => ps.map(x => x.id === p.id ? { ...x, filmed_at: p.filmed_at ?? null, filmed_chars: p.filmed_chars } : x)) }
+  }
+  // Where a card is right now, in plain words.
+  const whereIs = (p: ContentPiece): string =>
+    p.status === 'published' ? 'Posted' : p.status === 'archived' ? 'Archived'
+    : !inContentDay(p) ? 'Not approved yet'
+    : p.film_hold ? 'Out for a rewrite'
+    : p.filmed_at || hasVideo(p) ? 'Finish · filmed'
+    : (p.script ?? '').trim() && !isFaceless(p) ? 'Shoot list · not filmed' : 'Make'
 
   // B4: Skip (next card, stays in the deck), Rewrite (her note → Cap → Ed; leaves until it's back),
   // Decline (leaves the deck, kept; Cap fills the gap). No reschedule here: dates are Cap's.
@@ -691,10 +710,27 @@ export default function ContentDay() {
       {/* Dec 4: one search for Shoot, Finish and Make */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '9px 14px', borderBottom: '1px solid var(--border)' }}>
         <Search size={15} color="var(--text-muted)" aria-hidden />
-        <input value={q} onChange={e => { setQ(e.target.value); setIdx(0) }} placeholder="Search Content Day: a word, a hook, an account, #123" aria-label="Search Content Day"
+        <input value={q} onChange={e => { setQ(e.target.value); setIdx(0) }} placeholder="Search: a word, a hook, or card numbers (1519, 1524)" aria-label="Search Content Day"
           style={{ flex: 1, minWidth: 0, border: 0, outline: 'none', background: 'transparent', color: 'var(--text)', fontSize: '16px', fontFamily: 'inherit' }} />
         {q && <button onClick={() => setQ('')} style={{ border: 0, background: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: 12, fontFamily: 'inherit' }}>Clear</button>}
       </div>
+      {nums && q.trim().replace('#', '').length >= 2 && (
+        <ul aria-label="Cards by number" style={{ listStyle: 'none', margin: 0, padding: 0, borderBottom: '1px solid var(--border)' }}>
+          {nums.map(n => {
+            const p = posts.find(x => x.id === n)
+            const open = !!p && inContentDay(p) && !p.film_hold
+            return (
+              <li key={n} style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '9px 14px', borderTop: '1px solid var(--border)', fontSize: 13, color: 'var(--text)' }}>
+                <span style={{ fontFamily: MONO, fontWeight: 700, color: 'var(--purple)' }}>#{n}</span>
+                <span style={{ flex: '1 1 180px', minWidth: 0 }}>{p ? <>{p.title}<span style={{ display: 'block', fontSize: 12, color: 'var(--text-muted)' }}>{whereIs(p)}</span></> : 'No card with that number.'}</span>
+                {p && open && !p.filmed_at && !hasVideo(p) && (p.script ?? '').trim() && !isFaceless(p) && <button onClick={() => markWholeCard(p, true)} style={{ ...btn, padding: '8px 12px', background: 'var(--purple)', color: '#fff' }}>Filmed ✓</button>}
+                {p && open && p.filmed_at && !hasVideo(p) && <button onClick={() => markWholeCard(p, false)} style={{ ...btn, padding: '8px 12px' }}>Not filmed</button>}
+                {p && !['published', 'archived'].includes(p.status) && <button onClick={() => setWant(p.id)} style={{ ...btn, padding: '8px 12px' }}>Open</button>}
+              </li>
+            )
+          })}
+        </ul>
+      )}
       {focus && (
         <div role="status" style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '10px 14px', borderBottom: '1px solid var(--border)', background: 'var(--purple-light)', fontSize: 13, color: 'var(--text)' }}>
           <span style={{ flex: 1, minWidth: 180 }}><b>From Approve:</b> {focus.kind === 'filming' ? 'only the cards to film this week' : 'only the filmed cards waiting for footage'} ({mode === 'shoot' ? shoot.filter(p => !p.filmed_at).length : live.filter(p => focusIds!.has(p.id) && !['published', 'archived'].includes(p.status)).length} left).</span>
