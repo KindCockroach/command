@@ -21,7 +21,7 @@ export default function FloatingChat({ hidden }: { hidden?: boolean }) {
   return (
     <>
       {open && (
-        <div role="dialog" aria-label="Quick Capture" style={{ position: 'fixed', right: 16, bottom: 84, zIndex: 60, width: 'min(460px, calc(100vw - 32px))', maxHeight: 'calc(100vh - 120px)', overflowY: 'auto', background: 'var(--bg)', borderRadius: 20, padding: 14, boxShadow: '0 24px 60px rgba(20,16,47,0.35), 0 0 30px var(--purple-glow)' }}>
+        <div role="dialog" aria-label="Quick Capture" className="floating-chat-panel" style={{ position: 'fixed', right: 16, bottom: 84, zIndex: 60, width: 'min(460px, calc(100vw - 32px))', maxHeight: 'calc(100vh - 120px)', overflowY: 'auto', background: 'var(--bg)', borderRadius: 20, padding: 14, boxShadow: '0 24px 60px rgba(20,16,47,0.35), 0 0 30px var(--purple-glow)' }}>
           <QuickCapture compact />
         </div>
       )}

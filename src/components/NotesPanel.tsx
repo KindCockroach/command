@@ -108,7 +108,7 @@ function NoteCard({ note, accounts, onUpdate, onDelete, onSelect, onSendToAccoun
       onMouseEnter={e => (e.currentTarget as HTMLDivElement).style.boxShadow = 'var(--shadow-sm)'}
       onMouseLeave={e => (e.currentTarget as HTMLDivElement).style.boxShadow = 'none'}>
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '8px', marginBottom: '6px' }}>
-        <p style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text)', lineHeight: 1.3 }}>{note.title}</p>
+        <p style={{ flex: 1, minWidth: 0, overflowWrap: 'break-word', fontSize: '13px', fontWeight: 700, color: 'var(--text)', lineHeight: 1.3 }}>{note.title}</p>
         <div style={{ display: 'flex', gap: '4px', flexShrink: 0 }}>
           <div style={{ position: 'relative' }}>
             <button title="Send to…" disabled={busy} onClick={e => { e.stopPropagation(); setMenu(m => !m) }} style={{ background: 'none', border: 'none', cursor: 'pointer', color: menu ? 'var(--hot-pink)' : 'var(--text-muted)', padding: '2px', opacity: busy ? 0.4 : 0.7 }}>
@@ -504,7 +504,7 @@ export default function NotesPanel() {
       </div>
 
       {/* Grid */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '12px' }}>
+      <div className="notes-grid">
         {visible.map(n => (
           <NoteCard key={n.id} note={n} accounts={accounts} onUpdate={update} onDelete={remove} onSelect={openNote} onSendToAccount={sendToAccount} onExpand={expandNote} onShred={setShredNote} />
         ))}

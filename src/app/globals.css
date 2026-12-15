@@ -665,3 +665,19 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adj
 .qc-sched { background: var(--surface); color: var(--act); box-shadow: inset 0 0 0 2px var(--act); }
 .qc-sched:disabled { opacity: .7; }
 .qc-sched-msg { margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--surface-raised); font-size: var(--fs-sm); line-height: 1.5; color: var(--text); }
+
+/* ── 12-15: Notes cards: one column on a phone, two on a tablet, three on a desktop ── */
+.notes-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+@media (min-width: 640px) { .notes-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1024px) { .notes-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+/* Phones: the Quick Capture bubble sits above the bottom tab bar, never on top of More. */
+@media (max-width: 767px) {
+  .floating-chat-btn { bottom: calc(80px + env(safe-area-inset-bottom)) !important; }
+  .floating-chat-panel { bottom: calc(148px + env(safe-area-inset-bottom)) !important; max-height: calc(100dvh - 168px - env(safe-area-inset-bottom)) !important; }
+  /* Keyboard open: the tab bar is gone, so both drop back down. */
+  .kb-open .floating-chat-btn { bottom: 16px !important; }
+  .kb-open .floating-chat-panel { bottom: 84px !important; max-height: calc(100dvh - 104px) !important; }
+  body:has(.rp-more) .floating-chat-btn { display: none; }
+  .rise-app main { padding-bottom: calc(148px + env(safe-area-inset-bottom)) !important; }
+}
