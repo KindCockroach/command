@@ -14,7 +14,7 @@ const COOKIE = 'station_auth'
 function isPublic(path: string): boolean {
   if (path === '/') return true
   if (path === '/reset' || path === '/cheatcode' || path === '/workshop') return true // public session pages (+ /workshop redirect)
-  if (path === '/reset/survey' || path === '/api/survey') return true // post-Reset feedback survey (native)
+  if (path === '/reset/survey' || path === '/survey' || path === '/api/survey') return true // surveys from Campaigns › Surveys (answers are owner-only inside the route)
   if (path === '/unsubscribe' || path === '/api/unsubscribe') return true // email opt-out (signed link from every campaign email)
   if (path === '/insait') return true // private $10 Reset (unlisted, no-index)
   if (path === '/bethereforher' || path === '/bethereforher/library' || path === '/bethereforher/intuition') return true // Be There For Her product

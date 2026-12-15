@@ -24,6 +24,7 @@ import PodcastEngine from './PodcastEngine'
 import PodcastStudio from './PodcastStudio'
 import PeoplePanel from './PeoplePanel'
 import CampaignsPanel from './CampaignsPanel'
+import SurveysPanel from './SurveysPanel'
 import PitchStudio from './PitchStudio'
 import StoryRoom from './StoryRoom'
 import ScriptWriter from './ScriptWriter'   // Dec 8: Create › Script (StoryStudio's paste box retired from Story; its ScriptCard is reused)
@@ -77,9 +78,10 @@ const TABS: Tab[] = [
     { id: 'winners', label: 'Winners', render: () => <WinnersPanel embedded /> },
     { id: 'trends', label: 'Trends', render: () => <AuditPanel /> },
   ] },
-  { id: 'campaigns', label: 'Campaigns', sub: 'Your emails and the people who get them.', subs: [
+  { id: 'campaigns', label: 'Campaigns', sub: 'Your emails, the people who get them, and your surveys.', subs: [
     { id: 'campaigns', label: 'Campaigns', render: () => <CampaignsPanel /> },
     { id: 'people', label: 'People', render: () => <PeoplePanel /> },
+    { id: 'surveys', label: 'Surveys', render: () => <SurveysPanel /> },   // 12-15: write, edit, assign and read surveys
   ] },
   { id: 'library', label: 'Library', sub: 'Everything you’ve saved: notes, media, research, vision.', links: [{ href: '/brain', label: 'Brain', icon: <Brain size={14} /> }, { href: '/archive', label: 'Archive', icon: <Archive size={14} /> }], subs: [
     { id: 'notes', label: 'Notes', render: () => <NotesPanel /> },
@@ -108,7 +110,7 @@ const FORWARD: Record<string, [TabId, string]> = {
   approve: ['approve', 'approve'],
   contentday: ['create', 'contentday'], story: ['create', 'story'], script: ['create', 'script'], scripts: ['create', 'script'], podcast: ['create', 'podcast'],
   plan: ['plan', 'plan'], goals: ['plan', 'goals'], winners: ['plan', 'winners'], audit: ['plan', 'trends'], trends: ['plan', 'trends'],
-  campaigns: ['campaigns', 'campaigns'], people: ['campaigns', 'people'],
+  campaigns: ['campaigns', 'campaigns'], people: ['campaigns', 'people'], surveys: ['campaigns', 'surveys'], survey: ['campaigns', 'surveys'],
   notes: ['library', 'notes'], media: ['library', 'media'], research: ['library', 'research'], vision: ['library', 'vision'],
   assistants: ['agents', 'roster'], workflows: ['agents', 'roster'], activity: ['agents', 'activity'], skills: ['agents', 'roster'],
   accounts: ['plan', 'accounts'], sites: ['business', 'sites'], audience: ['business', 'audience'], projects: ['business', 'projects'], tasks: ['business', 'projects'], pitch: ['business', 'pitch'],

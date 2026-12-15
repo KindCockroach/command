@@ -1241,6 +1241,24 @@ export type Line = {
 
 export type SurveyResponse = { id: string; at: string; survey: string; email: string; name: string; answers: Record<string, string> }
 
+// A survey Mandi made in Campaigns › Surveys. `id` is the link slug (/survey?f=id);
+// responses point at it by `survey`. 'reset' is the post-Reset survey (also /reset/survey).
+export type SurveyQuestionType = 'scale' | 'choice' | 'text' | 'textarea'
+export type SurveyFormQuestion = { id: string; label: string; type: SurveyQuestionType; options?: string[] }
+export type SurveyForm = {
+  id: string
+  title: string
+  intro: string
+  thanks: string
+  branch_id: BranchId | ''     // which business it belongs to
+  product_id: string          // which product it's for ('' = none)
+  status: 'draft' | 'live'    // only live surveys open to the public
+  prompt?: string             // what she asked for when it was written
+  questions: SurveyFormQuestion[]
+  created_at: string
+  updated_at: string
+}
+
 // ─── THE WELLSPRING (the membership member-area) ─────────────────────────────
 // RISE-native membership home for The Reset + community. Members are People with
 // the `member_wellspring` label (flipped on by Stripe later; addable by hand now).
@@ -1289,6 +1307,7 @@ export type Db = {
   sends?: SendRecord[]
   unsubscribes?: { email: string; at: string }[]   // opt-outs — kept apart from contacts so deleting a contact never erases one
   surveys?: SurveyResponse[]
+  survey_forms?: SurveyForm[]
   reset_events?: ResetEvent[]
   reset_sequence?: ResetSequenceStore
   automations?: import('./automationDefs').Automation[]   // Phase 8 · C3a: automations Cap drafts later (C3b); the built-in ones live in code
@@ -2174,6 +2193,70 @@ export function saveSurveyResponse(data: { survey: string; email?: string; name?
     writeDb(db)
     return r
   } catch { return null }
+}
+
+// The post-Reset survey as it was before Campaigns › Surveys (same questions, same id),
+// so old links and answers keep working.
+function seedSurveyForms(now: string): SurveyForm[] {
+  return [{
+    id: 'reset', title: 'How was it?', intro: 'Two minutes, and it shapes the next one. No wrong answers.',
+    thanks: 'I read every one of these. Truly. See you Sunday.',
+    branch_id: 'joyful_media', product_id: 'reset', status: 'live',
+    questions: [
+      { id: 'feeling', label: 'How do you feel after The Reset?', type: 'scale' },
+      { id: 'let_go', label: "What's one decision you're letting go of this week?", type: 'text' },
+      { id: 'needed_more', label: 'What did you need more of?', type: 'text' },
+      { id: 'come_back', label: 'Will you come back next Sunday?', type: 'choice', options: ['Yes', 'Maybe', 'Not sure yet'] },
+      { id: 'anything', label: 'Anything you want Mandi to know?', type: 'textarea' },
+    ],
+    created_at: now, updated_at: now,
+  }]
+}
+export function getSurveyForms(): SurveyForm[] {
+  const db = readDb()
+  if (!db.survey_forms) { db.survey_forms = seedSurveyForms(new Date().toISOString()); writeDb(db) }
+  return [...db.survey_forms].sort((a, b) => b.updated_at.localeCompare(a.updated_at))
+}
+export function getSurveyForm(id: string): SurveyForm | null {
+  return getSurveyForms().find(f => f.id === id) ?? null
+}
+const slugify = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'survey'
+export function saveSurveyForm(data: Partial<SurveyForm> & { title: string }): SurveyForm {
+  const db = readDb()
+  if (!db.survey_forms) db.survey_forms = seedSurveyForms(new Date().toISOString())
+  const now = new Date().toISOString()
+  const i = data.id ? db.survey_forms.findIndex(f => f.id === data.id) : -1
+  const seen = new Set<string>()
+  const qs = (data.questions ?? []).map((q, n) => {
+    let qid = (q.id || '').trim() || `q${n + 1}`
+    while (seen.has(qid)) qid = `${qid}_${n + 1}`
+    seen.add(qid)
+    return { ...q, id: qid }
+  }).map(q => ({
+    id: q.id,
+    label: String(q.label || '').trim(),
+    type: (['scale', 'choice', 'text', 'textarea'] as const).includes(q.type) ? q.type : 'text',
+    ...(q.type === 'choice' ? { options: (q.options ?? []).map(o => String(o).trim()).filter(Boolean) } : {}),
+  })).filter(q => q.label)
+  if (i >= 0) {
+    const f = { ...db.survey_forms[i], ...data, id: db.survey_forms[i].id, questions: data.questions ? qs : db.survey_forms[i].questions, updated_at: now }
+    db.survey_forms[i] = f; writeDb(db); return f
+  }
+  let id = slugify(data.title); const base = id; let n = 2
+  while (db.survey_forms.some(f => f.id === id)) id = `${base}-${n++}`
+  const f: SurveyForm = {
+    id, title: data.title, intro: data.intro ?? '', thanks: data.thanks ?? 'Thank you. I read every one of these.',
+    branch_id: data.branch_id ?? '', product_id: data.product_id ?? '', status: data.status ?? 'draft', prompt: data.prompt,
+    questions: qs, created_at: now, updated_at: now,
+  }
+  db.survey_forms.push(f); writeDb(db); return f
+}
+export function deleteSurveyForm(id: string): boolean {
+  const db = readDb()
+  if (!db.survey_forms) return false
+  const before = db.survey_forms.length
+  db.survey_forms = db.survey_forms.filter(f => f.id !== id)
+  writeDb(db); return db.survey_forms.length < before
 }
 
 export function getSurveyResponses(survey?: string): SurveyResponse[] {
