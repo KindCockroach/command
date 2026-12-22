@@ -1,7 +1,7 @@
 'use client'
 import MusicLine from './MusicLine'
 import MakeView from './MakeView'
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
+import { Fragment, useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useDataChanged } from "@/lib/useDataChanged"
 import { cardNumbers } from '@/lib/cardNumbers'
 import type { ContentPiece, BrandAccount, Character, Db } from '@/lib/db'
@@ -458,6 +458,12 @@ export default function ContentDay() {
         style={{ border: 0, background: 'transparent', padding: '8px 4px', margin: '-8px 2px -8px -4px', font: 'inherit', color: 'var(--purple)', cursor: 'pointer', textDecoration: 'underline', textUnderlineOffset: '3px', fontWeight: 800, touchAction: 'manipulation' }}>#{p.id}</button>
     : <span title="Pick an account first; then the number opens it there" style={{ color: 'var(--purple)', marginRight: 6, fontWeight: 800 }}>#{p.id}</span>
 
+  // Dec 21: the same link for every #number inside a message ("#1535 is marked posted").
+  const linkNumbers = (t: string): React.ReactNode[] => t.split(/(#\d+)/).map((part, i) => {
+    const p = /^#\d+$/.test(part) ? posts.find(x => x.id === Number(part.slice(1))) : undefined
+    return <Fragment key={i}>{p?.account_id ? CardNo({ p }) : part}</Fragment>
+  })
+
   // Dec 4: change the account right here (word for word; its calendar slot follows).
   const [movingAcct, setMovingAcct] = useState<number | null>(null)
   const changeAccount = async (p: ContentPiece, accountId: string) => {
@@ -609,7 +615,7 @@ export default function ContentDay() {
     {err && <p style={{ fontSize: '12px', color: '#C0392B', marginBottom: '8px' }}>{err}</p>}
     {note && (
       <div role="status" style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', fontSize: '13px', lineHeight: 1.5, color: 'var(--text)', background: 'var(--surface-raised, var(--surface))', border: '1px solid var(--border)', borderRadius: '10px', padding: '10px 12px', marginBottom: '10px' }}>
-        <span style={{ flex: 1 }}>{note}</span>
+        <span style={{ flex: 1 }}>{linkNumbers(note)}</span>
         <button onClick={() => setNote('')} aria-label="Dismiss" style={{ background: 'none', border: 0, cursor: 'pointer', color: 'var(--text-muted)', padding: 0 }}><X size={14} /></button>
       </div>
     )}
@@ -721,7 +727,7 @@ export default function ContentDay() {
             const open = !!p && inContentDay(p) && !p.film_hold
             return (
               <li key={n} style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '9px 14px', borderTop: '1px solid var(--border)', fontSize: 13, color: 'var(--text)' }}>
-                <span style={{ fontFamily: MONO, fontWeight: 700, color: 'var(--purple)' }}>#{n}</span>
+                <span style={{ fontFamily: MONO, fontWeight: 700, color: 'var(--purple)' }}>{p ? CardNo({ p }) : `#${n}`}</span>
                 <span style={{ flex: '1 1 180px', minWidth: 0 }}>{p ? <>{p.title}<span style={{ display: 'block', fontSize: 12, color: 'var(--text-muted)' }}>{whereIs(p)}</span></> : 'No card with that number.'}</span>
                 {p && open && !p.filmed_at && !hasVideo(p) && (p.script ?? '').trim() && !isFaceless(p) && <button onClick={() => markWholeCard(p, true)} style={{ ...btn, padding: '8px 12px', background: 'var(--purple)', color: '#fff' }}>Filmed ✓</button>}
                 {p && open && p.filmed_at && !hasVideo(p) && <button onClick={() => markWholeCard(p, false)} style={{ ...btn, padding: '8px 12px' }}>Not filmed</button>}
@@ -765,7 +771,7 @@ export default function ContentDay() {
           {err && <p style={{ fontSize: '12px', color: '#C0392B', marginBottom: '8px' }}>{err}</p>}
           {note && (
             <div role="status" style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', fontSize: '13px', lineHeight: 1.5, color: 'var(--text)', background: 'var(--surface-raised, var(--surface))', border: '1px solid var(--border)', borderRadius: '10px', padding: '10px 12px', marginBottom: '10px' }}>
-              <span style={{ flex: 1 }}>{note}</span>
+              <span style={{ flex: 1 }}>{linkNumbers(note)}</span>
               <button onClick={() => setNote('')} aria-label="Dismiss" style={{ background: 'none', border: 0, cursor: 'pointer', color: 'var(--text-muted)', padding: 0 }}><X size={14} /></button>
             </div>
           )}
@@ -776,7 +782,7 @@ export default function ContentDay() {
               canFilm={p => shootAll.some(x => x.id === p.id)}
               onFilm={p => setWant(p.id)}
               q={q} onClearSearch={() => setQ('')} onlyIds={focusIds}
-              onHold={quickHold} holding={holding} onStatus={setStatus} />
+              onHold={quickHold} holding={holding} onStatus={setStatus} cardNo={p => CardNo({ p })} />
           )}
         </div>
       ) : (

@@ -36,6 +36,7 @@ type Props = {
   onHold: (p: ContentPiece, kind: 'decline' | 'rewrite') => void   // swipe left → Decline / Rewrite
   holding?: number | null
   onStatus: (p: ContentPiece, status: 'scheduled' | 'published') => void   // Dec 4: Scheduled / Posted
+  cardNo: (p: ContentPiece) => React.ReactNode   // Dec 21: the tappable #number (opens the card in its account)
 }
 
 const hasCopy = (p: ContentPiece) => !!captionOf(p)
@@ -45,7 +46,7 @@ const missingOf = (p: ContentPiece) => [
   !p.post_job && 'objective',
 ].filter(Boolean) as string[]
 
-export default function MakeView({ posts, accounts, dates, resetIds, openId, onOpened, onSaved, onReload, onFilm, canFilm, q, onClearSearch, onlyIds, onHold, holding, onStatus }: Props) {
+export default function MakeView({ posts, accounts, dates, resetIds, openId, onOpened, onSaved, onReload, onFilm, canFilm, q, onClearSearch, onlyIds, onHold, holding, onStatus, cardNo }: Props) {
   const [fmt, setFmt] = useState<MakeFormat | 'all'>(() => { try { return (localStorage.getItem('rise-make-format') as MakeFormat) || 'all' } catch { return 'all' } })
   const [acctF, setAcctF] = useState('')
   const [onlyReset, setOnlyReset] = useState(false)
@@ -162,7 +163,7 @@ export default function MakeView({ posts, accounts, dates, resetIds, openId, onO
           <button style={btn} disabled={holding === p.id || p.status === 'scheduled'} onClick={() => onStatus(p, 'scheduled')}>{p.status === 'scheduled' ? 'Scheduled ✓' : 'Scheduled'}</button>
           <button style={{ ...btn, color: '#2E8B60' }} disabled={holding === p.id} onClick={() => onStatus(p, 'published')}>Posted</button>
           <button style={{ ...btn, color: 'var(--needs, #B3125A)' }} disabled={holding === p.id} onClick={() => onHold(p, 'decline')}>Decline</button>
-          <span style={{ fontFamily: MONO, fontSize: '11px', color: 'var(--text-subtle)' }}>card #{p.id} · {p.status}{p.film_hold?.kind === 'rewrite' ? ' · out for a rewrite' : ''}</span>
+          <span style={{ fontFamily: MONO, fontSize: '11px', color: 'var(--text-subtle)' }}>card {cardNo(p)}· {p.status}{p.film_hold?.kind === 'rewrite' ? ' · out for a rewrite' : ''}</span>
         </div>
       </div>
     )
@@ -209,7 +210,8 @@ export default function MakeView({ posts, accounts, dates, resetIds, openId, onO
               { label: holding === p.id ? '…' : 'Decline', bg: 'var(--needs, #B3125A)', onClick: () => onHold(p, 'decline'), disabled: holding === p.id },
             ]}>
             <div id={`make-${p.id}`} style={{ borderRadius: 12, border: `1px solid ${isOpen ? 'var(--purple)' : 'var(--border)'}`, padding: '10px 12px', background: 'var(--surface)' }}>
-              <button onClick={() => setOpen(isOpen ? null : p.id)} aria-expanded={isOpen} style={{ all: 'unset', cursor: 'pointer', display: 'block', width: '100%' }}>
+              {/* The number is its own button (opens the card in its account); the rest of the header expands it here. */}
+              <div onClick={() => setOpen(isOpen ? null : p.id)} style={{ cursor: 'pointer' }}>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'baseline', marginBottom: 3 }}>
                   <span style={{ fontSize: 11, fontWeight: 800, padding: '2px 8px', borderRadius: 99, background: 'var(--purple-light)', color: 'var(--purple)' }}>{fmtLabel(makeFormat(p))}</span>
                   {resetIds.has(p.id) && <span style={{ fontSize: 11, fontWeight: 800, padding: '2px 8px', borderRadius: 99, background: 'rgba(242,166,90,0.18)', color: '#B96A1E' }}>Reset promo</span>}
@@ -217,9 +219,13 @@ export default function MakeView({ posts, accounts, dates, resetIds, openId, onO
                   <span style={{ fontFamily: MONO, fontSize: 11, color: 'var(--text-subtle)' }}>{dates[p.id] ?? 'not on the calendar'}</span>
                   <span style={{ marginLeft: 'auto', fontSize: 11.5, fontWeight: 700, color: miss.length ? '#B96A1E' : '#2E8B60' }}>{miss.length ? `needs ${miss.join(', ')}` : 'copy ready'}</span>
                 </div>
-                <p style={{ fontSize: 15, fontWeight: 800, color: 'var(--text)', lineHeight: 1.3 }}><span style={{ color: 'var(--purple)', marginRight: 6 }}>#{p.id}</span>{p.title || 'Untitled'}</p>
+                <div style={{ display: 'flex', alignItems: 'baseline', fontSize: 15, fontWeight: 800, color: 'var(--text)', lineHeight: 1.3 }}>
+                  {cardNo(p)}
+                  <button type="button" onClick={e => { e.stopPropagation(); setOpen(isOpen ? null : p.id) }} aria-expanded={isOpen}
+                    style={{ flex: 1, minWidth: 0, border: 0, padding: 0, background: 'transparent', font: 'inherit', color: 'inherit', textAlign: 'left', cursor: 'pointer' }}>{p.title || 'Untitled'}</button>
+                </div>
                 {p.onscreen_text && !isOpen && <p style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 2 }}>{p.onscreen_text}</p>}
-              </button>
+              </div>
               {isOpen && Detail({ p })}
             </div>
             </SwipeRow>
