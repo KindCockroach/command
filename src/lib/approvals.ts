@@ -3,6 +3,7 @@
 // and every action calls that thing's own route. Nothing moves; it all still lives in its tab.
 // A new kind of approval belongs here too: add a source below so nothing hides in a tab again.
 
+import { planBrief, type PlanBrief } from './planBrief'
 import { brainAuditPending, brainAuditSummary, brainAuditDetail } from './brainAudit'
 import { readDb, getAllBrandAccounts } from './db'
 import { AGENT_LABEL } from './handoffs'
@@ -20,6 +21,7 @@ export type ApprovalAction =
 export type GoLink = { label: string; account: string; card?: number }
 
 export type Approval = {
+  brief?: PlanBrief | null // Dec 29: a monthly plan, spelled out (components/PlanBriefCard.tsx)
   chat?: number           // turns in the Talk-to-Cap thread
   id: string
   source: 'plan' | 'email' | 'story' | 'substack' | 'send' | 'idea' | 'question' | 'health' | 'brain' | 'notes' | 'ask'
@@ -121,11 +123,13 @@ export function getApprovals(): { items: Approval[]; counts: Record<string, numb
   const handle = new Map(getAllBrandAccounts().map(a => [a.id, a.handle]))
 
   // Cap's plans waiting for approval.
-  for (const p of (db.plans ?? []).filter(p => p.status === 'proposed')) {
+  for (const p of (db.plans ?? []).filter(p => p.status === 'proposed').sort((a, b) => (a.branch_id === 'wfh' ? 1 : 0) - (b.branch_id === 'wfh' ? 1 : 0))) {
+    const brief = planBrief(p, db)   // Dec 29: the plan spelled out (null for a weekly one)
     items.push({ id: `plan:${p.id}`, source: 'plan', from: 'Cap', view: 'plan', at: p.updated_at,
-      title: p.level === 'monthly' ? `Monthly plan · ${p.branch_id === 'wfh' ? 'WFH' : 'Joyful Media'} (${p.period_start} → ${p.period_end})` : `Weekly plan · ${p.weekly?.handle ?? handle.get(p.weekly?.account_id ?? '') ?? ''}`,
-      detail: cut(p.summary, 300) + (p.weekly?.experiments?.length ? ` · Experiment: ${cut(p.weekly.experiments[0].text, 160)}` : ''),
-      actions: [{ label: 'Approve', kind: 'post', url: '/api/plan', body: { action: 'approve', id: p.id }, primary: true }, { label: 'Decline…', kind: 'post', url: '/api/plan', body: { action: 'decline', id: p.id }, reason: 'Why not? (goes onto Cap’s next draft)' }, { label: 'Edit counts / ask Cap', kind: 'open', view: 'plan' }] })
+      brief,
+      title: brief ? `${brief.name}: ${brief.headline}` : `Weekly plan · ${p.weekly?.handle ?? handle.get(p.weekly?.account_id ?? '') ?? ''}`,
+      detail: brief ? brief.weeks.map(w => w.title).join(' → ') : cut(p.summary, 300) + (p.weekly?.experiments?.length ? ` · Experiment: ${cut(p.weekly.experiments[0].text, 160)}` : ''),
+      actions: [{ label: 'Approve', kind: 'post', url: '/api/plan', body: { action: 'approve', id: p.id }, primary: true }, { label: 'Decline…', kind: 'post', url: '/api/plan', body: { action: 'decline', id: p.id }, reason: 'Why not? (goes onto Cap’s next draft)' }, { label: 'Open in Plan', kind: 'open', view: 'plan' }] })
   }
 
   // Campaign emails Cap confirmed (the Reset sequence today).

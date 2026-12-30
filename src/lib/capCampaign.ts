@@ -554,7 +554,7 @@ export async function dailyCampaignCheck(today = todayCT(), opts: { forceWeekly?
 export type CampaignReport = {
   frame: ReturnType<typeof weekFrame>; frame_line: string
   branches: { branch: BranchId; name: string; lines: string[]; accounts: { account_id: string; handle: string; posts: number; invite_share: number; lean_days: string[]; why: string | null; overridden: boolean; plan_id: string }[]; lesson: string | null; plan_note: string | null }[]
-  goals: GoalScore[]; asks: HerAsk[]; growth: string; resets_paused_until: string | null
+  goals: GoalScore[]; asks: HerAsk[]; growth: string; resets_paused_until: string | null; reset_push_from: string | null
 }
 
 /** Dec 29: why a branch shows no goal. A draft waiting for her, or a month that ended, is not "no event". */
@@ -595,7 +595,7 @@ export function getCampaignReport(today = todayCT()): CampaignReport {
   const lastPod = (db.goals ?? []).filter(g => g.metric === 'podcast_listeners' && g.result).sort((a, b) => b.event_date!.localeCompare(a.event_date!))[0]
   const frame = weekFrame(db, today)
   return { frame, frame_line: frameLine(frame), branches, goals, asks: herAsks(db, today), growth: growthCurveLine(lastPod?.result?.value ?? PODCAST_BASELINE),
-    resets_paused_until: { ...DEFAULT_PLAN_CONFIG, ...(db.plan_config ?? {}) }.resets_paused_until ?? null }
+    resets_paused_until: { ...DEFAULT_PLAN_CONFIG, ...(db.plan_config ?? {}) }.resets_paused_until ?? null, reset_push_from: { ...DEFAULT_PLAN_CONFIG, ...(db.plan_config ?? {}) }.reset_push_from ?? null }
 }
 
 /** Mandi's one click: use the starting counts this week and keep Cap's hands off it until next Monday. */

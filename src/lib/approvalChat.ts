@@ -13,6 +13,7 @@ import { fableText, commanderAgent } from './fable'
 import { capToolDefinitions, capToolList, runCapTool } from './capTools'
 import { openHandoff } from './handoffs'
 import { askAboutPlan } from './plan'
+import { planBrief, briefText } from './planBrief'
 import { getApprovals } from './approvals'
 import { cut, extractJsonObject } from './jsonkit'
 import { AGENTS } from './agentRoster'
@@ -177,7 +178,7 @@ async function talkToCapGeneral(said: string, focus?: { id: number; where?: stri
   const today = nowIso().slice(0, 10)
   const in14 = new Date(Date.now() + 14 * 864e5).toISOString().slice(0, 10)
   const plans = (db.plans ?? []).filter(p => p.status !== 'superseded' && p.period_end >= today)
-    .map(p => `- ${p.level} plan · ${p.branch_id} · ${p.period_start}→${p.period_end} · ${p.status}: ${cut(p.summary ?? '', 300)}`).slice(0, 12)
+    .map(p => { const b = planBrief(p, db); return `- ${p.level} plan · ${p.branch_id} · ${p.period_start}→${p.period_end} · ${p.status}: ${b ? briefText(b) : cut(p.summary ?? '', 300)}` }).slice(0, 12)
   const content = new Map((db.content ?? []).map(c => [c.id, c]))
   const promoIds = new Set((db.content ?? []).filter(p => (p.tags ?? []).includes('reset-promo')).map(p => p.id))
   const acctOf = new Map((db.brand_accounts ?? []).map(a => [a.id, a.handle || a.id]))

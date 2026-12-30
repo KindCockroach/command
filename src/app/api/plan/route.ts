@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { monthlyDue, renewMonthly, getPlans, getCalendar, moveCalendarItem, removeCalendarItem, getPlanConfig, setPlanConfig, proposeMonthly, proposeWeekly, approvePlan, editPlan, declinePlan, reopenPlan, askAboutPlan, generateCalendar, retireCadenceGoals, addDays, todayStr } from '@/lib/plan'
 import { getBranches, readDb } from '@/lib/db'
+import { currentBriefs, momentsBetween } from '@/lib/planBrief'
 import { resumeResetsOn } from '@/lib/resetResume'
 
 export const dynamic = 'force-dynamic'
@@ -14,7 +15,7 @@ export async function GET(req: NextRequest) {
   let to = q.get('to') || addDays(from, 13)
   if (to < from || to > addDays(from, 92)) to = addDays(from, 13)
   const accounts = (readDb().brand_accounts ?? []).map(a => ({ id: a.id, handle: a.handle, platform: a.platform, status: a.status, mirrors_account_id: a.mirrors_account_id ?? null }))
-  return NextResponse.json({ branches: getBranches(), accounts, plans: getPlans(), calendar: getCalendar(from, to), window: [from, to], config: getPlanConfig(), monthly_due: monthlyDue(undefined, { asked: true }).map(d => d.branch) })
+  return NextResponse.json({ branches: getBranches(), accounts, plans: getPlans(), briefs: q.get('briefs') ? currentBriefs() : undefined, moments: q.get('briefs') ? momentsBetween(from, to) : undefined, calendar: getCalendar(from, to), window: [from, to], config: getPlanConfig(), monthly_due: monthlyDue(undefined, { asked: true }).map(d => d.branch) })
 }
 
 export async function POST(req: NextRequest) {

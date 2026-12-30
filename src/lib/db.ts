@@ -545,6 +545,8 @@ export type EventKind = 'launch' | 'promo' | 'holiday' | 'personal' | 'trend' | 
 export type CalendarEvent = {
   id: number
   date: string                     // YYYY-MM-DD
+  end_date?: string | null         // Dec 29: last day, for a trip or anything longer than a day
+  away?: boolean                   // Dec 29: she's away or off (no filming, no hosting)
   time: string                     // HH:MM or ''
   title: string
   kind: EventKind
@@ -2988,6 +2990,8 @@ export function createEvent(data: Partial<CalendarEvent>): CalendarEvent {
     id: db.next_event_id++,
     date: data.date ?? now.split('T')[0],
     time: data.time ?? '',
+    end_date: data.end_date && data.end_date > (data.date ?? '') ? data.end_date : null,
+    away: data.away === true,
     title: data.title ?? 'Untitled event',
     kind: data.kind ?? 'other',
     notes: data.notes ?? '',

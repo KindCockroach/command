@@ -1,11 +1,14 @@
 'use client'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useDataChanged } from "@/lib/useDataChanged"
-import { ChevronLeft, ChevronRight, X, UserPlus } from 'lucide-react'
+import { ChevronLeft, ChevronRight, X, UserPlus, Clock } from 'lucide-react'
 import { GuestKitModal, InviteModal, handleUrl, HANDLE_ICON, type Kit } from './GuestKit'
 import CardMedia from './CardMedia'
 import { openInContentDay } from '@/lib/openCard'
 import { uploadToCard } from '@/lib/cardUpload'
+import type { Stage } from '@/lib/stage'
+import type { PlanBrief, PlanMoment } from '@/lib/planBrief'
+import { STAGE, STAGE_ORDER, StageTile, StageBar, EVENT, MOMENT, BRANCH_LOOK } from './stageMeta'
 
 // The calendar for Cap's plan: Month / Week / Day, Google-Calendar style.
 // Drag any piece to another day (or hour, in Week and Day). Only the calendar item
@@ -17,21 +20,16 @@ import { uploadToCard } from '@/lib/cardUpload'
 type Item = {
   id: string; date: string; time?: string | null; branch_id: 'joyful_media' | 'wfh'; slot: 'reset' | 'podcast' | 'post'
   handle: string; title: string; status: string; has_script: boolean; has_media: boolean; content_id: number
+  stage: Stage; invite?: boolean
   upload_state?: 'uploading' | 'incomplete' | null; waiting_on_cap?: boolean
 }
 type View = 'month' | 'week' | 'day'
 type Filter = 'all' | 'joyful_media' | 'wfh'
 
 const BRANCH = {
-  joyful_media: { name: 'Joyful Media', color: '#C2693F', soft: 'rgba(194,105,63,0.12)' },
-  wfh: { name: 'WFH', color: 'var(--link)', soft: 'rgba(90,79,207,0.12)' },
+  joyful_media: { name: BRANCH_LOOK.joyful_media.name, color: BRANCH_LOOK.joyful_media.color },
+  wfh: { name: BRANCH_LOOK.wfh.name, color: BRANCH_LOOK.wfh.color },
 } as const
-const STATUS: Record<string, { text: string; color: string }> = {
-  idea: { text: 'To make', color: '#8A8CA3' }, in_progress: { text: 'In progress', color: '#D98C2B' },
-  ready: { text: 'Ready', color: '#2F6FD9' }, approved: { text: 'Approved', color: '#2F6FD9' },
-  scheduled: { text: 'Scheduled', color: 'var(--link)' }, published: { text: 'Posted', color: 'var(--done)' },
-  held: { text: 'Held', color: '#8A8CA3' }, archived: { text: 'Archived', color: '#8A8CA3' }, missing: { text: 'Card missing', color: 'var(--bad)' },
-}
 const HOUR_FIRST = 6, HOUR_LAST = 23, HOUR_PX = 52
 
 // ── plain date helpers (YYYY-MM-DD, UTC math so nothing drifts) ──
@@ -44,7 +42,7 @@ const startOfMonth = (d: string) => `${d.slice(0, 7)}-01`
 const fmt = (d: string, o: Intl.DateTimeFormatOptions) => new Date(ms(d)).toLocaleDateString('en-US', { ...o, timeZone: 'UTC' })
 const hourLabel = (h: number) => (h === 12 ? '12 PM' : h > 12 ? `${h - 12} PM` : `${h} AM`)
 const timeLabel = (t: string) => { const [h, m] = t.split(':').map(Number); const ap = h >= 12 ? 'PM' : 'AM'; const hh = h % 12 || 12; return m ? `${hh}:${String(m).padStart(2, '0')} ${ap}` : `${hh} ${ap}` }
-const slotIcon = (s: Item['slot']) => (s === 'reset' ? '🌙 ' : s === 'podcast' ? '🎙 ' : '')
+const slotIcon = (s: Item['slot']) => (s === 'reset' ? '🌙 ' : s === 'podcast' ? '🎙️ ' : '')
 
 function rangeFor(view: View, anchor: string): [string, string] {
   if (view === 'day') return [anchor, anchor]
@@ -57,6 +55,11 @@ export default function PlanCalendar({ refreshKey = 0 }: { refreshKey?: number }
   const [anchor, setAnchor] = useState(localToday())
   const [items, setItems] = useState<Item[]>([])
   const [filter, setFilter] = useState<Filter>('all')
+  const [only, setOnly] = useState<Stage | null>(null)   // Dec 29: tap a symbol in the key to see just those
+  const [hoursOn, setHoursOn] = useState(false)          // the hour grid, off until she wants it
+  const [moments, setMoments] = useState<PlanMoment[]>([])
+  const [adding, setAdding] = useState<{ name: string; date: string; end: string; kind: 'away' | 'mine' | 'release' } | null>(null)
+  const [briefs, setBriefs] = useState<PlanBrief[]>([])
   const [open, setOpen] = useState<Item | null>(null)
   const [dragId, setDragId] = useState<string | null>(null)
   const [over, setOver] = useState<string | null>(null)
@@ -76,17 +79,27 @@ export default function PlanCalendar({ refreshKey = 0 }: { refreshKey?: number }
   const load = useCallback(async () => {
     setLoading(true)
     const [d, g] = await Promise.all([
-      fetch(`/api/plan?from=${from}&to=${to}`).then(r => r.json()).catch(() => null),
+      fetch(`/api/plan?from=${from}&to=${to}&briefs=1`).then(r => r.json()).catch(() => null),
       fetch(`/api/guests/kit?from=${from}&to=${to}`).then(r => r.json()).catch(() => null),
     ])
-    setItems(d?.calendar ?? []); setGuests(g?.guests ?? []); setGcfg(g?.config ?? null); setLoading(false)
+    setItems(d?.calendar ?? []); setBriefs(d?.briefs ?? []); setMoments(d?.moments ?? []); setGuests(g?.guests ?? []); setGcfg(g?.config ?? null); setLoading(false)
     if (g?.auto?.sent?.length) flash(`Questionnaire sent automatically to ${g.auto.sent.join(', ')}`)
     if (g?.auto?.failed?.length) flash(`Questionnaire didn’t send: ${g.auto.failed.join('; ')}`)
   }, [from, to])
   useEffect(() => { load() }, [load, refreshKey])
   useDataChanged(load)
 
-  const shown = useMemo(() => items.filter(i => filter === 'all' || i.branch_id === filter), [items, filter])
+  const inBranch = useMemo(() => items.filter(i => filter === 'all' || i.branch_id === filter), [items, filter])
+  const shown = useMemo(() => inBranch.filter(i => !only || i.slot !== 'post' || i.stage === only), [inBranch, only])
+  const tally = (xs: Item[]) => Object.fromEntries(STAGE_ORDER.map(k => [k, xs.filter(i => i.stage === k).length])) as Record<Stage, number>
+  const planned = useMemo(() => {
+    const m: Record<string, { kind: 'reset' | 'podcast'; waiting: boolean }[]> = {}
+    for (const b of briefs) if (filter === 'all' || b.branch === filter) for (const e of b.events) {
+      if (items.some(i => i.date === e.date && i.slot === e.kind) || m[e.date]?.some(x => x.kind === e.kind)) continue
+      ;(m[e.date] ??= []).push({ kind: e.kind, waiting: b.status === 'proposed' })
+    }
+    return m
+  }, [briefs, items, filter])
   const byDay = useMemo(() => {
     const m: Record<string, Item[]> = {}
     // Joyful Media first inside a day (it wins ties), then by time
@@ -100,6 +113,22 @@ export default function PlanCalendar({ refreshKey = 0 }: { refreshKey?: number }
     for (const g of guests) if (g.date) (m[g.date] ??= []).push(g)
     return m
   }, [guests, filter])
+
+  // Dates to plan around: hers, holidays and releases. Hers can be taken off here.
+  const around = (d: string) => moments.filter(m => m.date <= d && m.end >= d).map(m => m.id == null
+    ? <span key={m.name} className={`pc-mom ${m.kind}`} title={m.name}><i>{MOMENT[m.kind].emoji}</i><span>{m.name}</span></span>
+    : <button key={m.id} type="button" className={`pc-mom ${m.kind}`} title={`${m.name}: tap to remove`} onClick={e => { e.stopPropagation(); dropMoment(m) }}><i>{MOMENT[m.kind].emoji}</i><span>{m.name}</span></button>)
+  async function dropMoment(m: PlanMoment) {
+    if (!confirm(`Take “${m.name}” off your dates?`)) return
+    const r = await fetch(`/api/events?id=${m.id}`, { method: 'DELETE' }).catch(() => null)
+    flash(r?.ok ? 'Date removed.' : 'Didn’t remove it. Try again.'); load()
+  }
+  async function saveMoment() {
+    if (!adding?.name.trim() || !adding.date) return
+    const r = await fetch('/api/events', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: adding.name.trim(), date: adding.date, end_date: adding.end || null, away: adding.kind === 'away', kind: adding.kind === 'release' ? 'launch' : 'personal' }) }).catch(() => null)
+    if (!r?.ok) { flash('Didn’t save. Try again.'); return }
+    setAdding(null); flash('Added. Cap’s plan counts it now.'); load()
+  }
 
   const flash = (t: string) => { setToast(t); setTimeout(() => setToast(''), 2600) }
 
@@ -163,28 +192,37 @@ export default function PlanCalendar({ refreshKey = 0 }: { refreshKey?: number }
     : view === 'week' ? (from.slice(0, 7) === to.slice(0, 7) ? `${fmt(from, { month: 'long', day: 'numeric' })} – ${fmt(to, { day: 'numeric' })}, ${from.slice(0, 4)}` : `${fmt(from, { month: 'short', day: 'numeric' })} – ${fmt(to, { month: 'short', day: 'numeric' })}, ${to.slice(0, 4)}`)
     : fmt(anchor, { weekday: 'long', month: 'long', day: 'numeric' })
 
-  const chip = (it: Item, rich = false) => {
-    const b = BRANCH[it.branch_id]; const st = STATUS[it.status] ?? { text: it.status, color: '#8A8CA3' }
+  // An event (Reset / episode) is a solid block; a post is a card with one symbol for where it stands.
+  const chip = (it: Item) => {
+    const flag = it.upload_state === 'incomplete' ? '⚠️ Upload didn’t finish' : it.waiting_on_cap ? '🎬 Footage is with Cap' : ''
+    const cls = `${dragId === it.id ? ' dragging' : ''}${fileOver === it.id ? ' fileover' : ''}`
+    if (it.slot !== 'post') { const e = EVENT[it.slot]; return (
+      <button key={it.id} {...dragProps(it)} onClick={ev => { ev.stopPropagation(); setOpen(it) }} className={`pc-event${cls}`} style={{ background: e.bg }}>
+        <span>{e.emoji}</span><b>{e.name}</b>{(it.time || it.slot === 'reset') && <span>{it.time ? timeLabel(it.time) : '8 PM'}</span>}
+      </button>) }
+    const st = STAGE[it.stage]
     return (
-      <button key={it.id} {...dragProps(it)} onClick={e => { e.stopPropagation(); setOpen(it) }} className={`pc-chip${dragId === it.id ? ' dragging' : ''}${it.status === 'published' ? ' done' : ''}${fileOver === it.id ? ' fileover' : ''}`}
-        style={{ ['--c' as string]: b.color, ['--s' as string]: b.soft }} title={`${it.title} · ${st.text}`}>
-        <span className="pc-dot" style={{ background: st.color }} />
-        <span className="pc-chip-txt">
-          {it.time && <b className="pc-time">{timeLabel(it.time)}</b>}
-          {it.upload_state === 'incomplete' ? <span className="pc-flag bad" title="Upload incomplete">⚠ </span> : it.waiting_on_cap ? <span className="pc-flag" title="Footage in, waiting on Cap">🎬 </span> : null}
-          {slotIcon(it.slot)}{rich ? it.title : (it.handle ? it.title.replace(`${it.handle}: `, '') : it.title)}
-          {rich && <span className="pc-sub">{it.handle || b.name} · {st.text}{it.has_script ? ' · script' : ''}{it.has_media ? ' · media' : ''}{it.upload_state === 'incomplete' ? ' · upload incomplete' : it.waiting_on_cap ? ' · footage in, waiting on Cap' : ''}</span>}
-        </span>
-        {!rich && it.handle && <span className="pc-handle">{it.handle.replace(/^@/, '')}</span>}
+      <button key={it.id} {...dragProps(it)} onClick={e => { e.stopPropagation(); setOpen(it) }} className={`pc-chip${cls}${it.stage === 'posted' ? ' done' : ''}`}
+        style={{ ['--c' as string]: st.color }} title={`${it.title} · ${st.label}`}>
+        <span className="pc-ctop"><StageTile stage={it.stage} /><span className="pc-handle">{(it.handle || BRANCH[it.branch_id].name).replace(/^@/, '')}</span>{it.invite && <span title="Invite to the event" aria-label="Invite">💌</span>}</span>
+        <span className="pc-ctitle">{it.time && <b>{timeLabel(it.time)} </b>}{it.handle ? it.title.replace(`${it.handle}: `, '') : it.title}</span>
+        {flag && <span className="pc-flag">{flag}</span>}
       </button>
     )
   }
+  // Month: one symbol per post, so a day reads at a glance. Still draggable, still opens.
+  const tile = (it: Item) => (
+    <button key={it.id} {...dragProps(it)} onClick={e => { e.stopPropagation(); setOpen(it) }} className={`pc-tile${dragId === it.id ? ' dragging' : ''}${fileOver === it.id ? ' fileover' : ''}`} aria-label={`${it.title}, ${STAGE[it.stage].label}`} title={`${it.title} · ${STAGE[it.stage].label}`}><StageTile stage={it.stage} size={26} /></button>
+  )
+  // A date in Cap's plan that isn't on the calendar yet: shown dashed so the day never looks empty.
+  const ghost = (d: string) => (planned[d] ?? []).map(g => (
+    <span key={g.kind} className="pc-event ghost" style={{ ['--g' as string]: EVENT[g.kind].color }}><span>{EVENT[g.kind].emoji}</span><b>{EVENT[g.kind].name}</b><span>{g.waiting ? 'Waiting for your yes' : 'Not filled in yet'}</span></span>
+  ))
 
-  const guestChip = (g: Kit, rich = false) => (
-    <button key={`g-${g.id}`} onClick={e => { e.stopPropagation(); setGuestOpen(g.id) }} className="pc-chip pc-gchip" title={`${g.kind === 'collab' ? 'Collab' : 'Recording'} with ${g.name}`}>
-      <span className="pc-dot" style={{ background: g.steps.some(s => s.overdue) ? '#B23A48' : '#5A4FCF' }} />
-      <span className="pc-chip-txt">{g.time && <b className="pc-time">{timeLabel(g.time)}</b>}{g.kind === 'collab' ? '🤝 ' : '🎙 '}{rich ? `${g.kind === 'collab' ? 'Collab' : 'Recording'} with ${g.name}` : g.name}
-        {rich && <span className="pc-sub">{g.done}/{g.total} checklist · questionnaire {g.questionnaire.status.replace('_', ' ')}</span>}</span>
+  const guestChip = (g: Kit) => (
+    <button key={`g-${g.id}`} onClick={e => { e.stopPropagation(); setGuestOpen(g.id) }} className="pc-chip pc-gchip" style={{ ['--c' as string]: g.steps.some(s => s.overdue) ? '#C2185B' : BRANCH.wfh.color }}>
+      <span className="pc-ctop"><span aria-hidden>{g.kind === 'collab' ? '🤝' : '🎙️'}</span><span className="pc-handle">{g.kind === 'collab' ? 'Collab' : 'Recording'}</span></span>
+      <span className="pc-ctitle">{g.time && <b>{timeLabel(g.time)} </b>}{g.name}</span>
     </button>
   )
 
@@ -196,16 +234,14 @@ export default function PlanCalendar({ refreshKey = 0 }: { refreshKey?: number }
       <div className="pc-month">
         {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(d => <div key={d} className="pc-mhead">{d}</div>)}
         {cells.map(d => {
-          const list = byDay[d] ?? []; const gl = guestsByDay[d] ?? []; const extra = list.length + gl.length - 3
+          const list = byDay[d] ?? []; const gl = guestsByDay[d] ?? []
+          const evs = list.filter(i => i.slot !== 'post'), posts = list.filter(i => i.slot === 'post')
           return (
-            <div key={d} {...dropProps(d)} onClick={() => { setAnchor(d); setView('day') }} className={`pc-mcell${d.slice(0, 7) !== ym ? ' out' : ''}${over === d ? ' over' : ''}`}>
-              <span className={`pc-mnum${d === today ? ' today' : ''}`}>{Number(d.slice(8))}</span>
-              <div className="pc-mlist">
-                {gl.slice(0, 3).map(g => guestChip(g))}
-                {list.slice(0, Math.max(0, 3 - gl.length)).map(it => chip(it))}
-                {extra > 0 && <span className="pc-more">+{extra} more</span>}
-              </div>
-              {list.length > 0 && <div className="pc-mdots">{list.slice(0, 5).map(it => <i key={it.id} style={{ background: BRANCH[it.branch_id].color }} />)}</div>}
+            <div key={d} {...dropProps(d)} onClick={() => { setAnchor(d); setView('day') }} className={`pc-mcell${d.slice(0, 7) !== ym && !(d >= today && d.slice(0, 7) < ym) ? ' out' : ''}${d < today ? ' past' : ''}${over === d ? ' over' : ''}`}>
+              <button type="button" className={`pc-mnum${d === today ? ' today' : ''}`} aria-label={fmt(d, { weekday: 'long', month: 'long', day: 'numeric' })}>{Number(d.slice(8))}</button>
+              {around(d)}{evs.map(it => chip(it))}{ghost(d)}
+              {gl.map(g => guestChip(g))}
+              <div className="pc-mlist">{posts.map(tile)}</div>
             </div>
           )
         })}
@@ -216,26 +252,32 @@ export default function PlanCalendar({ refreshKey = 0 }: { refreshKey?: number }
   // ── Week / Day: an "any time" lane on top, an hour grid below ──
   const grid = (days: string[]) => {
     const hours = Array.from({ length: HOUR_LAST - HOUR_FIRST + 1 }, (_, k) => HOUR_FIRST + k)
-    const rich = days.length === 1
+    const cols = `${hoursOn ? '56px ' : ''}repeat(${days.length}, minmax(${days.length === 1 ? 0 : 148}px, 1fr))`
     const nowTop = (() => { const n = new Date(); const h = n.getHours() + n.getMinutes() / 60; return h >= HOUR_FIRST && h <= HOUR_LAST + 1 ? (h - HOUR_FIRST) * HOUR_PX : null })()
     return (
       <div className="pc-gridwrap">
-        <div className="pc-grid" style={{ gridTemplateColumns: `56px repeat(${days.length}, minmax(${rich ? 0 : 110}px, 1fr))` }}>
-          <div className="pc-corner" />
+        <div className="pc-grid" style={{ gridTemplateColumns: cols }}>
+          {hoursOn && <div className="pc-corner" />}
+          {days.map(d => {
+            const n = (byDay[d] ?? []).filter(i => i.slot === 'post')
+            return (
+              <button key={d} className={`pc-dhead${d === today ? ' today' : ''}${d < today ? ' past' : ''}`} onClick={() => { setAnchor(d); setView('day') }}>
+                <span>{fmt(d, { weekday: 'short' })}</span><b>{Number(d.slice(8))}</b>
+                <StageBar stages={tally(n)} total={n.length} height={8} />
+              </button>
+            )
+          })}
+          {hoursOn && <div className="pc-lanelbl">Any time</div>}
           {days.map(d => (
-            <button key={d} className={`pc-dhead${d === today ? ' today' : ''}`} onClick={() => { setAnchor(d); setView('day') }}>
-              <span>{fmt(d, { weekday: 'short' })}</span><b>{Number(d.slice(8))}</b>
-            </button>
-          ))}
-          <div className="pc-lanelbl">any<br />time</div>
-          {days.map(d => (
-            <div key={d} {...dropProps(`${d}@`)} className={`pc-lane${over === `${d}@` ? ' over' : ''}`}>
-              {(guestsByDay[d] ?? []).filter(g => !g.time).map(g => guestChip(g, rich))}
-              {(byDay[d] ?? []).filter(i => !i.time).map(it => chip(it, rich))}
+            <div key={d} {...dropProps(hoursOn ? `${d}@` : d)} className={`pc-lane${d === today ? ' today' : ''}${over === (hoursOn ? `${d}@` : d) ? ' over' : ''}`}>
+              {around(d)}
+              {(byDay[d] ?? []).filter(i => i.slot !== 'post' && (!hoursOn || !i.time)).map(it => chip(it))}{ghost(d)}
+              {(guestsByDay[d] ?? []).filter(g => !hoursOn || !g.time).map(g => guestChip(g))}
+              {(byDay[d] ?? []).filter(i => i.slot === 'post' && (!hoursOn || !i.time)).map(it => chip(it))}
             </div>
           ))}
         </div>
-        <div className="pc-grid pc-hours" style={{ gridTemplateColumns: `56px repeat(${days.length}, minmax(${rich ? 0 : 110}px, 1fr))` }}>
+        {hoursOn && <div className="pc-grid pc-hours" style={{ gridTemplateColumns: cols }}>
           <div className="pc-hlabels">{hours.map(h => <div key={h} style={{ height: HOUR_PX }}><span>{hourLabel(h)}</span></div>)}</div>
           {days.map(d => (
             <div key={d} className="pc-col">
@@ -246,21 +288,22 @@ export default function PlanCalendar({ refreshKey = 0 }: { refreshKey?: number }
               {(byDay[d] ?? []).filter(i => i.time).map(it => {
                 const [h, m] = it.time!.split(':').map(Number)
                 const top = (Math.max(HOUR_FIRST, Math.min(HOUR_LAST, h)) - HOUR_FIRST + m / 60) * HOUR_PX
-                return <div key={it.id} className="pc-timed" style={{ top: top + 2 }}>{chip(it, rich)}</div>
+                return <div key={it.id} className="pc-timed" style={{ top: top + 2 }}>{chip(it)}</div>
               })}
               {(guestsByDay[d] ?? []).filter(g => g.time).map(g => {
                 const [h, m] = g.time!.split(':').map(Number)
                 const top = (Math.max(HOUR_FIRST, Math.min(HOUR_LAST, h)) - HOUR_FIRST + (m || 0) / 60) * HOUR_PX
-                return <div key={`g-${g.id}`} className="pc-timed" style={{ top: top + 2 }}>{guestChip(g, rich)}</div>
+                return <div key={`g-${g.id}`} className="pc-timed" style={{ top: top + 2 }}>{guestChip(g)}</div>
               })}
               {d === today && nowTop !== null && <div className="pc-now" style={{ top: nowTop }} />}
             </div>
           ))}
-        </div>
+        </div>}
       </div>
     )
   }
 
+  const keyCount = tally(inBranch.filter(i => i.slot === 'post' && (view !== 'month' || i.date.slice(0, 7) === anchor.slice(0, 7))))
   const weekDays = Array.from({ length: 7 }, (_, k) => add(from, k))
   const counts = { all: items.length, joyful_media: items.filter(i => i.branch_id === 'joyful_media').length, wfh: items.filter(i => i.branch_id === 'wfh').length }
 
@@ -274,6 +317,7 @@ export default function PlanCalendar({ refreshKey = 0 }: { refreshKey?: number }
           <button className="pc-icon" aria-label="Next" onClick={() => step(1)}><ChevronRight size={18} /></button>
         </div>
         <h3 className="pc-title">{title}</h3>
+        <button className="pc-btn" onClick={() => setAdding({ name: '', date: anchor, end: '', kind: 'away' })}>+ Add a date</button>
         <button className="pc-btn pc-invite" onClick={() => setInviting(true)}><UserPlus size={15} /> Invite</button>
         <div className="pc-seg" role="tablist">
           {(['month', 'week', 'day'] as View[]).map(v => <button key={v} role="tab" aria-selected={view === v} className={view === v ? 'on' : ''} onClick={() => setView(v)}>{v[0].toUpperCase() + v.slice(1)}</button>)}
@@ -285,7 +329,13 @@ export default function PlanCalendar({ refreshKey = 0 }: { refreshKey?: number }
             {f !== 'all' && <i style={{ background: BRANCH[f].color }} />}{f === 'all' ? 'Everything' : BRANCH[f].name}<span>{counts[f]}</span>
           </button>
         ))}
-        <span className="pc-hint">{loading ? 'Loading…' : 'Drag a piece to move it. Tap to open. Drop footage on a piece to attach it.'}</span>
+        {view !== 'month' && <button className={`pc-pill pc-hrs${hoursOn ? ' on' : ''}`} aria-pressed={hoursOn} onClick={() => setHoursOn(x => !x)}><Clock size={15} /> Hours</button>}
+      </div>
+      <div className="pc-key" role="group" aria-label="What each symbol means. Tap one to see only those.">
+        {STAGE_ORDER.map(k => { const n = keyCount[k]; return (
+          <button key={k} className={`pc-k${only === k ? ' on' : ''}${n ? '' : ' none'}`} aria-pressed={only === k} title={STAGE[k].todo} onClick={() => setOnly(o => o === k ? null : k)}>
+            <StageTile stage={k} size={32} /><b>{n}</b><span>{STAGE[k].label}</span>
+          </button>) })}
       </div>
 
       {view === 'day' && (guestsByDay[anchor] ?? []).length > 0 && (
@@ -308,6 +358,7 @@ export default function PlanCalendar({ refreshKey = 0 }: { refreshKey?: number }
         </div>
       )}
       {view === 'month' ? month() : view === 'week' ? grid(weekDays) : grid([anchor])}
+      <p className="pc-hint">{loading ? 'Loading…' : 'Drag a post to another day. Tap it to open. Drop footage on it to attach.'}</p>
       {gcfg && (
         <div className="pc-gcfg">
           <label><input type="checkbox" checked={gcfg.auto_questionnaire} onChange={async e => {
@@ -322,7 +373,7 @@ export default function PlanCalendar({ refreshKey = 0 }: { refreshKey?: number }
           }} /> days before recording</label>
         </div>
       )}
-      {!loading && !items.length && <p className="pc-empty">Nothing here yet. Approve Cap’s plans above, then press “Fill the calendar.”</p>}
+      {!loading && !items.length && <p className="pc-empty">Nothing here yet. Approve Cap’s plan, then press “Fill the calendar” below.</p>}
 
       {open && (
         <div className="pc-scrim" onClick={() => setOpen(null)}>
@@ -330,7 +381,7 @@ export default function PlanCalendar({ refreshKey = 0 }: { refreshKey?: number }
             <button className="pc-icon pc-x" aria-label="Close" onClick={() => setOpen(null)}><X size={18} /></button>
             <span className="pc-tag">{slotIcon(open.slot)}{BRANCH[open.branch_id].name}{open.handle ? ` · ${open.handle}` : ''}</span>
             <h4>{open.title}</h4>
-            <p className="pc-meta"><span className="pc-dot" style={{ background: (STATUS[open.status] ?? STATUS.idea).color }} />{(STATUS[open.status] ?? { text: open.status }).text}{open.has_script ? ' · has a script' : ' · no script yet'}{open.has_media ? ' · media attached' : ''}</p>
+            <p className="pc-meta">{open.slot === 'post' ? <><StageTile stage={open.stage} /><span><b>{STAGE[open.stage].label}.</b> {STAGE[open.stage].todo}{open.invite ? ' 💌 This one invites her to the event.' : ''}</span></> : <span>{open.slot === 'reset' ? 'The event itself, 8 PM Central.' : 'The day this episode lands.'}</span>}</p>
             <div className="pc-move">
               <label>Day<input type="date" value={open.date} onChange={e => e.target.value && move(open.id, e.target.value, open.time ?? null)} /></label>
               <label>Time<input type="time" step={900} value={open.time ?? ''} onChange={e => move(open.id, open.date, e.target.value || null)} /></label>
@@ -341,6 +392,24 @@ export default function PlanCalendar({ refreshKey = 0 }: { refreshKey?: number }
             <button className="pc-btn ghost" style={{ marginTop: 8 }} onClick={() => remove(open.id)}>Remove from calendar</button>
             <p className="pc-foot">Card #{open.content_id}. Moving it here never copies the card; removing it keeps the card in Content Day.</p>
           </div>
+        </div>
+      )}
+      {adding && (
+        <div className="pc-scrim" onClick={() => setAdding(null)}>
+          <form className="pc-card" role="dialog" aria-label="Add a date" onClick={e => e.stopPropagation()} onSubmit={e => { e.preventDefault(); saveMoment() }} style={{ ['--c' as string]: 'var(--act)' }}>
+            <button type="button" className="pc-icon pc-x" aria-label="Close" onClick={() => setAdding(null)}><X size={18} /></button>
+            <h4>Add a date to plan around</h4>
+            <div className="pc-kinds" role="group" aria-label="What kind of date">
+              {(['away', 'mine', 'release'] as const).map(k => <button key={k} type="button" aria-pressed={adding.kind === k} className={`pc-pill${adding.kind === k ? ' on' : ''}`} onClick={() => setAdding({ ...adding, kind: k })}>{MOMENT[k].emoji} {MOMENT[k].name}</button>)}
+            </div>
+            <div className="pc-move">
+              <label className="wide">What is it?<input autoFocus value={adding.name} onChange={e => setAdding({ ...adding, name: e.target.value })} placeholder={adding.kind === 'release' ? 'e.g. New iPhone' : adding.kind === 'away' ? 'e.g. Beach trip' : 'e.g. School concert'} /></label>
+              <label>First day<input type="date" value={adding.date} onChange={e => setAdding({ ...adding, date: e.target.value })} /></label>
+              <label>Last day<input type="date" min={adding.date} value={adding.end} onChange={e => setAdding({ ...adding, end: e.target.value })} /></label>
+            </div>
+            <p className="pc-meta">{adding.kind === 'release' ? 'Cap sees this and can plan posts around it.' : 'Private. Cap plans around it and never makes content from it.'}</p>
+            <button type="submit" className="pc-btn primary" style={{ background: '#5A4FCF', color: '#fff' }} disabled={!adding.name.trim() || !adding.date}>Add it</button>
+          </form>
         </div>
       )}
       {guestOpen && <GuestKitModal id={guestOpen} onClose={() => setGuestOpen(null)} onChanged={load} />}
@@ -366,51 +435,74 @@ const css = `
 .pc-seg button{border:0;background:none;color:var(--pc-sub);font-size:14px;font-weight:600;padding:6px 14px;border-radius:999px;cursor:pointer;transition:all .15s}
 .pc-seg button.on{background:var(--pc-text);color:var(--pc-bg)}
 .pc-filters{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:12px}
-.pc-pill{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--pc-line);background:var(--pc-bg);color:var(--pc-sub);border-radius:999px;padding:5px 11px;font-size:12px;font-weight:600;cursor:pointer}
-.pc-pill i{width:8px;height:8px;border-radius:50%}
+.pc-pill{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--pc-line);background:var(--pc-bg);color:var(--pc-sub);border-radius:999px;padding:8px 14px;font-size:14px;font-weight:600;cursor:pointer}
+.pc-hrs{margin-left:auto}
+.pc-pill i{width:10px;height:10px;border-radius:50%}
 .pc-pill span{font-weight:600;opacity:.7}
 .pc-pill.on{color:var(--pc-text);border-color:var(--c,var(--pc-text));box-shadow:inset 0 0 0 1px var(--c,var(--pc-text))}
-.pc-hint{margin-left:auto;font-size:12px;color:var(--pc-sub)}
+.pc-hint{margin:10px 0 0;font-size:14px;color:var(--pc-sub)}
 .pc-empty{text-align:center;color:var(--pc-sub);font-size:14px;margin:14px 0}
 
-.pc-chip{all:unset;box-sizing:border-box;display:flex;align-items:flex-start;gap:6px;width:100%;padding:4px 7px 4px 8px;border-radius:7px;background:var(--s);border-left:3px solid var(--c);font-size:12px;line-height:1.3;color:var(--pc-text);cursor:grab;transition:transform .12s,box-shadow .12s,opacity .12s}
-.pc-chip:hover{box-shadow:0 2px 8px rgba(0,0,0,.10);transform:translateY(-1px)}
-.pc-chip:focus-visible{outline:2px solid var(--c);outline-offset:1px}
-.pc-chip.dragging{opacity:.35}
-.pc-chip.fileover{box-shadow:0 0 0 2px #E2508A;background:rgba(226,80,138,.12)}
-.pc-flag{font-size:12px}
-.pc-flag.bad{color:var(--bad)}
-.pc-chip.done .pc-chip-txt{text-decoration:line-through;opacity:.6}
-.pc-dot{flex:none;width:7px;height:7px;border-radius:50%;margin-top:4px;display:inline-block}
-.pc-chip-txt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.pc-time{font-weight:600;margin-right:4px}
-.pc-handle{flex:none;font-size:12px;font-weight:600;color:var(--c);opacity:.85;max-width:40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.pc-sub{display:block;font-size:12px;color:var(--pc-sub);margin-top:1px;white-space:normal}
+.pc-chip{all:unset;box-sizing:border-box;display:flex;flex-direction:column;gap:6px;width:100%;padding:8px;border-radius:12px;background:var(--surface);border:1px solid var(--pc-line);border-top:4px solid var(--c);font-size:14px;line-height:1.3;color:var(--pc-text);cursor:grab;transition:box-shadow .12s,opacity .12s}
+.pc-chip:hover{box-shadow:var(--lift)}
+.pc-chip:focus-visible,.pc-event:focus-visible,.pc-tile:focus-visible,.pc-k:focus-visible,.pc-dhead:focus-visible{outline:2px solid var(--act);outline-offset:1px}
+.pc-chip.dragging,.pc-event.dragging,.pc-tile.dragging{opacity:.35}
+.pc-chip.fileover,.pc-event.fileover,.pc-tile.fileover{box-shadow:0 0 0 3px #E2508A}
+.pc-chip.done{opacity:.65}
+.pc-ctop{display:flex;align-items:center;gap:7px;min-width:0}
+.pc-handle{flex:1;min-width:0;font-size:13px;font-weight:600;color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pc-ctitle{font-weight:600;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.pc-flag{font-size:12px;font-weight:600;color:var(--needs)}
+.pc-mom{all:unset;box-sizing:border-box;display:flex;gap:5px;align-items:center;width:100%;border-radius:8px;padding:5px 7px;font-size:13px;font-weight:600;background:var(--idea-bg);color:var(--pc-text);min-width:0}
+.pc-mom i{font-style:normal}
+.pc-mom span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+button.pc-mom{cursor:pointer}
+button.pc-mom:focus-visible{outline:2px solid var(--act)}
+.pc-mom.away{background:repeating-linear-gradient(135deg,var(--surface-raised) 0 8px,var(--bg) 8px 16px);border:1px solid var(--pc-line)}
+.pc-kinds{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 14px}
+.pc-move label.wide{width:100%}
+.pc-event{all:unset;box-sizing:border-box;width:100%;display:flex;flex-direction:column;gap:1px;border-radius:12px;padding:10px;color:#fff;font-size:14px;line-height:1.3;cursor:grab}
+.pc-event>span:first-child{font-size:20px}
+.pc-event b{font-size:16px;font-weight:600}
+.pc-event.ghost{cursor:default;color:var(--pc-text);background:var(--surface);border:2px dashed var(--g)}
+.pc-tile{all:unset;cursor:grab;border-radius:8px;display:inline-flex}
 
 .pc-month{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border:1px solid var(--pc-line);border-radius:14px;overflow:hidden;background:var(--pc-bg)}
 .pc-mhead{padding:8px 0;text-align:center;font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--pc-sub);border-bottom:1px solid var(--pc-line)}
-.pc-mcell{min-height:112px;padding:6px;border-right:1px solid var(--pc-line);border-bottom:1px solid var(--pc-line);display:flex;flex-direction:column;gap:4px;cursor:pointer;transition:background .12s;min-width:0}
+.pc-mcell{min-height:118px;padding:7px;border-right:1px solid var(--pc-line);border-bottom:1px solid var(--pc-line);display:flex;flex-direction:column;gap:6px;cursor:pointer;transition:background .12s;min-width:0}
 .pc-mcell:nth-child(7n){border-right:0}
 .pc-mcell.out{background:var(--pc-wash)}
-.pc-mcell.out .pc-mnum{opacity:.45}
+.pc-mcell.out>*{opacity:.5}
 .pc-mcell:hover{background:var(--pc-wash)}
-.pc-mcell.over,.pc-lane.over,.pc-hcell.over{background:rgba(90,79,207,0.10);box-shadow:inset 0 0 0 2px rgba(90,79,207,0.45)}
-.pc-mnum{align-self:flex-start;font-size:12px;font-weight:600;width:24px;height:24px;display:grid;place-items:center;border-radius:50%}
+.pc-mcell.over,.pc-lane.over,.pc-hcell.over{background:rgba(90,79,207,0.12);box-shadow:inset 0 0 0 2px var(--act)}
+.pc-mnum{all:unset;cursor:pointer;align-self:flex-start;font-size:16px;font-weight:600;min-width:28px;height:28px;display:grid;place-items:center;border-radius:50%}
+.pc-mnum:focus-visible{outline:2px solid var(--act)}
 .pc-mnum.today,.pc-dhead.today b{background:#C2185B;color:#fff}
-.pc-mlist{display:flex;flex-direction:column;gap:3px;min-width:0}
-.pc-more{font-size:12px;font-weight:600;color:var(--pc-sub);padding-left:4px}
-.pc-mdots{display:none;gap:3px;justify-content:center}
-.pc-mdots i{width:6px;height:6px;border-radius:50%}
+.pc-mcell.past .pc-mnum:not(.today),.pc-dhead.past b{color:var(--text-subtle)}
+.pc-mlist{display:flex;flex-wrap:wrap;gap:4px}
+.pc-month .pc-event{padding:6px 8px;border-radius:9px}
+.pc-month .pc-event>span:first-child{font-size:16px}
+.pc-month .pc-event b{font-size:14px}
+.pc-month .pc-event>span:last-child:not(:first-child){font-size:12px}
+.pc-key{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.pc-k{all:unset;box-sizing:border-box;cursor:pointer;display:grid;grid-template-columns:auto 1fr;align-items:center;gap:0 10px;background:var(--surface);border:1px solid var(--pc-line);border-radius:14px;padding:10px 12px}
+.pc-k>span:first-child{grid-row:1/3}
+.pc-k b{font-size:22px;line-height:1.1;font-weight:600}
+.pc-k>span:last-child{font-size:14px;line-height:1.2}
+.pc-k.on{border-color:var(--act);box-shadow:inset 0 0 0 1px var(--act)}
+.pc-k.none b,.pc-k.none>span:last-child{color:var(--text-subtle)}
 
-.pc-gridwrap{border:1px solid var(--pc-line);border-radius:14px;background:var(--pc-bg);overflow:auto;max-height:72vh}
+.pc-gridwrap{border:1px solid var(--pc-line);border-radius:14px;background:var(--pc-bg);overflow:auto;max-height:80vh}
 .pc-grid{display:grid;min-width:0}
 .pc-corner,.pc-lanelbl{border-bottom:1px solid var(--pc-line)}
-.pc-dhead{all:unset;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 0 6px;border-bottom:1px solid var(--pc-line);border-left:1px solid var(--pc-line);position:sticky;top:0;background:var(--pc-bg);z-index:2}
-.pc-dhead span{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--pc-sub)}
+.pc-dhead{all:unset;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:3px;padding:9px 9px 10px;border-bottom:1px solid var(--pc-line);border-left:1px solid var(--pc-line);position:sticky;top:0;background:var(--pc-bg);z-index:2}
+.pc-dhead>span:first-child{font-size:14px;font-weight:600;color:var(--pc-text)}
 .pc-dhead b{font-size:20px;font-weight:600;width:36px;height:36px;display:grid;place-items:center;border-radius:50%}
 .pc-dhead:hover b{background:var(--pc-wash)}
 .pc-lanelbl{font-size:12px;line-height:1.15;color:var(--pc-sub);text-align:right;padding:8px 8px 0 0;text-transform:uppercase;letter-spacing:.04em}
-.pc-lane{min-height:44px;padding:5px;display:flex;flex-direction:column;gap:3px;border-left:1px solid var(--pc-line);border-bottom:2px solid var(--pc-line);transition:background .12s}
+.pc-lane{min-height:120px;padding:7px;display:flex;flex-direction:column;gap:7px;border-left:1px solid var(--pc-line);border-bottom:1px solid var(--pc-line);transition:background .12s;min-width:0}
+.pc-lane.today{background:var(--pc-wash)}
+.pc-grid>.pc-dhead:first-child,.pc-dhead:last-of-type+.pc-lane{border-left:0}
 .pc-hlabels div{position:relative}
 .pc-hlabels span{position:absolute;top:-7px;right:8px;font-size:12px;color:var(--pc-sub)}
 .pc-hlabels div:first-child span{display:none}
@@ -436,7 +528,7 @@ const css = `
 
 .pc-invite{display:inline-flex;align-items:center;gap:6px;background:#5A4FCF;border-color:#5A4FCF;color:#fff}
 .pc-invite:hover{background:#4A40B8}
-.pc-gchip{--c:#5A4FCF;--s:#fff;border:1px solid rgba(90,79,207,.35);border-left:3px solid #5A4FCF;cursor:pointer}
+.pc-gchip{cursor:pointer}
 .pc-guests{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px;margin-bottom:12px}
 .pc-gcard{border:1px solid rgba(90,79,207,.25);background:linear-gradient(180deg,rgba(90,79,207,.06),transparent);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:6px}
 .pc-gtop{display:flex;align-items:center;justify-content:space-between}
@@ -449,19 +541,27 @@ const css = `
 .pc-gbar{height:5px;border-radius:99px;background:rgba(90,79,207,.12);overflow:hidden}
 .pc-gbar i{display:block;height:100%;background:linear-gradient(90deg,#5A4FCF,#E2508A)}
 .pc-gmeta{font-size:12px;color:var(--pc-sub)}
-.pc-gcfg{display:flex;gap:16px;flex-wrap:wrap;align-items:center;margin-top:10px;font-size:12px;color:var(--pc-sub)}
+.pc-gcfg{display:flex;gap:16px;flex-wrap:wrap;align-items:center;margin-top:10px;font-size:14px;color:var(--pc-text)}
 .pc-gcfg label{display:inline-flex;align-items:center;gap:6px}
 .pc-gcfg input[type=number]{width:52px;font:inherit;padding:3px 6px;border:1px solid var(--pc-line);border-radius:7px;background:var(--pc-bg);color:var(--pc-text)}
 @keyframes pcfade{from{opacity:0}to{opacity:1}}
 @keyframes pcpop{from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:none}}
 
-@media (max-width:1100px){ .pc-grid .pc-handle{display:none} }
+@media (max-width:900px){.pc-key{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (max-width:640px){
-  .pc-title{font-size:16px;order:5;width:100%;margin:2px 0 0}
-  .pc-hint{display:none}
-  .pc-mcell{min-height:64px;padding:4px}
-  .pc-mlist{display:none}
-  .pc-mdots{display:flex}
+  .pc-title{font-size:18px;order:5;width:100%;margin:2px 0 0}
+  .pc-k{padding:8px 7px;gap:0 7px}
+  .pc-k>span:first-child{width:24px!important;height:24px!important}
+  .pc-k>span:last-child{font-size:13px}
+  .pc-mcell{min-height:74px;padding:4px;gap:3px}
+  .pc-mlist{gap:2px;justify-content:center}
+  .pc-mlist .pc-tile>span{width:16px!important;height:16px!important}
+  .pc-mlist .pc-tile svg{width:11px;height:11px}
+  .pc-month .pc-mom{justify-content:center;padding:2px}
+  .pc-month .pc-mom span{display:none}
   .pc-mnum{align-self:center}
+  .pc-month .pc-event{padding:3px;align-items:center}
+  .pc-month .pc-event b,.pc-month .pc-event>span:last-child:not(:first-child){display:none}
+  .pc-month .pc-gchip .pc-handle,.pc-month .pc-gchip .pc-ctitle{display:none}
 }
 `

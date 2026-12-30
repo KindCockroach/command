@@ -21,6 +21,7 @@ import { effectiveUpload } from './cardMedia'
 import { quoteFormatFor } from './quotes'
 import { guardHers, markHers, keepHersOn, logHersMoved, isHers } from './herPosts'
 import { assignJobs, enforceSlotCta } from './capCampaign'
+import { stageOf, type Stage } from './stage'
 
 // ── dates (plain YYYY-MM-DD math in UTC so it never drifts with the server's timezone) ──
 const DAY = 86400000
@@ -383,7 +384,10 @@ export async function askAboutPlan(id: string, question: string): Promise<Plan |
   writeDb(db)
   const parent = p.parent_plan_id ? (db.plans ?? []).find(x => x.id === p!.parent_plan_id) : null
   const acct = p.weekly ? (db.brand_accounts ?? []).find(a => a.id === p!.weekly!.account_id) : null
+  const { planBrief, briefText } = await import('./planBrief')
+  const brief = planBrief(p, db)
   const ctx = {
+    what_mandi_sees: brief ? briefText(brief) : null,
     plan: { level: p.level, branch: p.branch_id, period: [p.period_start, p.period_end], status: p.status, summary: p.summary, monthly: p.monthly, weekly: p.weekly },
     monthly_parent: parent ? { summary: parent.summary, goals: parent.monthly?.goals, dates: parent.monthly?.dates, priorities: parent.monthly?.priorities } : null,
     account: acct ? { handle: acct.handle, platform: acct.platform, status: acct.status, mission: acct.mission, topic: acct.topic, content_format: acct.content_format, mirrors_account_id: acct.mirrors_account_id ?? null } : null,
@@ -417,7 +421,7 @@ export function editPlan(id: string, patch: { channels?: { format: string; per_w
 // ── the daily calendar ───────────────────────────────────────────────────────────
 type Need = { date: string; branch: BranchId; account_id: string | null; slot: CalendarItem['slot']; plan_id: string; label: string; format?: string }
 
-export type CalendarView = CalendarItem & { title: string; status: string; has_script: boolean; has_media: boolean; handle: string; upload_state: 'uploading' | 'incomplete' | null; waiting_on_cap: boolean }
+export type CalendarView = CalendarItem & { title: string; status: string; has_script: boolean; has_media: boolean; handle: string; platform: string; stage: Stage; invite: boolean; upload_state: 'uploading' | 'incomplete' | null; waiting_on_cap: boolean }
 
 export function getCalendar(from: string, to: string): CalendarView[] {
   let db = readDb()
@@ -437,7 +441,7 @@ export function getCalendar(from: string, to: string): CalendarView[] {
   const waiting = new Set((db.handoffs ?? []).filter(h => h.status === 'open' && h.to === 'cap').map(h => h.content_id))
   return (db.calendar_items ?? []).filter(i => i.date >= from && i.date <= to && (i.slot !== 'post' || (content.has(i.content_id) && !GONE.has(content.get(i.content_id)!.status)))).sort((a, b) => a.date.localeCompare(b.date) || (a.time ?? '').localeCompare(b.time ?? '') || a.id.localeCompare(b.id)).map(i => {
     const c = content.get(i.content_id)
-    return { ...i, title: c?.title ?? '(content record missing)', status: c?.status ?? 'missing', has_script: !!c?.script, has_media: !!(c?.media_url || c?.media_urls?.length), handle: i.account_id ? (acct.get(i.account_id)?.handle || i.account_id) : '', upload_state: effectiveUpload(c?.upload)?.state ?? null, waiting_on_cap: waiting.has(i.content_id) }
+    return { ...i, title: c?.title ?? '(content record missing)', status: c?.status ?? 'missing', has_script: !!c?.script, has_media: !!(c?.media_url || c?.media_urls?.length), handle: i.account_id ? (acct.get(i.account_id)?.handle || i.account_id) : '', platform: acct.get(i.account_id ?? '')?.platform ?? '', stage: stageOf(c, acct.get(i.account_id ?? '')), invite: i.job === 'invite' || (c?.tags ?? []).includes('reset-promo'), upload_state: effectiveUpload(c?.upload)?.state ?? null, waiting_on_cap: waiting.has(i.content_id) }
   })
 }
 

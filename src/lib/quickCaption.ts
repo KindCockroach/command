@@ -11,6 +11,7 @@
 // Sound = a song only when ticked, from the A8 music field ("trending" only with the scout's source + date).
 // Always creates a normal card (status ready). "Post it" marks it published AND puts it on today's
 // calendar for that account, so Cap counts it toward the week and assesses it with the winners.
+import { monthFocus } from './planBrief'
 import { readDb, writeDb, createContent, updateContent, branchOfAccount, createNote, updateNote, logActivity, type ContentPiece, type BranchId } from './db'
 import { openHandoff } from './handoffs'
 import { learnFromEdits } from './learn'
@@ -49,6 +50,7 @@ export function capPlanFor(accountId: string, today = todayCT()): string {
   const week = (db.plans ?? []).find(p => p.level === 'weekly' && p.status === 'approved' && p.weekly?.account_id === accountId && p.period_start <= today && p.period_end >= today)
   return [
     branch === 'wfh' ? camp.wfh : branch === 'joyful_media' ? camp.joyful_media : 'No branch on this account: point the CTA to following or saving.',
+    monthFocus(branch, today),
     `Today on Cap's calendar for this account: ${line(today).join('; ') || 'nothing planned'}.`,
     week?.weekly ? `This week's arc for the account: ${cut(week.weekly.arc, 300)} Campaign balance: ${cut(week.weekly.campaign_balance, 200)}` : '',
   ].filter(Boolean).join('\n')

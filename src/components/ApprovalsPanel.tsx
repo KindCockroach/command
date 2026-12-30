@@ -5,13 +5,15 @@ import { Loader2, RefreshCw, ChevronDown } from 'lucide-react'
 import { TalkToCapButton, TalkToCapThread } from './TalkToCap'
 import GrowBox from './GrowBox'
 import ApprovePost from './ApprovePost'
+import PlanBriefCard from './PlanBriefCard'
+import type { PlanBrief } from '@/lib/planBrief'
 
 // Approve: everything waiting on your yes, in one window. Each thing still lives in its own tab;
 // this gathers them, lets you read the draft right here, and approve (or say no with a reason).
 
 type Action = { label: string; kind: 'post'; url: string; method?: 'POST' | 'PATCH'; body: Record<string, unknown>; reason?: string; reasonField?: string; primary?: boolean; resolve?: string } | { label: string; kind: 'open'; view: string }
 type GoLink = { label: string; account: string; card?: number }
-type Item = { id: string; source: string; from: string; title: string; detail?: string; body?: string; at: string; view: string; actions: Action[]; chat?: number; moves?: string; links?: GoLink[] }
+type Item = { id: string; source: string; from: string; title: string; detail?: string; body?: string; at: string; view: string; actions: Action[]; chat?: number; moves?: string; links?: GoLink[]; brief?: PlanBrief | null }
 type Owed = { kind: 'filming' | 'uploads'; count: number; label: string; moves: string; view: string; cards: { id: number; title: string; date?: string }[]; ids?: number[] }
 type Posts = { account_id: string; handle: string; count: number; questions: number; posts?: { id: number; title: string; question: boolean }[] }
 type Row = { id: number; title: string; account_id: string; handle: string; date: string | null; waiting: boolean; question: boolean; why: string }
@@ -74,12 +76,14 @@ export default function ApprovalsPanel({ board }: { board?: BoardPart } = {}) {
     const r = await fetch(a.url, { method: a.method ?? 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(reason !== undefined ? { ...a.body, [a.reasonField ?? 'reason']: reason } : a.body) }).then(x => x.json()).catch(() => ({ error: 'Connection hiccup. Try again.' }))
     if (!r?.error && a.resolve) await fetch('/api/health', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'resolve', key: a.resolve }) }).catch(() => null)
     setBusy(''); setAsk(null)
-    setMsg(r?.error ? `“${it.title.slice(0, 50)}”: ${r.error}` : `Done: ${a.label.replace('…', '')} · ${it.title.slice(0, 60)}`)
+    setMsg(!r?.error && it.source === 'plan' && a.kind === 'post' && a.primary ? 'Plan approved. To put its dates on the calendar, open Plan and press “Fill the calendar.”' : r?.error ? `“${it.title.slice(0, 50)}”: ${r.error}` : `Done: ${a.label.replace('…', '')} · ${it.title.slice(0, 60)}`)
     load()
   }
 
   if (!d) return <div style={{ display: 'flex', justifyContent: 'center', padding: 40 }}><Loader2 size={20} style={{ animation: 'spin 1s linear infinite' }} /></div>
-  const groups = ORDER.map(s => ({ s, items: d.items.filter(i => i.source === s) })).filter(g => g.items.length && (g.s !== 'health' || true))
+  // Dec 29 (Mandi): plans matter most, so whenever one is waiting it sits on top, spelled out.
+  const plans = board ? [] : d.items.filter(i => i.source === 'plan')
+  const groups = ORDER.filter(s => board || s !== 'plan').map(s => ({ s, items: d.items.filter(i => i.source === s) })).filter(g => g.items.length && (g.s !== 'health' || true))
 
   if (board) {
     const b = BOARD[board]
@@ -115,11 +119,15 @@ export default function ApprovalsPanel({ board }: { board?: BoardPart } = {}) {
       <div className="ap-head">
         <div>
           <h1>Approve</h1>
-          <p>Everything waiting on your yes, in one place. {d.total ? `${d.total} waiting.` : 'Nothing waiting on you right now.'} Each one still lives in its own tab too.</p>
+          <p>{d.total ? `${d.total} waiting on you` : 'Nothing waiting on you right now.'}{plans.length ? `. Start with ${plans.length === 1 ? 'the plan' : `the ${plans.length} plans`}: everything else follows from ${plans.length === 1 ? 'it' : 'them'}.` : ''}</p>
         </div>
         <button type="button" className="ap-ghost" onClick={load}><RefreshCw size={13} /> Refresh</button>
       </div>
       {msg && <p className="ap-msg">{msg}</p>}
+
+      {plans.map(it => it.brief
+        ? <PlanBriefCard key={it.id} b={it.brief}>{controls(it)}</PlanBriefCard>
+        : <div key={it.id} className="ap-g">{row(it)}</div>)}
 
       {/* Dec 4: posts to approve, IN ORDER (calendar soonest/overdue → Cap waiting → the rest). Each row
           opens right here (12-11: components/ApprovePost.tsx); the chips open an account's whole To review list. */}
@@ -187,6 +195,15 @@ export default function ApprovalsPanel({ board }: { board?: BoardPart } = {}) {
             {(it.links ?? []).map(l => <button key={l.label} type="button" className="ap-p" onClick={() => goLink(l)}>{l.label} →</button>)}
           </div>
         )}
+        {controls(it)}
+      </div>
+    )
+  }
+
+  // The buttons under one item: talk, approve, say no with a reason.
+  function controls(it: Item) {
+    return (
+      <>
         <div className="ap-row">
           <TalkToCapButton id={it.id} count={it.chat} open={chatOpen === it.id} onToggle={id => setChatOpen(c => c === id ? null : id)} who={it.source === 'health' ? 'Man' : 'Cap'} />
           {it.actions.map((a, k) => (
@@ -206,7 +223,7 @@ export default function ApprovalsPanel({ board }: { board?: BoardPart } = {}) {
             <button type="button" className="ap-ghost" onClick={() => setAsk(null)}>Cancel</button>
           </div>
         ) })()}
-      </div>
+      </>
     )
   }
 }
@@ -216,8 +233,8 @@ const css = `
 .ap button{font-family:inherit}
 .ap-head{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap}
 .ap-head h1{margin:0;font-size:28px;font-weight:600;background:linear-gradient(115deg,#5A4FCF,#D98AB7);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
-.ap-head p{margin:3px 0 0;font-size:12px;color:var(--text-muted)}
-.ap-msg{margin:0;font-size:12px;font-weight:600;color:var(--link)}
+.ap-head p{margin:3px 0 0;font-size:14px;color:var(--text)}
+.ap-msg{margin:0;font-size:14px;font-weight:600;color:var(--link)}
 .ap-g{border:1px solid var(--border);border-radius:16px;background:var(--surface);padding:12px 15px;display:flex;flex-direction:column}
 .ap-gh{all:unset;display:flex;align-items:center;gap:6px;cursor:default;margin:0 0 4px;font-size:12px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--text-subtle)}
 button.ap-gh{cursor:pointer}
@@ -233,5 +250,8 @@ button.ap-gh{cursor:pointer}
 .ap-p,.ap-ghost{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:6px 13px;font-size:12px;font-weight:600;cursor:pointer}
 .ap-p{border:0;background:#5A4FCF;color:#fff}
 .ap-ghost{border:1px solid var(--border);background:var(--surface);color:var(--text)}
+.pb-foot .ap-row{margin-top:0}
+.pb-foot .ap-p,.pb-foot .ap-ghost{font-size:14px;padding:10px 18px}
+.pb-foot .ap-p{order:-1}
 .ap-p:disabled,.ap-ghost:disabled{opacity:.5}
 `

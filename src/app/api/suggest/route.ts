@@ -15,7 +15,7 @@ export async function POST() {
   const todayKey = now.toISOString().split('T')[0]
   const horizonKey = horizon.toISOString().split('T')[0]
 
-  const events = getAllEvents().filter(e => e.date >= todayKey && e.date <= horizonKey)
+  const events = getAllEvents().filter(e => e.date >= todayKey && e.date <= horizonKey && e.kind !== 'personal')   // Dec 29: her own dates are for planning around, never content ideas
   const goals = getAllGoals().filter(g => g.active)
   const accounts = getAllBrandAccounts().filter(a => a.status === 'active' || a.status === 'restricted')
   const watchContext = getWatchContext()
