@@ -3,6 +3,7 @@ export const dynamic = 'force-dynamic'
 import type { Metadata } from 'next'
 import { MetaPixel } from '@/components/funnel/shared'
 import CopyEditor from '@/components/CopyEditor'
+import Footer from '../Footer'
 import SubscribeForm from './SubscribeForm'
 
 // SUBSCRIBE — bethereforher.com/subscribe. Mandi's story, what Be There For Her is, and the email signup.
@@ -61,7 +62,7 @@ export default function Subscribe() {
         </div>
       </section>
 
-      <footer><a href="/bethereforher">Be There For Her</a> &middot; by Mandi Beck</footer>
+      <Footer />
     </main>
   )
 }
@@ -108,8 +109,6 @@ const css = `
 .s dt { font-size:23px; margin:0 0 6px; }
 .s dd { margin:0; font-size:17px; color:var(--soft); }
 .s .close { font-size:clamp(22px,3vw,28px); line-height:1.4; max-width:30em; margin:0 0 26px; }
-.s footer { background:var(--plum); color:#cdbfc8; text-align:center; padding:32px 24px; font-size:15px; }
-.s footer a { color:#E0A458; text-decoration:none; font-weight:600; }
 
 @media (min-width:800px){
   .s .shero { padding:72px 0 84px; }

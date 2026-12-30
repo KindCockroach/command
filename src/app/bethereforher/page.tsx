@@ -2,7 +2,7 @@ export const dynamic = 'force-dynamic'
 
 import type { Metadata } from 'next'
 import { MetaPixel } from '@/components/funnel/shared'
-import SocialIcons from '@/components/wfh/SocialIcons'
+import Footer from './Footer'
 
 // bethereforher.com — the new face: an intro to a growing line of mindful products that
 // bring women back to themselves (intuition, inner-child, reconnection, postpartum).
@@ -26,12 +26,6 @@ export const metadata: Metadata = {
     images: ['/og-bethereforher-v2.png'],
   },
 }
-
-// Be There For Her's own accounts for the footer icons.
-const BTFH_SOCIALS = [
-  { name: 'Instagram', icon: 'instagram', href: 'https://www.instagram.com/mandijoybeck/' },
-  { name: 'YouTube', icon: 'youtube', href: 'https://www.youtube.com/@Joyfulmediapresents' },
-]
 
 const SERIES: { title: string; line: string; href: string; status: string; icon?: string }[] = [
   { title: 'The Reset', line: '1 hour to yourself. Sundays, 8 PM. Your accountability and guide to press reset before the week begins again.', href: '/reset', status: 'Available now', icon: '/bethereforher/icon-reset.png' },
@@ -131,12 +125,7 @@ export default function BeThereForHer() {
         </div>
       </section>
 
-      <footer className="foot">
-        <div className="wrap">
-          <SocialIcons color="#E0A458" links={BTFH_SOCIALS} />
-          <p className="fine">Joyful Media Presents | Be There For Her by Amanda Joy Beck</p>
-        </div>
-      </footer>
+      <Footer />
     </main>
   )
 }
@@ -195,10 +184,6 @@ const css = `
 .b .start .tag { color:var(--gold); }
 .b .start h2 { color:#fff; font-size:clamp(28px,4vw,40px); margin:0 0 14px; }
 .b .start p:not(.tag) { font-size:18px; color:#efe4ea; max-width:600px; margin:0 auto 28px; }
-
-.b .foot { background:var(--plum); color:#cdbfc8; text-align:center; padding:44px 0; font-size:15px; }
-.b .foot a { color:var(--gold); text-decoration:none; font-weight:600; }
-.b .foot .fine { font-size:13px; color:#b3a4ad; margin:10px 0 0; }
 
 @media (max-width:760px){
   .b section { padding:56px 0; }
