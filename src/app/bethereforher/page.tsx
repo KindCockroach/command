@@ -134,7 +134,7 @@ export default function BeThereForHer() {
       <footer className="foot">
         <div className="wrap">
           <SocialIcons color="#E0A458" links={BTFH_SOCIALS} />
-          <p className="fine">Be There For Her &middot; by Mandi Beck</p>
+          <p className="fine">Joyful Media Presents | Be There For Her by Amanda Joy Beck</p>
         </div>
       </footer>
     </main>
