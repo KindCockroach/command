@@ -114,7 +114,7 @@ export default function BeThereForHer() {
             shows up for her family, her work, and her world with everything she&rsquo;s got.
           </p>
           <p className="rise">
-            We are, and have always been, the answer to making the world a better place for all.
+            Women are, and have always been, the answer to making the world a better place for all.
             <strong>Rise with us. Be there for her.</strong>
           </p>
           <a className="cta subscribe" href="/bethereforher/subscribe">Subscribe &rarr;</a>
