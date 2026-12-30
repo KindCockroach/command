@@ -59,6 +59,12 @@ export default function PlanCalendar({ refreshKey = 0 }: { refreshKey?: number }
   const [hoursOn, setHoursOn] = useState(false)          // the hour grid, off until she wants it
   const [moments, setMoments] = useState<PlanMoment[]>([])
   const [adding, setAdding] = useState<{ name: string; date: string; end: string; kind: 'away' | 'mine' | 'release' } | null>(null)
+  const [gcals, setGcals] = useState<{ id: string; name: string; ok_at: string | null; error: string | null }[]>([])
+  const [gOpen, setGOpen] = useState(false)
+  const [gUrl, setGUrl] = useState('')
+  const [gBusy, setGBusy] = useState(false)
+  const [gMsg, setGMsg] = useState('')
+  const [mark, setMark] = useState<PlanMoment | null>(null)
   const [briefs, setBriefs] = useState<PlanBrief[]>([])
   const [open, setOpen] = useState<Item | null>(null)
   const [dragId, setDragId] = useState<string | null>(null)
@@ -82,7 +88,7 @@ export default function PlanCalendar({ refreshKey = 0 }: { refreshKey?: number }
       fetch(`/api/plan?from=${from}&to=${to}&briefs=1`).then(r => r.json()).catch(() => null),
       fetch(`/api/guests/kit?from=${from}&to=${to}`).then(r => r.json()).catch(() => null),
     ])
-    setItems(d?.calendar ?? []); setBriefs(d?.briefs ?? []); setMoments(d?.moments ?? []); setGuests(g?.guests ?? []); setGcfg(g?.config ?? null); setLoading(false)
+    setItems(d?.calendar ?? []); setBriefs(d?.briefs ?? []); setMoments(d?.moments ?? []); setGcals(d?.calendars ?? []); setGuests(g?.guests ?? []); setGcfg(g?.config ?? null); setLoading(false)
     if (g?.auto?.sent?.length) flash(`Questionnaire sent automatically to ${g.auto.sent.join(', ')}`)
     if (g?.auto?.failed?.length) flash(`Questionnaire didn’t send: ${g.auto.failed.join('; ')}`)
   }, [from, to])
@@ -115,13 +121,32 @@ export default function PlanCalendar({ refreshKey = 0 }: { refreshKey?: number }
   }, [guests, filter])
 
   // Dates to plan around: hers, holidays and releases. Hers can be taken off here.
-  const around = (d: string) => moments.filter(m => m.date <= d && m.end >= d).map(m => m.id == null
+  const around = (d: string) => moments.filter(m => m.date <= d && m.end >= d).map(m => m.gkey
+    ? <button key={m.gkey + m.date + m.time} type="button" className={`pc-mom ${m.kind}`} title={`${m.name}: tap to change how Cap counts it`} onClick={e => { e.stopPropagation(); setMark(m) }}><i>{MOMENT[m.kind].emoji}</i><span>{m.time && m.date === d ? `${timeLabel(m.time)} ` : ''}{m.name}</span></button>
+    : m.id == null
     ? <span key={m.name} className={`pc-mom ${m.kind}`} title={m.name}><i>{MOMENT[m.kind].emoji}</i><span>{m.name}</span></span>
     : <button key={m.id} type="button" className={`pc-mom ${m.kind}`} title={`${m.name}: tap to remove`} onClick={e => { e.stopPropagation(); dropMoment(m) }}><i>{MOMENT[m.kind].emoji}</i><span>{m.name}</span></button>)
   async function dropMoment(m: PlanMoment) {
     if (!confirm(`Take “${m.name}” off your dates?`)) return
     const r = await fetch(`/api/events?id=${m.id}`, { method: 'DELETE' }).catch(() => null)
     flash(r?.ok ? 'Date removed.' : 'Didn’t remove it. Try again.'); load()
+  }
+  const gPost = (body: object) => fetch('/api/calendar-feeds', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json()).catch(() => ({ error: 'Connection hiccup. Try again.' }))
+  async function connectG() {
+    setGBusy(true); setGMsg('')
+    const r = await gPost({ action: 'connect', url: gUrl }); setGBusy(false)
+    if (r.error) { setGMsg(r.error); return }
+    setGUrl(''); setGcals(r.calendars); setGMsg(`Connected ${r.name}. Its events are on your calendar now.`); load()
+  }
+  async function disconnectG(id: string, name: string) {
+    if (!confirm(`Stop reading “${name}”? Its events come off RISE. Google Calendar isn’t touched.`)) return
+    const r = await gPost({ action: 'disconnect', id }); if (r.error) { setGMsg(r.error); return }
+    setGcals(r.calendars); setGMsg(`Stopped reading ${name}.`); load()
+  }
+  async function saveMark(k: 'away' | 'mine' | 'ignore') {
+    if (!mark?.gkey) return
+    const r = await gPost({ action: 'mark', key: mark.gkey, mark: k })
+    setMark(null); flash(r.error ?? (k === 'ignore' ? 'Cap won’t count that one.' : 'Saved. Cap’s plan counts it that way now.')); load()
   }
   async function saveMoment() {
     if (!adding?.name.trim() || !adding.date) return
@@ -329,6 +354,7 @@ export default function PlanCalendar({ refreshKey = 0 }: { refreshKey?: number }
             {f !== 'all' && <i style={{ background: BRANCH[f].color }} />}{f === 'all' ? 'Everything' : BRANCH[f].name}<span>{counts[f]}</span>
           </button>
         ))}
+        <button className={`pc-pill pc-g${gcals.some(g => g.error) ? ' bad' : ''}`} onClick={() => { setGMsg(''); setGOpen(true) }}>📅 {gcals.length ? gcals.some(g => g.error) ? 'Google Calendar needs a fix' : `Google Calendar: ${gcals.length} on` : 'Connect Google Calendar'}</button>
         {view !== 'month' && <button className={`pc-pill pc-hrs${hoursOn ? ' on' : ''}`} aria-pressed={hoursOn} onClick={() => setHoursOn(x => !x)}><Clock size={15} /> Hours</button>}
       </div>
       <div className="pc-key" role="group" aria-label="What each symbol means. Tap one to see only those.">
@@ -391,6 +417,40 @@ export default function PlanCalendar({ refreshKey = 0 }: { refreshKey?: number }
             <button className="pc-btn primary" onClick={() => { const id = open.content_id; setOpen(null); openInContentDay(id) }}>Open in Content Day →</button>
             <button className="pc-btn ghost" style={{ marginTop: 8 }} onClick={() => remove(open.id)}>Remove from calendar</button>
             <p className="pc-foot">Card #{open.content_id}. Moving it here never copies the card; removing it keeps the card in Content Day.</p>
+          </div>
+        </div>
+      )}
+      {gOpen && (
+        <div className="pc-scrim" onClick={() => setGOpen(false)}>
+          <form className="pc-card" role="dialog" aria-label="Google Calendar" autoComplete="off" onClick={e => e.stopPropagation()} onSubmit={e => { e.preventDefault(); connectG() }} style={{ ['--c' as string]: 'var(--act)' }}>
+            <button type="button" className="pc-icon pc-x" aria-label="Close" onClick={() => setGOpen(false)}><X size={18} /></button>
+            <h4>{gcals.length ? 'Your Google Calendars' : 'Connect your Google Calendar'}</h4>
+            {gcals.map(g => <div key={g.id} className="pc-grow"><span><b>{g.name}</b>{g.error ? <em>{g.error}</em> : ' is on'}</span><button type="button" className="pc-btn ghost" onClick={() => disconnectG(g.id, g.name)}>Stop reading it</button></div>)}
+            <ol className="pc-steps">
+              <li><a href="https://calendar.google.com/calendar/r/settings" target="_blank" rel="noreferrer">Open Google Calendar settings</a> on a computer.</li>
+              <li>On the left, under “Settings for my calendars,” click the calendar you want.</li>
+              <li>Scroll to “Integrate calendar.” Copy the <b>Secret address in iCal format</b>.</li>
+              <li>Paste it here. Do this once for each calendar.</li>
+            </ol>
+            <div className="pc-move"><label className="wide">Secret address<input type="password" autoComplete="off" data-1p-ignore data-lpignore="true" value={gUrl} onChange={e => setGUrl(e.target.value)} placeholder="Ends in basic.ics" /></label></div>
+            {gMsg && <p role="status" className="pc-gmsg">{gMsg}</p>}
+            <p className="pc-meta">RISE can only read it, never change it. Your events stay private and never become content. Treat the address like a password.</p>
+            <button type="submit" className="pc-btn primary" style={{ background: '#5A4FCF', color: '#fff' }} disabled={gBusy || !gUrl.trim()}>{gBusy ? 'Connecting…' : 'Connect'}</button>
+          </form>
+        </div>
+      )}
+      {mark && (
+        <div className="pc-scrim" onClick={() => setMark(null)}>
+          <div className="pc-card" role="dialog" aria-label={mark.name} onClick={e => e.stopPropagation()} style={{ ['--c' as string]: 'var(--act)' }}>
+            <button type="button" className="pc-icon pc-x" aria-label="Close" onClick={() => setMark(null)}><X size={18} /></button>
+            <h4>{mark.name}</h4>
+            <p className="pc-meta">{fmt(mark.date, { weekday: 'long', month: 'long', day: 'numeric' })}{mark.end > mark.date ? ` to ${fmt(mark.end, { month: 'long', day: 'numeric' })}` : ''}{mark.time ? `, ${timeLabel(mark.time)}` : ''}. From your Google Calendar.</p>
+            <p className="pc-gmsg">How should Cap count it?</p>
+            <div className="pc-kinds">
+              <button type="button" className={`pc-pill${mark.kind === 'away' ? ' on' : ''}`} onClick={() => saveMark('away')}>🧳 I’m away</button>
+              <button type="button" className={`pc-pill${mark.kind === 'mine' ? ' on' : ''}`} onClick={() => saveMark('mine')}>💛 I’m busy then</button>
+              <button type="button" className="pc-pill" onClick={() => saveMark('ignore')}>Leave it out</button>
+            </div>
           </div>
         </div>
       )}
@@ -459,6 +519,14 @@ const css = `
 button.pc-mom{cursor:pointer}
 button.pc-mom:focus-visible{outline:2px solid var(--act)}
 .pc-mom.away{background:repeating-linear-gradient(135deg,var(--surface-raised) 0 8px,var(--bg) 8px 16px);border:1px solid var(--pc-line)}
+.pc-g{margin-left:auto}
+.pc-g+.pc-hrs{margin-left:0}
+.pc-g.bad{border-color:var(--needs);color:var(--needs)}
+.pc-steps{margin:0 0 14px;padding-left:22px;list-style:decimal;font-size:15px;line-height:1.5;display:flex;flex-direction:column;gap:5px}
+.pc-steps a{color:var(--link);font-weight:600}
+.pc-gmsg{margin:0 0 10px;font-size:14px;font-weight:600}
+.pc-grow{display:flex;gap:10px;align-items:center;justify-content:space-between;font-size:14px;border:1px solid var(--pc-line);border-radius:12px;padding:8px 12px;margin-bottom:8px}
+.pc-grow em{display:block;font-style:normal;color:var(--needs)}
 .pc-kinds{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 14px}
 .pc-move label.wide{width:100%}
 .pc-event{all:unset;box-sizing:border-box;width:100%;display:flex;flex-direction:column;gap:1px;border-radius:12px;padding:10px;color:#fff;font-size:14px;line-height:1.3;cursor:grab}

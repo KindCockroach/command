@@ -9,15 +9,16 @@ import { filmMinutes } from './capacity'
 import { momentsFor } from './seasons'
 import { scoreResults } from './results'
 import { spendStatus } from './spendCap'
+import { calendarMoments, connectedCalendars } from './gcal'
 import { stageOf, STAGES, type Stage } from './stage'
 
 export type BriefPost = { id: number; title: string; handle: string; date: string; stage: Stage; invite: boolean }
 export type BriefEvent = { date: string; kind: 'reset' | 'podcast'; label: string; target: number; unit: string; days_left: number; on_calendar: boolean }
 export type BriefWeek = { from: string; to: string; title: string; focus: string; ask: string; event: BriefEvent | null; stages: Record<Stage, number>; total: number; posts: BriefPost[]; now: boolean }
 /** A date worth planning around: hers (a trip, an event), a holiday, or a release she added. */
-export type PlanMoment = { id: number | null; date: string; end: string; name: string; kind: 'away' | 'mine' | 'holiday' | 'release' }
+export type PlanMoment = { id: number | null; date: string; end: string; name: string; kind: 'away' | 'mine' | 'holiday' | 'release'; time?: string | null; end_time?: string | null; minutes?: number; gkey?: string }
 export type PlanBrief = {
-  moments: PlanMoment[]; backup: string[]; behind: string[]
+  moments: PlanMoment[]; small_events: number; backup: string[]; behind: string[]
   plan_id: string; branch: BranchId; name: string; from: string; to: string; status: string
   headline: string; idea: string
   events: BriefEvent[]; weeks: BriefWeek[]
@@ -37,10 +38,16 @@ const hours = (m: number) => m < 60 ? `${m} minutes` : `${Math.round(m / 30) / 2
 export function momentsBetween(from: string, to: string, db: Db = readDb()): PlanMoment[] {
   const hers: PlanMoment[] = (db.events ?? []).filter(e => e.date <= to && (e.end_date || e.date) >= from).map(e => ({ id: e.id, date: e.date, end: e.end_date || e.date, name: e.title,
     kind: e.away ? 'away' : e.kind === 'holiday' ? 'holiday' : e.kind === 'personal' || e.kind === 'other' ? 'mine' : 'release' }))
+  // Dec 29: plus her connected Google Calendars. The Reset itself, if she keeps it there, is already on the plan.
+  const resetDays = new Set((db.plans ?? []).filter(p => p.level === 'monthly' && p.branch_id === 'joyful_media' && p.status !== 'superseded').flatMap(p => (p.monthly?.dates ?? []).map(d => d.date)))
+  const holidays = new Set(momentsFor(Number(from.slice(0, 4))).concat(momentsFor(Number(to.slice(0, 4)))).map(m => m.name.toLowerCase().replace(/[’']/g, '')))
+  const google: PlanMoment[] = calendarMoments(from, to)
+    .filter(o => !(resetDays.has(o.date) && /\breset\b/i.test(o.title)) && !(o.time === null && holidays.has(o.title.toLowerCase().replace(/[’']/g, ''))))
+    .map(o => ({ id: null, gkey: o.key, date: o.date, end: o.end, name: o.title, kind: o.kind, time: o.time, end_time: o.end_time, minutes: o.minutes }))
   const y = [...new Set([from.slice(0, 4), to.slice(0, 4)])].map(Number)
   const days: PlanMoment[] = y.flatMap(momentsFor).filter(m => m.kind === 'holiday' && m.date >= from && m.date <= to && !hers.some(h => h.name.toLowerCase() === m.name.toLowerCase()))
     .map(m => ({ id: null, date: m.date, end: m.date, name: m.name, kind: 'holiday' }))
-  return [...hers, ...days].sort((a, b) => a.date.localeCompare(b.date))
+  return [...hers, ...google, ...days].sort((a, b) => a.date.localeCompare(b.date) || (a.time ?? '').localeCompare(b.time ?? ''))
 }
 
 /** Instagram's export writes 10/22/2026; everything else in RISE writes 2026-10-22. */
@@ -144,7 +151,14 @@ export function planBrief(p: Plan, db: Db = readDb(), today = todayCT()): PlanBr
     if (!ep) gaps.push(`No topic or recording saved for the ${fmt(e.date)} episode.`)
     else if (ep.status === 'planned' || ep.status === 'scripted') gaps.push(`The ${fmt(e.date)} episode (“${ep.title}”) isn’t recorded yet.`)
   }
-  const moments = momentsBetween(from, to, db)
+  // The card lists what can change the plan: time away, all-day things, long ones, and anything on an event day.
+  const everything = momentsBetween(from, to, db)
+  const moments = everything.filter(m => !m.gkey || m.kind === 'away' || !m.time || (m.minutes ?? 0) >= 240 || dates.includes(m.date))
+  if (joyful) for (const e of events.filter(x => x.days_left >= 0)) {
+    // The Reset is 8 PM Central; leave half an hour before and an hour and a half after. Never say what the event is.
+    const hit = everything.find(m => m.time && m.end_time && m.kind !== 'away' && m.date === e.date && m.time < '21:30' && (m.end > m.date || m.end_time > '19:30'))
+    if (hit) gaps.push(`Something on your calendar ${fmt(e.date)} runs into the 8 PM Reset.`)
+  }
   for (const m of moments.filter(x => x.kind === 'away' && x.end >= today)) {
     const span = m.end > m.date ? `${fmt(m.date)} to ${fmt(m.end)}` : fmt(m.date)
     const clash = events.filter(e => e.date >= m.date && e.date <= m.end)
@@ -166,6 +180,12 @@ export function planBrief(p: Plan, db: Db = readDb(), today = todayCT()): PlanBr
     best ? `Worked best lately: “${best.words}” got ${best.times} times ${acct.get(best.handle)?.handle || best.handle}’s usual views. Make more like it.` : 'No standout post in the last 90 days of results you’ve imported for these accounts.',
     `Your time: ${hrs == null ? 'you haven’t told Her your hours yet' : `${hrs} hours a week, the last number you gave Her`}. Filming for this plan still due this week: ${weekFilm ? hours(weekFilm) : 'none'}.`,
   ]
+  if (connectedCalendars().length) {
+    const days = Array.from({ length: between(from, to) + 1 }, (_, k) => addDays(from, k))
+    const away = days.filter(d => everything.some(m => m.kind === 'away' && m.date <= d && m.end >= d)).length
+    const busy = days.filter(d => !everything.some(m => m.kind === 'away' && m.date <= d && m.end >= d) && everything.filter(m => m.kind === 'mine' && m.time && m.date === d).reduce((n, m) => n + (m.minutes ?? 0), 0) >= 240).length
+    behind.push(`Your Google Calendar: ${s(away, 'day')} away and ${s(busy, 'busy day')} during this plan.`)
+  }
   try { const sp = spendStatus(); behind.push(`AI budget for all of RISE: $${Math.round(sp.spent)} of $${sp.cap} used this month.`) } catch { /* spending unreadable: leave it off */ }
   const backup = next ? [
     joyful ? 'If seats are behind with a week to go, Cap turns more of that week’s posts into invites.' : 'After each episode, Cap writes down one lesson and uses it on the next one.',
@@ -181,7 +201,7 @@ export function planBrief(p: Plan, db: Db = readDb(), today = todayCT()): PlanBr
     headline,
     idea: joyful ? 'Every post speaks to one problem: feeling like you don’t belong in your own relationships. She recognizes herself, the Reset invites her in, and coming back becomes the ritual.'
       : `The podcast only. Each episode’s goal is a small step up from about ${PODCAST_BASELINE} listeners, on the way to ${NORTH_STAR.podcast_listeners.toLocaleString('en-US')}.`,
-    moments, backup, behind,
+    moments, small_events: everything.length - moments.length, backup, behind,
     events, weeks, accounts, per_week: accounts.reduce((n, a) => n + a.per_week, 0),
     offers: joyful ? [{ name: 'The Reset', price: '$33', when: '$25 for returning guests' }, { name: 'Listen To Your Intuition', price: '$9', when: 'offered after the Reset' }, { name: 'Monthly pass', price: '$44', when: 'only after two Resets' }] : [],
     you, cap, gaps, not_doing: p.monthly.paused,

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { monthlyDue, renewMonthly, getPlans, getCalendar, moveCalendarItem, removeCalendarItem, getPlanConfig, setPlanConfig, proposeMonthly, proposeWeekly, approvePlan, editPlan, declinePlan, reopenPlan, askAboutPlan, generateCalendar, retireCadenceGoals, addDays, todayStr } from '@/lib/plan'
 import { getBranches, readDb } from '@/lib/db'
+import { connectedCalendars, refreshSoon } from '@/lib/gcal'
 import { currentBriefs, momentsBetween } from '@/lib/planBrief'
 import { resumeResetsOn } from '@/lib/resetResume'
 
@@ -14,8 +15,9 @@ export async function GET(req: NextRequest) {
   // any window up to ~3 months (month view asks for 6 weeks); default is the two-week plan
   let to = q.get('to') || addDays(from, 13)
   if (to < from || to > addDays(from, 92)) to = addDays(from, 13)
+  if (q.get('briefs')) await refreshSoon()   // her Google Calendar, re-read when over 15 minutes old
   const accounts = (readDb().brand_accounts ?? []).map(a => ({ id: a.id, handle: a.handle, platform: a.platform, status: a.status, mirrors_account_id: a.mirrors_account_id ?? null }))
-  return NextResponse.json({ branches: getBranches(), accounts, plans: getPlans(), briefs: q.get('briefs') ? currentBriefs() : undefined, moments: q.get('briefs') ? momentsBetween(from, to) : undefined, calendar: getCalendar(from, to), window: [from, to], config: getPlanConfig(), monthly_due: monthlyDue(undefined, { asked: true }).map(d => d.branch) })
+  return NextResponse.json({ branches: getBranches(), accounts, plans: getPlans(), calendars: q.get('briefs') ? connectedCalendars() : undefined, briefs: q.get('briefs') ? currentBriefs() : undefined, moments: q.get('briefs') ? momentsBetween(from, to) : undefined, calendar: getCalendar(from, to), window: [from, to], config: getPlanConfig(), monthly_due: monthlyDue(undefined, { asked: true }).map(d => d.branch) })
 }
 
 export async function POST(req: NextRequest) {

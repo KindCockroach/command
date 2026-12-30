@@ -64,7 +64,7 @@ export default function PlanBriefCard({ b, children, folded = false }: { b: Plan
           <h4>Dates to plan around</h4>
           <div className="pb-accts">
             {b.moments.map(m => <span key={`${m.id}${m.date}${m.name}`}><span aria-hidden>{MOMENT[m.kind].emoji}</span><b>{m.end > m.date ? range(m.date, m.end) : md(m.date)}</b>{m.name}</span>)}
-            {!b.moments.some(m => m.kind === 'away' || m.kind === 'mine') && <span>💛 None of your own dates yet</span>}
+            {!b.moments.some(m => m.kind === 'away' || m.kind === 'mine') && <span>💛 {b.small_events ? `${b.small_events} short event${b.small_events === 1 ? '' : 's'} of yours, none that change the plan` : 'None of your own dates in this plan'}</span>}
             {!b.moments.some(m => m.kind === 'release') && <span>🚀 No releases added</span>}
           </div>
 
