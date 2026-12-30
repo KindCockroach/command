@@ -18,6 +18,7 @@ function isPublic(path: string): boolean {
   if (path === '/unsubscribe' || path === '/api/unsubscribe') return true // email opt-out (signed link from every campaign email)
   if (path === '/insait') return true // private $10 Reset (unlisted, no-index)
   if (path === '/bethereforher' || path === '/bethereforher/library' || path === '/bethereforher/intuition') return true // Be There For Her product
+  if (path === '/bethereforher/subscribe' || path === '/api/subscribe') return true // bethereforher.com/subscribe
   if (path === '/bethereforher/in-the-kitchen' || path === '/api/kitchen' || path === '/api/kitchen/update') return true
   if (path === '/bethereforher/cookbook' || path === '/bethereforher/invitation-to-reset' || path === '/cookbook/download') return true // cookbook funnel + download // Love Yourself In The Kitchen signup
   if (path === '/assessment' || path === '/ugc' || path === '/meet' || path === '/api/wfh') return true // WFH funnel (/meet/manage stays private)
@@ -70,6 +71,12 @@ export function middleware(req: NextRequest) {
     }
     if (p === '/bethereforher/cookbook' || p === '/bethereforher/invitation-to-reset') {
       const u = req.nextUrl.clone(); u.pathname = p.replace('/bethereforher', ''); return NextResponse.redirect(u, 308)
+    }
+    if (p === '/subscribe') {
+      const u = req.nextUrl.clone(); u.pathname = '/bethereforher/subscribe'; return NextResponse.rewrite(u)
+    }
+    if (p === '/bethereforher/subscribe') {
+      const u = req.nextUrl.clone(); u.pathname = '/subscribe'; return NextResponse.redirect(u, 308)
     }
     if (p === '/in-the-kitchen') {
       const u = req.nextUrl.clone(); u.pathname = '/bethereforher/in-the-kitchen'; return NextResponse.rewrite(u)

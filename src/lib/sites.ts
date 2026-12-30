@@ -13,6 +13,7 @@ export const SITE_MAP: SiteDomain[] = [
       { label: 'Home', path: '/', group: 'Main' },
       { label: 'Reconnect To Your Intuition', path: '/intuition', group: 'Products' },
       { label: 'The Wellspring (membership)', path: '/wellspring', group: 'Products' },
+      { label: 'Subscribe', path: '/subscribe', group: 'Main' },
       { label: 'Library', path: '/library', group: 'Products' },
       { label: 'Cookbook → Invitation to Reset', path: '/cookbook', group: 'Funnels' },
       { label: 'Love Yourself In The Kitchen', path: '/in-the-kitchen', group: 'Funnels' },

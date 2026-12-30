@@ -1784,7 +1784,7 @@ export function addWaitlistEntry(data: { email: string; name?: string; source?: 
 // --- People (the CRM) ---
 // Which newsletter a signup source subscribes to.
 const SOURCE_SUB: Record<string, ContactLabel> = {
-  kitchen: 'sub_joyful', 'cookbook-funnel': 'sub_joyful', 'podcast-listeners': 'sub_podcast', 'joyful-media': 'sub_joyful',
+  kitchen: 'sub_joyful', 'cookbook-funnel': 'sub_joyful', 'podcast-listeners': 'sub_podcast', 'joyful-media': 'sub_joyful', 'btfh-subscribe': 'sub_joyful',
 }
 // Derive labels from a waitlist signup: a claimed cookbook = free customer; a checked
 // newsletter box = subscriber to that source's list.
@@ -2161,7 +2161,7 @@ export function getBuildLogMerged(): BuildLogEntry[] {
 
 // Friendly name for a signup source / newsletter list.
 const LIST_NAME: Record<string, string> = {
-  kitchen: 'Be There For Her', 'cookbook-funnel': 'Be There For Her', 'podcast-listeners': 'Podcast', 'joyful-media': 'Joyful Media',
+  kitchen: 'Be There For Her', 'cookbook-funnel': 'Be There For Her', 'podcast-listeners': 'Podcast', 'joyful-media': 'Joyful Media', 'btfh-subscribe': 'Joyful Media',
 }
 const listName = (s: string) => LIST_NAME[s] || s
 
