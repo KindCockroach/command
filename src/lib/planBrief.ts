@@ -43,11 +43,15 @@ export function momentsBetween(from: string, to: string, db: Db = readDb()): Pla
   return [...hers, ...days].sort((a, b) => a.date.localeCompare(b.date))
 }
 
+/** Instagram's export writes 10/22/2026; everything else in RISE writes 2026-10-22. */
+export const isoDay = (d?: string | null) => { const m = String(d ?? '').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/); return m ? `${m[3]}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}` : String(d ?? '').slice(0, 10) }
+
 /** Her best post of the last 90 days on these accounts, against that account's own typical post. */
 function bestLately(accountIds: string[], today: string): { words: string; times: number; handle: string } | null {
   const since = addDays(today, -90)
-  const top = accountIds.flatMap(id => scoreResults(id)).filter(r => r.verdict !== 'reupload' && (r.posted_at ?? '').slice(0, 10) >= since && r.onscreen_text.trim() && r.views_vs_median >= 1.5).sort((a, b) => b.views_vs_median - a.views_vs_median)[0]
-  return top ? { words: top.onscreen_text.trim().replace(/\s+/g, ' ').slice(0, 90), times: Math.round(top.views_vs_median * 10) / 10, handle: top.account_id } : null
+  const words = (r: { onscreen_text: string; her_read?: { onscreen?: string } | null }) => (r.her_read?.onscreen || r.onscreen_text || '').trim().split('\n')[0].replace(/\s+/g, ' ').trim()
+  const top = accountIds.flatMap(id => scoreResults(id)).filter(r => r.verdict !== 'reupload' && isoDay(r.posted_at) >= since && words(r) && r.views_vs_median >= 1.5 && r.ig_views >= 100).sort((a, b) => b.views_vs_median - a.views_vs_median)[0]
+  return top ? { words: words(top).length > 90 ? `${words(top).slice(0, 88).trim()}…` : words(top), times: Math.round(top.views_vs_median * 10) / 10, handle: top.account_id } : null
 }
 
 /** The plan's weeks, Monday to Sunday, clipped to the plan. A one- or two-day tail joins the week before it. */
@@ -132,7 +136,7 @@ export function planBrief(p: Plan, db: Db = readDb(), today = todayCT()): PlanBr
     const days = Array.from({ length: Math.max(0, between(start, next.date) + 1) }, (_, k) => addDays(start, k))
     const ok = (d: string) => posts.some(x => x.date === d && x.invite && !['write', 'yes'].includes(x.stage))
     const missing = days.filter(d => !ok(d))
-    if (missing.length) gaps.push(`${days.length - missing.length} of ${days.length} daily invites for the ${fmt(next.date)} Reset are approved. Still open: ${missing.length > 4 ? `${fmt(missing[0])} to ${fmt(missing[missing.length - 1])}` : list(missing.map(fmt))}.`)
+    if (missing.length) gaps.push(`${days.length - missing.length} of ${days.length} daily invites for the ${fmt(next.date)} Reset are approved. Still open: ${missing.length > 2 && between(missing[0], missing[missing.length - 1]) === missing.length - 1 ? `${fmt(missing[0])} to ${fmt(missing[missing.length - 1])}` : list(missing.map(fmt))}.`)
   }
   if (!joyful) for (const e of events.filter(x => x.days_left >= 0)) {
     // An episode record within a few days of the date counts as this one.
@@ -159,7 +163,7 @@ export function planBrief(p: Plan, db: Db = readDb(), today = todayCT()): PlanBr
   const sun = addDays(mondayOf(today), 6)
   const weekFilm = film.filter(x => x.date <= sun).reduce((n, x) => n + x.minutes, 0)
   const behind = [
-    best ? `Worked best lately: “${best.words}” got ${best.times} times ${acct.get(best.handle)?.handle || best.handle}’s usual views. Make more like it.` : 'No results from the last 90 days for these accounts, so nothing here is based on what worked yet.',
+    best ? `Worked best lately: “${best.words}” got ${best.times} times ${acct.get(best.handle)?.handle || best.handle}’s usual views. Make more like it.` : 'No standout post in the last 90 days of results you’ve imported for these accounts.',
     `Your time: ${hrs == null ? 'you haven’t told Her your hours yet' : `${hrs} hours a week, the last number you gave Her`}. Filming for this plan still due this week: ${weekFilm ? hours(weekFilm) : 'none'}.`,
   ]
   try { const sp = spendStatus(); behind.push(`AI budget for all of RISE: $${Math.round(sp.spent)} of $${sp.cap} used this month.`) } catch { /* spending unreadable: leave it off */ }
