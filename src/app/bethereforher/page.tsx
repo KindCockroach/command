@@ -55,9 +55,8 @@ export default function BeThereForHer() {
         <div className="wrap">
           <h1>Come back to <em>yourself.</em></h1>
           <p className="sub">
-            A growing line of mindful products &mdash; guided meditations and gentle practices that bring
-            women home to themselves. Because you&rsquo;ve been there for everyone else. This is for her:
-            the one in the mirror.
+            Gentle practices for the woman who is coming home to herself. She&rsquo;s there for everyone else, but
+            this place is just for her: the woman in the mirror.
           </p>
           <a className="cta" href="/bethereforher/intuition">Start with a free beginner meditation</a>
         </div>
