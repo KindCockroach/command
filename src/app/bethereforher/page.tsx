@@ -126,8 +126,8 @@ export default function BeThereForHer() {
         <div className="wrap">
           <p className="tag">NEW TO MINDFULNESS?</p>
           <h2>Start with a free beginner meditation.</h2>
-          <p>Never made time to sit with herself. Make the time now. Click below.</p>
-          <a className="cta" href="/bethereforher/intuition">Begin here &rarr;</a>
+          <p>Haven&rsquo;t made time for yourself lately? Make time for &ldquo;her&rdquo; now.</p>
+          <a className="cta" href="/bethereforher/intuition">Step Inside &rarr;</a>
         </div>
       </section>
 
