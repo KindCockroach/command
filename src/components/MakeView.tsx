@@ -1,12 +1,12 @@
 'use client'
 import { useEffect, useMemo, useState } from 'react'
-import { Copy, Check, Loader2, Clapperboard, PenLine } from 'lucide-react'
+import { Copy, Check, Loader2, Clapperboard, PenLine, ArrowDownToLine } from 'lucide-react'
 import SwipeRow from './SwipeRow'
 import CardMedia from './CardMedia'
 import type { ContentPiece, BrandAccount } from '@/lib/db'
 import MusicLine from './MusicLine'
 import { cardNumbers } from '@/lib/cardNumbers'
-import { hasVideo } from '@/lib/shootList'
+import { hasVideo, byDeckOrder } from '@/lib/shootList'
 import { ink } from '@/lib/ink'
 import { suggestShots } from '@/lib/brollKit'
 import { makeFormat, MAKE_FORMATS, whatToFilm, planFormat, captionOf, objectiveOf, type MakeFormat } from '@/lib/cardFormat'
@@ -17,6 +17,7 @@ import { makeFormat, MAKE_FORMATS, whatToFilm, planFormat, captionOf, objectiveO
 
 const MONO = 'ui-monospace, "IBM Plex Mono", Menlo, monospace'
 const PAGE = 40
+const todayLocal = () => new Date().toLocaleDateString('en-CA')
 
 type Props = {
   posts: ContentPiece[]
@@ -35,6 +36,8 @@ type Props = {
   onlyIds?: Set<number> | null                       // opened from Approve: only these cards
   onHold: (p: ContentPiece, kind: 'decline' | 'rewrite') => void   // swipe left → Decline / Rewrite
   holding?: number | null
+  onBottom: (p: ContentPiece, list: ContentPiece[]) => void   // Dec 14: not ready → last in this list, later date
+  canBottom: (p: ContentPiece) => boolean
   onStatus: (p: ContentPiece, status: 'scheduled' | 'published') => void   // Dec 4: Scheduled / Posted
   cardNo: (p: ContentPiece) => React.ReactNode   // Dec 21: the tappable #number (opens the card in its account)
 }
@@ -46,7 +49,7 @@ const missingOf = (p: ContentPiece) => [
   !p.post_job && 'objective',
 ].filter(Boolean) as string[]
 
-export default function MakeView({ posts, accounts, dates, resetIds, openId, onOpened, onSaved, onReload, onFilm, canFilm, q, onClearSearch, onlyIds, onHold, holding, onStatus, cardNo }: Props) {
+export default function MakeView({ posts, accounts, dates, resetIds, openId, onOpened, onSaved, onReload, onFilm, canFilm, q, onClearSearch, onlyIds, onHold, holding, onStatus, onBottom, canBottom, cardNo }: Props) {
   const [fmt, setFmt] = useState<MakeFormat | 'all'>(() => { try { return (localStorage.getItem('rise-make-format') as MakeFormat) || 'all' } catch { return 'all' } })
   const [acctF, setAcctF] = useState('')
   const [onlyReset, setOnlyReset] = useState(false)
@@ -88,7 +91,7 @@ export default function MakeView({ posts, accounts, dates, resetIds, openId, onO
       if (!words.length) return true
       const hay = `${p.title} ${p.onscreen_text ?? ''} ${p.script ?? ''} ${captionOf(p)} ${p.post_job ?? ''} ${(p.tags ?? []).join(' ')} ${p.notes ?? ''} ${acct(p.account_id)?.handle ?? ''} #${p.id}`.toLowerCase()
       return words.every(w => hay.includes(w))
-    }).sort((a, b) => (dates[a.id] ?? '9999').localeCompare(dates[b.id] ?? '9999') || b.id - a.id)
+    }).sort((a, b) => byDeckOrder(todayLocal(), dates)(a, b) || b.id - a.id)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pool, q, fmt, acctF, onlyReset, onlyMissing, onlyFilmed, dates, resetIds, onlyIds])
 
@@ -98,7 +101,7 @@ export default function MakeView({ posts, accounts, dates, resetIds, openId, onO
     const p = posts.find(x => x.id === openId)
     if (p) {
       onClearSearch(); setAcctF(''); setOnlyReset(false); setOnlyMissing(false); setOnlyFilmed(false); setFmt('all'); setOpen(p.id)
-      const i = [...pool].sort((a, b) => (dates[a.id] ?? '9999').localeCompare(dates[b.id] ?? '9999') || b.id - a.id).findIndex(x => x.id === p.id)
+      const i = [...pool].sort((a, b) => byDeckOrder(todayLocal(), dates)(a, b) || b.id - a.id).findIndex(x => x.id === p.id)
       if (i >= PAGE) setShown(i + 5)
       setTimeout(() => document.getElementById(`make-${p.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60)
     }
@@ -226,6 +229,10 @@ export default function MakeView({ posts, accounts, dates, resetIds, openId, onO
                 </div>
                 {p.onscreen_text && !isOpen && <p style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 2 }}>{p.onscreen_text}</p>}
               </div>
+              {canBottom(p) && <button style={{ ...btn, padding: '6px 10px', marginTop: 8 }} disabled={holding === p.id} aria-label={`Move #${p.id} to the bottom`} title="Not ready to make it: it goes last and gets a later date"
+                onClick={() => { if (isOpen) setOpen(null); onBottom(p, list) }}>
+                {holding === p.id ? <Loader2 size={13} style={{ animation: 'spin 1s linear infinite' }} /> : <ArrowDownToLine size={13} />} Move to bottom
+              </button>}
               {isOpen && Detail({ p })}
             </div>
             </SwipeRow>

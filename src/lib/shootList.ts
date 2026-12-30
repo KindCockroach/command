@@ -32,3 +32,20 @@ export const inContentDay = (p: ContentPiece) => p.status === 'approved' || p.st
 export function needsFilming(p: ContentPiece): boolean {
   return p.status === 'approved' && !!(p.script ?? '').trim() && !isFaceless(p) && !hasVideo(p) && !p.filmed_at && !p.film_hold
 }
+
+/** She moved it to the bottom (not ready) and that still holds: not due in the next 3 days, not re-dated
+ *  since, and not filmed or given footage since. */
+export function isLater(p: ContentPiece, today: string, date?: string): boolean {
+  const l = p.deck_later
+  if (!l || today >= l.until || (date && date !== l.date)) return false
+  return (p.filmed_at ?? '') <= l.at && (p.footage_at ?? '') <= l.at
+}
+/** Content Day's order: due date first (undated last), then the ones she moved to the bottom, newest move last. */
+export function byDeckOrder(today: string, dates: Record<number, string>) {
+  return (a: ContentPiece, b: ContentPiece): number => {
+    const la = isLater(a, today, dates[a.id]), lb = isLater(b, today, dates[b.id])
+    if (la !== lb) return la ? 1 : -1
+    if (la && lb) return a.deck_later!.at.localeCompare(b.deck_later!.at)
+    return (dates[a.id] ?? '9999').localeCompare(dates[b.id] ?? '9999')
+  }
+}

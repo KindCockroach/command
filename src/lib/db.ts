@@ -84,6 +84,9 @@ export type ContentPiece = {
   series?: { name: string; part?: number | null } | null   // Dec 4: a run of posts she groups together (Accounts / Cap)
   transcript_of?: string | null    // Dec 4: which media file c.transcript was heard from (realign re-listens when the final changes)
   filmed_at?: string | null        // she tapped Filmed ✓ in Content Day (it leaves the shoot list, like an uploaded video)
+  // Dec 14: "Move to bottom" on Content Day (not ready to make it). Last in the list until `until`, or until
+  // its date changes or it's filmed; `prev` is what Undo puts back (lib/notReady.ts).
+  deck_later?: { at: string; date: string | null; until: string; prev: { items: CalendarItem[]; scheduled_at: string | null } }
   filmed_chars?: string[]          // Film View: on a multi-character card, the characters she has filmed so far; filmed_at is set once all are done
   // Phase 8 A7: a quote card. The words on it and where they came from, always labeled.
   quote?: QuoteSource | null

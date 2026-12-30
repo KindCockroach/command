@@ -6,10 +6,10 @@ import { useDataChanged } from "@/lib/useDataChanged"
 import { cardNumbers } from '@/lib/cardNumbers'
 import type { ContentPiece, BrandAccount, Character, Db } from '@/lib/db'
 import { parseScript, isChildCharacter, type ScriptLine } from '@/lib/characters'
-import { RefreshCw, Camera, Clapperboard, Loader2, ChevronLeft, ChevronRight, Check, X, Plus, Send, Search } from 'lucide-react'
+import { RefreshCw, Camera, Clapperboard, Loader2, ChevronLeft, ChevronRight, Check, X, Plus, Send, Search, ArrowDownToLine } from 'lucide-react'
 import CardMedia from './CardMedia'
 import { ink } from '@/lib/ink'
-import { isFaceless, hasVideo, inContentDay, isLongformAccount } from '@/lib/shootList' // shared with Her's Brief
+import { isFaceless, hasVideo, inContentDay, isLongformAccount, byDeckOrder, isLater } from '@/lib/shootList' // shared with Her's Brief
 import { OPEN_CARD_KEY, OPEN_CARD_EVENT, openInAccount } from '@/lib/openCard'
 import { setFocusCard } from '@/lib/focusCard'
 
@@ -245,7 +245,7 @@ export default function ContentDay() {
   // to the bottom. The order she films in is the order it posts in.
   const deck = useMemo(() => shoot
     .filter(p => character === ALL ? true : character === UNTAGGED ? !p.characters?.length : (p.characters ?? []).includes(character))
-    .sort((a, b) => (doneHere(a) ? 1 : 0) - (doneHere(b) ? 1 : 0) || (dates[a.id] ?? '9999').localeCompare(dates[b.id] ?? '9999') || a.id - b.id)
+    .sort((a, b) => (doneHere(a) ? 1 : 0) - (doneHere(b) ? 1 : 0) || byDeckOrder(todayStr(), dates)(a, b) || a.id - b.id)
   , [shoot, character, dates]) // eslint-disable-line react-hooks/exhaustive-deps
   const left = deck.filter(p => !doneHere(p)).length
   const allLeft = shoot.filter(p => !p.filmed_at && !hasVideo(p)).length
@@ -346,7 +346,7 @@ export default function ContentDay() {
     : (p.script ?? '').trim() && !isFaceless(p) ? 'Shoot list · not filmed' : 'Make'
 
   // B4: Skip (next card, stays in the deck), Rewrite (her note → Cap → Ed; leaves until it's back),
-  // Decline (leaves the deck, kept; Cap fills the gap). No reschedule here: dates are Cap's.
+  // Decline (leaves the deck, kept; Cap fills the gap). Move to bottom = not ready: last in the list, later date.
   const [ask, setAsk] = useState<{ kind: 'rewrite' | 'decline'; text: string } | null>(null)
   const [acting, setActing] = useState(false)
   const holdCard = async (p: ContentPiece, kind: 'rewrite' | 'decline', text: string) => {
@@ -364,6 +364,43 @@ export default function ContentDay() {
       : `#${p.id} is off the deck (kept in the archive). Cap is filling the gap from the plan.`)
     window.dispatchEvent(new Event('rise-data-changed'))
   }
+
+  // Dec 14: Move to bottom = "I'm not ready to make it". Last in the list she's looking at, and a later
+  // calendar date (the server picks a day with room). Undo puts both back.
+  const [undoId, setUndoId] = useState<number | null>(null)
+  const say = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })
+  const canMoveDown = (p: ContentPiece) => p.status !== 'scheduled' && !(p.platform_posts ?? []).some(x => x.status === 'scheduled')
+  const moveDown = async (p: ContentPiece, list: ContentPiece[]) => {
+    setHolding(p.id); setErr('')
+    const after = list.map(x => dates[x.id]).filter(Boolean).sort().pop()
+    const r = await fetch('/api/contentday', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'later', id: p.id, after }) }).then(x => x.json()).catch(() => null)
+    setHolding(null)
+    if (!r || r.error) { setErr(r?.error ?? 'Couldn’t move it. Try again.'); return }
+    setAsk(null)
+    if (mode === 'shoot') {   // land on the card that was next
+      const open = deck.filter(x => !doneHere(x)), i = open.findIndex(x => x.id === p.id)
+      const next = open[i + 1] ?? open[0]
+      if (next) setJumpTo(next.id)
+    }
+    if (mode === 'finish' && finishOpen === p.id) setFinishOpen(null)
+    setPosts(ps => ps.map(x => x.id === p.id ? { ...x, deck_later: r.later } : x))
+    if (r.date) setDates(d => ({ ...d, [p.id]: r.date }))
+    setNote(!r.date ? `#${p.id} is at the bottom. It has no calendar date, so nothing else changed.`
+      : r.date === r.from ? `#${p.id} is at the bottom. It kept its date (${say(r.date)})${r.event ? ` because it invites people to ${say(r.event)} and there’s no open day left before that` : ''}.`
+      : `#${p.id} is at the bottom and moved from ${say(r.from)} to ${say(r.date)}${r.event ? `, before the ${say(r.event)} event it invites to` : ''}.`)
+    setUndoId(p.id)
+  }
+  const undoMove = async (id: number) => {
+    const r = await fetch('/api/contentday', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'later_undo', id }) }).then(x => x.json()).catch(() => null)
+    if (!r || r.error) { setErr(r?.error ?? 'Couldn’t undo that. Try again.'); return }
+    setPosts(ps => ps.map(x => x.id === id ? { ...x, deck_later: undefined } : x))
+    setDates(d => { const n = { ...d }; if (r.date) n[id] = r.date; else delete n[id]; return n })
+    if (mode === 'shoot') setJumpTo(id)
+    setNote(`#${id} is back where it was${r.date ? `, on ${say(r.date)}` : ''}.`)
+  }
+  // The Undo belongs to the message about that card only.
+  const undoShown = undoId != null && note.startsWith(`#${undoId} is at the bottom`) ? undoId : null
+  useEffect(() => { if (undoShown == null) return; const t = setTimeout(() => setNote(''), 15000); return () => clearTimeout(t) }, [undoShown, note])
 
   // Posted ✓: she put it up herself. Every platform goes to Posted and the card leaves Content Day.
   const [posting, setPosting] = useState<number | null>(null)
@@ -608,14 +645,17 @@ export default function ContentDay() {
 
   // ── FINISH: filmed / footage in, not posted. One card open at a time: the final, the captions, the buttons. ──
   const finishSorted = useMemo(() => [...finish].sort((a, b) =>
-    (dates[a.id] ?? '9999').localeCompare(dates[b.id] ?? '9999') || a.id - b.id), [finish, dates])
+    byDeckOrder(todayStr(), dates)(a, b) || a.id - b.id), [finish, dates])
   const openFinish = finishSorted.some(p => p.id === finishOpen) ? finishOpen : finishSorted[0]?.id ?? null
   useEffect(() => { if (mode === 'finish' && openFinish && openFinish > 0) setFocusCard(openFinish, 'Content Day · Finish') }, [mode, openFinish])
   const Notices = () => <>
     {err && <p style={{ fontSize: '12px', color: '#C0392B', marginBottom: '8px' }}>{err}</p>}
     {note && (
-      <div role="status" style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', fontSize: '13px', lineHeight: 1.5, color: 'var(--text)', background: 'var(--surface-raised, var(--surface))', border: '1px solid var(--border)', borderRadius: '10px', padding: '10px 12px', marginBottom: '10px' }}>
+      <div role="status" style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', fontSize: '13px', lineHeight: 1.5, color: 'var(--text)', background: 'var(--surface-raised, var(--surface))', border: '1px solid var(--border)', borderRadius: '10px', padding: '10px 12px', marginBottom: '10px',
+        // With an Undo it floats: the button that moved the card is often far below the top of the list.
+        ...(undoShown != null ? { position: 'fixed' as const, left: '16px', right: '84px', bottom: '88px', maxWidth: '520px', zIndex: 60, marginBottom: 0, background: 'var(--surface)', border: '2px solid var(--purple)', boxShadow: '0 8px 28px rgba(0,0,0,0.22)' } : {}) }}>
         <span style={{ flex: 1 }}>{linkNumbers(note)}</span>
+        {undoShown != null && <button onClick={() => undoMove(undoShown)} style={{ background: 'none', border: 0, cursor: 'pointer', color: 'var(--purple)', fontWeight: 800, fontSize: '13px', fontFamily: 'inherit', padding: '0 4px', textDecoration: 'underline', textUnderlineOffset: '3px' }}>Undo</button>}
         <button onClick={() => setNote('')} aria-label="Dismiss" style={{ background: 'none', border: 0, cursor: 'pointer', color: 'var(--text-muted)', padding: 0 }}><X size={14} /></button>
       </div>
     )}
@@ -643,6 +683,7 @@ export default function ContentDay() {
                 {a && !open && <span style={{ fontSize: '12px', fontWeight: 700, color: ink(a.color) || 'var(--text-muted)' }}>{a.emoji ? `${a.emoji} ` : ''}{a.handle}</span>}
                 {(open || !a) && AccountPick({ p })}
                 <span style={{ fontSize: '11.5px', fontWeight: 800, padding: '2px 9px', borderRadius: '99px', background: final ? 'rgba(46,139,96,0.12)' : 'rgba(242,166,90,0.18)', color: final ? '#2E8B60' : '#B96A1E' }}>{final ? 'Final is on' : 'Needs the final'}</span>
+                {canMoveDown(p) && <button onClick={() => moveDown(p, finishSorted)} disabled={holding === p.id} aria-label={`Move #${p.id} to the bottom`} title="Not ready: it goes last and gets a later date" style={{ ...btn, padding: '6px 10px' }}><ArrowDownToLine size={13} /> Move to bottom</button>}
               </div>
               {open && (
                 <div style={{ padding: '4px 12px 12px' }}>
@@ -768,13 +809,7 @@ export default function ContentDay() {
 
       {mode === 'finish' ? FinishLane() : mode === 'make' ? (
         <div style={{ padding: '14px' }}>
-          {err && <p style={{ fontSize: '12px', color: '#C0392B', marginBottom: '8px' }}>{err}</p>}
-          {note && (
-            <div role="status" style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', fontSize: '13px', lineHeight: 1.5, color: 'var(--text)', background: 'var(--surface-raised, var(--surface))', border: '1px solid var(--border)', borderRadius: '10px', padding: '10px 12px', marginBottom: '10px' }}>
-              <span style={{ flex: 1 }}>{linkNumbers(note)}</span>
-              <button onClick={() => setNote('')} aria-label="Dismiss" style={{ background: 'none', border: 0, cursor: 'pointer', color: 'var(--text-muted)', padding: 0 }}><X size={14} /></button>
-            </div>
-          )}
+          {Notices()}
           {loading && !posts.length ? <p style={{ fontSize: '12px', color: 'var(--text-muted)', padding: '14px', textAlign: 'center' }}>Laying out the cards…</p> : (
             <MakeView posts={live.filter(p => inContentDay(p) && matches(p))} accounts={accounts} dates={dates} resetIds={resetIds}
               openId={makeOpen} onOpened={() => setMakeOpen(null)}
@@ -782,7 +817,7 @@ export default function ContentDay() {
               canFilm={p => shootAll.some(x => x.id === p.id)}
               onFilm={p => setWant(p.id)}
               q={q} onClearSearch={() => setQ('')} onlyIds={focusIds}
-              onHold={quickHold} holding={holding} onStatus={setStatus} cardNo={p => CardNo({ p })} />
+              onHold={quickHold} holding={holding} onStatus={setStatus} onBottom={moveDown} canBottom={canMoveDown} cardNo={p => CardNo({ p })} />
           )}
         </div>
       ) : (
@@ -804,7 +839,7 @@ export default function ContentDay() {
                 </p>
                 <p style={{ fontSize: '15px', fontWeight: 800, color: 'var(--text)', lineHeight: 1.3, margin: '2px 0' }}>{CardNo({ p: cur })}{cur.title || 'Untitled'}</p>
                 <p style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-muted)', display: 'flex', gap: '6px', justifyContent: 'center', alignItems: 'center', flexWrap: 'wrap' }}>
-                  {AccountPick({ p: cur })}<span>·</span><span style={{ color: dueLabel(dates[cur.id]).late ? '#C0392B' : 'inherit' }}>{dueLabel(dates[cur.id]).text}</span>
+                  {AccountPick({ p: cur })}<span>·</span><span style={{ color: dueLabel(dates[cur.id]).late ? '#C0392B' : 'inherit' }}>{dueLabel(dates[cur.id]).text}</span>{isLater(cur, todayStr(), dates[cur.id]) && <><span>·</span><span>Moved to bottom</span></>}
                 </p>
               </div>
               <button onClick={() => go(1)} disabled={deck.length < 2} aria-label="Next card" style={{ ...btn, padding: '7px' }}><ChevronRight size={16} /></button>
@@ -853,6 +888,9 @@ export default function ContentDay() {
               </button>
               {!doneHere(cur) && <>
                 <button onClick={() => { setAsk(null); go(1) }} disabled={deck.length < 2} title="Next card. This one stays in the deck." style={{ ...btn, padding: '10px 14px' }}>Skip</button>
+                {canMoveDown(cur) && <button onClick={() => moveDown(cur, deck.filter(p => !doneHere(p)))} disabled={holding === cur.id} title="Not ready to make it: it goes last and gets a later date" style={{ ...btn, padding: '10px 14px' }}>
+                  {holding === cur.id ? <Loader2 size={13} style={{ animation: 'spin 1s linear infinite' }} /> : <ArrowDownToLine size={13} />} Move to bottom
+                </button>}
                 <button onClick={() => setAsk(a => a?.kind === 'rewrite' ? null : { kind: 'rewrite', text: '' })} aria-expanded={ask?.kind === 'rewrite'} title="Cap has Ed write a new script; it comes back here" style={{ ...btn, padding: '10px 14px' }}>Rewrite…</button>
                 <button onClick={() => setAsk(a => a?.kind === 'decline' ? null : { kind: 'decline', text: '' })} aria-expanded={ask?.kind === 'decline'} title="Take it off the deck; Cap fills the gap" style={{ ...btn, padding: '10px 14px', color: 'var(--needs, #B3125A)' }}>Decline…</button>
               </>}

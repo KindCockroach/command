@@ -6,7 +6,8 @@
 //   Ed, Ed writes a new script (script_rewrite). Then the card returns to the deck on its same date.
 // - Posted: she already put it up herself. Every platform it goes to is marked Posted, the card is
 //   published and any open handoff on it closes. No handoff opens, so there is nothing to run.
-// No reschedule button (Mandi, Nov 25): dates are Cap's.
+// - Move to bottom (Dec 14): not ready to make it, so it goes last and gets a later date (lib/notReady.ts).
+//   She never picks the date here; RISE does.
 import { readDb, writeDb, updateContent, backupDb, logActivity, type Handoff } from './db'
 import { ownPlatforms } from './cardMedia'
 import { openHandoff, startAttempt, completeHandoff, failHandoff } from './handoffs'
