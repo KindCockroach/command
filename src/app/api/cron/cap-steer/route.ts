@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { dailyCampaignCheck } from '@/lib/capCampaign'
-import { dailyCalendarTidy } from '@/lib/plan'
+import { dailyCalendarTidy, dailyMonthlyCheck } from '@/lib/plan'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 300
@@ -12,7 +12,8 @@ async function run(req: NextRequest) {
   const secret = process.env.CRON_SECRET
   if (secret && key !== secret) return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
   const calendar = dailyCalendarTidy()   // passed posts with no footage: hers re-dated, Cap's empty slots off
-  return NextResponse.json({ ...(await dailyCampaignCheck()), calendar })
+  const monthly = dailyMonthlyCheck()   // Dec 29: next month drafted a week before one ends (she approves)
+  return NextResponse.json({ monthly, ...(await dailyCampaignCheck()), calendar })
 }
 export async function GET(req: NextRequest) { return run(req) }
 export async function POST(req: NextRequest) { return run(req) }

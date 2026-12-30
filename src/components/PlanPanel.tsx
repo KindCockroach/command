@@ -19,7 +19,7 @@ type Plan = {
   weekly?: { account_id: string; handle: string; channels: Channel[]; posts_per_week: number; per_day: string; batch: string; campaign_balance: string; arc: string; experiments?: { review_id: string; text: string }[]; basis?: string; why?: string | null; invite_share?: number | null }
 }
 type Acct = { id: string; handle: string; platform: string; status: string; mirrors_account_id: string | null }
-type Data = { plans: Plan[]; accounts?: Acct[] }
+type Data = { plans: Plan[]; accounts?: Acct[]; monthly_due?: string[] }
 
 const STATUS_TAG = { approved: ['APPROVED', '#2F7D5B'], declined: ['DECLINED', '#B23A48'], proposed: ['WAITING FOR YOU', '#B7791F'] } as const
 
@@ -129,6 +129,7 @@ export default function PlanPanel() {
   if (!data) return <div style={{ display: 'flex', justifyContent: 'center', padding: 40 }}><Loader2 size={20} className="spin" /></div>
   const monthly = data.plans.filter(p => p.level === 'monthly').sort((a, b) => (a.branch_id === 'joyful_media' ? -1 : 1) - (b.branch_id === 'joyful_media' ? -1 : 1))
   const weekly = data.plans.filter(p => p.level === 'weekly').sort((a, b) => (a.branch_id === 'joyful_media' ? -1 : 1) - (b.branch_id === 'joyful_media' ? -1 : 1))
+  const ended = (p: Plan) => p.period_end < new Date().toLocaleDateString('en-CA', { timeZone: 'America/Chicago' })
   const monthlyApproved = monthly.some(p => p.status === 'approved')
   const weeklyApproved = weekly.some(p => p.status === 'approved')
   const acct = (p: Plan) => (data.accounts ?? []).find(a => a.id === p.weekly?.account_id)
@@ -145,13 +146,13 @@ export default function PlanPanel() {
       <div style={{ margin: '10px 0 18px' }}><PlanCalendar refreshKey={calKey} /></div>
 
       <p style={lbl}>1 · Monthly plan, per branch</p>
-      {!monthly.length && <button style={primary} disabled={!!busy} onClick={() => run('m', { action: 'propose_monthly' }, () => 'Cap drafted both monthly plans.')}>{busy === 'm' ? 'Drafting…' : 'Ask Cap for the monthly plans'}</button>}
+      {(data.monthly_due?.length ?? 0) > 0 && <button style={primary} disabled={!!busy} onClick={() => run('m', { action: 'renew_monthly' }, d => `Cap drafted ${(d.plans as unknown[]).length} monthly plan${(d.plans as unknown[]).length === 1 ? '' : 's'}. Approve below.`)}>{busy === 'm' ? 'Drafting…' : 'Ask Cap for the next monthly plans'}</button>}
       {monthly.map(p => (
         <div key={p.id} style={card}>
           <div style={{ display: 'flex', gap: 8, alignItems: 'baseline', flexWrap: 'wrap' }}>
             <strong style={{ color: 'var(--text)' }}>{NAME[p.branch_id]}</strong>
             <span style={{ fontSize: 12, color: 'var(--text-subtle)' }}>{day(p.period_start)} to {day(p.period_end)}</span>
-            <span style={{ marginLeft: 'auto', fontSize: 11, fontWeight: 800, color: STATUS_TAG[p.status][1] }}>{STATUS_TAG[p.status][0]}</span>
+            <span style={{ marginLeft: 'auto', fontSize: 11, fontWeight: 800, color: ended(p) ? 'var(--text-subtle)' : STATUS_TAG[p.status][1] }}>{ended(p) ? 'ENDED' : STATUS_TAG[p.status][0]}</span>
           </div>
           <p style={{ margin: '6px 0', fontSize: 13, color: 'var(--text)' }}>{p.summary}</p>
           <ul style={{ margin: '0 0 6px', paddingLeft: 18, fontSize: 12.5, color: 'var(--text)' }}>

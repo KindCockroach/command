@@ -553,8 +553,22 @@ export async function dailyCampaignCheck(today = todayCT(), opts: { forceWeekly?
 // ── Part E · the weekly report (one card per branch) ──────────────────────────
 export type CampaignReport = {
   frame: ReturnType<typeof weekFrame>; frame_line: string
-  branches: { branch: BranchId; name: string; lines: string[]; accounts: { account_id: string; handle: string; posts: number; invite_share: number; lean_days: string[]; why: string | null; overridden: boolean; plan_id: string }[]; lesson: string | null }[]
+  branches: { branch: BranchId; name: string; lines: string[]; accounts: { account_id: string; handle: string; posts: number; invite_share: number; lean_days: string[]; why: string | null; overridden: boolean; plan_id: string }[]; lesson: string | null; plan_note: string | null }[]
   goals: GoalScore[]; asks: HerAsk[]; growth: string; resets_paused_until: string | null
+}
+
+/** Dec 29: why a branch shows no goal. A draft waiting for her, or a month that ended, is not "no event". */
+function planNote(db: Db, b: BranchId, today: string): string | null {
+  const all = (db.plans ?? []).filter(p => p.level === 'monthly' && p.branch_id === b && p.monthly)
+  const draft = all.filter(p => p.status === 'proposed' && p.period_end >= today).pop()
+  if (draft) {
+    const next = draft.monthly!.dates.find(d => d.date >= today)
+    return `${next ? `Next: ${eventLabel(b === 'wfh' ? 'podcast_listeners' : 'reset_seats', next.date)}. ` : ''}Cap’s plan for ${fmt(draft.period_start)} to ${fmt(draft.period_end)} is waiting for your yes in Approve.`
+  }
+  const approved = all.filter(p => p.status === 'approved')
+  if (approved.some(p => p.period_end >= today)) return null
+  const end = approved.map(p => p.period_end).sort().pop()
+  return end ? `Cap’s plan ended ${fmt(end)}. Ask him for the next one in Plan.` : null
 }
 
 export function getCampaignReport(today = todayCT()): CampaignReport {
@@ -576,7 +590,7 @@ export function getCampaignReport(today = todayCT()): CampaignReport {
       lead ? `This week ${Math.round(lead.invite_share * lead.posts)} of ${lead.posts} ${lead.handle} posts invite${lead.lean_days.length ? `, mostly ${lead.lean_days.map(wd).join('–')}` : ''}.` : (g.length ? 'No invites this week; Cap steers on Monday or when a goal falls behind.' : ''),
     ].filter(Boolean)
     const l = lessonFor(db, b)
-    return { branch: b, name: b === 'wfh' ? 'WFH · AI Mom podcast' : 'Joyful Media · The Reset', lines, accounts, lesson: l?.text ?? null }
+    return { branch: b, name: b === 'wfh' ? 'WFH · AI Mom podcast' : 'Joyful Media · The Reset', lines, accounts, lesson: l?.text ?? null, plan_note: g.length ? null : planNote(db, b, today) }
   })
   const lastPod = (db.goals ?? []).filter(g => g.metric === 'podcast_listeners' && g.result).sort((a, b) => b.event_date!.localeCompare(a.event_date!))[0]
   const frame = weekFrame(db, today)

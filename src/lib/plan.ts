@@ -133,6 +133,64 @@ export function proposeMonthly(from = todayStr(), branches: BranchId[] = BRANCH_
   return made
 }
 
+// ── Dec 29: monthly plans renew themselves ──────────────────────────────────────
+// The first monthly plans ended Dec 15 and nothing replaced them, so Home said "no event" with a Reset
+// 12 days out. Now Cap drafts the next month a week before one ends (daily, cron/cap-steer). Mandi still
+// approves every monthly plan, and one she declined is not redrafted until she asks.
+const RENEW_AHEAD = 7
+const ctToday = () => new Date(Date.now() - 6 * 3600000).toISOString().slice(0, 10)
+const monthlies = (db: ReturnType<typeof readDb>, b: BranchId) => (db.plans ?? []).filter(p => p.level === 'monthly' && p.branch_id === b && p.status !== 'superseded')
+
+/** Branches whose approved month has ended or ends within a week, with no draft already waiting. */
+export function monthlyDue(today = ctToday(), opts: { asked?: boolean } = {}): { branch: BranchId; from: string }[] {
+  const db = readDb()
+  const out: { branch: BranchId; from: string }[] = []
+  for (const b of BRANCH_IDS) {
+    const all = monthlies(db, b)
+    const end = all.filter(p => p.status === 'approved').map(p => p.period_end).sort().pop() ?? ''
+    if (end && end >= addDays(today, RENEW_AHEAD)) continue
+    if (all.some(p => p.status === 'proposed' && p.period_end >= today)) continue
+    if (!opts.asked && all.some(p => p.status === 'declined' && p.period_end >= today && p.period_end > end)) continue
+    out.push({ branch: b, from: end >= today ? addDays(end, 1) : today })
+  }
+  return out
+}
+
+/** Draft what monthlyDue finds. asked = she pressed the button, so a declined month is drafted again too. */
+export function renewMonthly(today = ctToday(), opts: { asked?: boolean } = {}): Plan[] {
+  const made = monthlyDue(today, opts).flatMap(d => proposeMonthly(d.from, [d.branch]))
+  for (const p of made) logActivity({ type: 'plan', icon: '🗓️', source: 'cap', title: `Cap drafted the ${p.branch_id === 'wfh' ? 'WFH' : 'Joyful Media'} plan for ${fmtDate(p.period_start)} to ${fmtDate(p.period_end)}`, detail: `${p.monthly!.dates.map(d => `${fmtDate(d.date)}: ${d.label}`).join(' · ') || 'No events in it.'} Waiting for your yes in Approve.` })
+  return made
+}
+
+/** When a new approved month is running: the ended one steps aside, and each account's weekly plan carries
+ *  over to it. Same plan ids, so the calendar recognizes the posts it already has and never doubles them. Mutates db. */
+export function settleMonthly(db: ReturnType<typeof readDb>, today = ctToday()): boolean {
+  const now = new Date().toISOString()
+  let changed = false
+  for (const b of BRANCH_IDS) {
+    const approved = monthlies(db, b).filter(p => p.status === 'approved')
+    const cur = approved.filter(p => p.period_start <= today && p.period_end >= today).sort((x, y) => y.period_start.localeCompare(x.period_start))[0]
+    if (!cur) continue
+    for (const old of approved) if (old.period_end < today) { old.status = 'superseded'; old.updated_at = now; changed = true }
+    const weekly = (db.plans ?? []).filter(p => p.level === 'weekly' && p.branch_id === b && p.status === 'approved' && p.weekly)
+    const has = new Set(weekly.filter(p => p.parent_plan_id === cur.id).map(p => p.weekly!.account_id))
+    for (const w of weekly.filter(p => p.parent_plan_id !== cur.id && p.period_end < today).sort((x, y) => y.updated_at.localeCompare(x.updated_at))) {
+      if (has.has(w.weekly!.account_id)) w.status = 'superseded'
+      else { has.add(w.weekly!.account_id); w.parent_plan_id = cur.id; w.period_start = cur.period_start; w.period_end = cur.period_end }
+      changed = true
+    }
+  }
+  return changed
+}
+
+/** Daily: settle first (an approved month may start today), then draft what's running out. */
+export function dailyMonthlyCheck(today = ctToday()): string[] {
+  const db = readDb()
+  if (settleMonthly(db, today)) writeDb(db)
+  return renewMonthly(today).map(p => p.id)
+}
+
 // ── weekly cadence (per account; needs an approved monthly for its branch) ───────
 const cadenceWords = (n: number) => n >= 7 ? '1–2 a day' : n >= 3 ? 'every 2–3 days' : n === 2 ? 'twice a week' : n === 1 ? 'once a week' : 'paused this week'
 
@@ -210,13 +268,15 @@ export function proposeWeekly(): { plans: Plan[]; skipped: string[] } {
   const now = new Date().toISOString()
   db.plans ??= []; db.next_plan_id ??= 1
   const made: Plan[] = [], skipped: string[] = []
+  const t = ctToday(), running = (p: Plan) => p.period_start <= t && p.period_end >= t
   const { factor, basis } = capacityFactor((db.brand_accounts ?? []).filter(a => a.status === 'active' && !a.mirrors_account_id).map(a => ({ id: a.id, handle: a.handle })))
   for (const a of db.brand_accounts ?? []) {
     if (a.status !== 'active') continue
     if (isLongformAccount(a)) { skipped.push(`${a.handle || a.id}: long-form (newsletter/article), written in Story, not planned as social posts`); continue }
     const b = branchOfAccount(a)
     if (!b) { skipped.push(`${a.handle || a.id}: not placed in a branch yet`); continue }
-    const parent = db.plans.filter(p => p.level === 'monthly' && p.branch_id === b && p.status === 'approved').sort((x, y) => y.period_start.localeCompare(x.period_start))[0]
+    const parent = db.plans.filter(p => p.level === 'monthly' && p.branch_id === b && p.status === 'approved')
+      .sort((x, y) => Number(running(y)) - Number(running(x)) || y.period_start.localeCompare(x.period_start))[0]   // the month running now, before one approved early
     if (!parent) { skipped.push(`${a.handle || a.id}: the ${b === 'wfh' ? 'WFH' : 'Joyful Media'} monthly plan isn't approved yet`); continue }
     if (db.plans.some(x => x.level === 'weekly' && x.weekly?.account_id === a.id && x.status === 'approved' && x.parent_plan_id === parent.id)) continue // already approved for this month
     if (a.mirrors_account_id) {
@@ -278,6 +338,7 @@ export function approvePlan(id: string, channels?: { format: string; per_week: n
   const p = (db.plans ?? []).find(x => x.id === id); if (!p || p.status === 'superseded') return null
   if (channels && Array.isArray(channels)) { applyChannels(p, channels); if (p.weekly) p.weekly.mandi_override_week = mondayStr() }
   p.status = 'approved'; p.approved_at = new Date().toISOString(); p.updated_at = p.approved_at
+  if (p.level === 'monthly') settleMonthly(db)
   writeDb(db); return p
 }
 

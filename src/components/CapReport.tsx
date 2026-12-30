@@ -10,7 +10,7 @@ type Acct = { account_id: string; handle: string; posts: number; invite_share: n
 type Goal = { id: number; line: string; target: number; branch: string | null; metric: string; target_by: string | null; event_date: string | null }
 type Report = {
   frame_line: string; growth: string; resets_paused_until: string | null
-  branches: { branch: string; name: string; lines: string[]; accounts: Acct[]; lesson: string | null }[]
+  branches: { branch: string; name: string; lines: string[]; accounts: Acct[]; lesson: string | null; plan_note?: string | null }[]
   goals: Goal[]; asks: Ask[]
 }
 
@@ -60,7 +60,8 @@ export default function CapReport({ compact = false }: { compact?: boolean }) {
         <div key={b.branch} style={box}>
           <p style={{ margin: '0 0 6px', fontSize: 13, fontWeight: 800, color: 'var(--text)' }}>{b.name}</p>
           {b.lines.length ? b.lines.map((l, i) => <p key={i} style={{ margin: '0 0 4px', fontSize: 13.5, color: 'var(--text)', lineHeight: 1.45 }}>{l}</p>)
-            : <p style={{ margin: 0, fontSize: 13, color: 'var(--text-subtle)' }}>No event on the plan in the next five weeks, so nothing to steer toward yet.</p>}
+            : <p style={{ margin: 0, fontSize: 13, color: 'var(--text-subtle)' }}>{b.plan_note ?? 'No event on the plan in the next five weeks, so nothing to steer toward yet.'}</p>}
+          {b.lines.length > 0 && b.plan_note && <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--text-subtle)' }}>{b.plan_note}</p>}
           {b.branch === 'wfh' && b.lines.length > 0 && <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--text-subtle)' }}>{r.growth}</p>}
           {b.lesson && <p style={{ margin: '6px 0 0', fontSize: 12.5, color: 'var(--text-subtle)' }}>📒 Cap’s lesson: {b.lesson}</p>}
           {!compact && b.accounts.filter(a => a.why || a.overridden).map(a => (
