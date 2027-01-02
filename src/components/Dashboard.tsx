@@ -358,7 +358,7 @@ export default function Dashboard(_props: Props) {
         }))}
       </main>
 
-      <footer style={{ padding: '14px 20px', textAlign: 'center' }}>
+      <footer className="rise-page-foot" style={{ padding: '14px 20px', textAlign: 'center' }}>
         <p style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-muted)' }}>
           RISE Station · <span style={{ color: 'var(--act)', fontWeight: 600 }}>she said she would and so she did</span>
         </p>

@@ -506,7 +506,7 @@ button:active:not(:disabled) { transform: translateY(1px) scale(0.99); }
   .rise-app .rp-banner { padding: 12px 16px !important; border-radius: 14px !important; }
   .rise-app .rp-banner h1 { font-size: var(--fs-lg); }
   .rise-app .rp-banner p { display: none; }
-  .rise-app footer { display: none; }
+  .rise-app .rise-page-foot { display: none; }   /* only the page's own footer: a bare "footer" also hid the Approve buttons on Cap's plans */
   .rp-bottom { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 45; padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
     background: color-mix(in srgb, var(--surface) 97%, transparent); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
     box-shadow: 0 -6px 24px rgba(20,16,47,0.14), inset 0 1px 0 var(--border); }

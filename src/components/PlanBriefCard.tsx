@@ -35,6 +35,9 @@ export default function PlanBriefCard({ b, children, folded = false }: { b: Plan
         </div>
       </header>
 
+      {/* Jan 2: a plan that needs her yes has its buttons right under the goal, not below the whole plan. */}
+      {children && waiting && <div className="pb-foot pb-foot-top">{children}</div>}
+
       {folded && <button type="button" className="pb-fold" aria-expanded={open} onClick={() => setOpen(o => !o)}>{open ? 'Hide the plan' : 'See the whole plan'} <ChevronDown size={18} style={{ transform: open ? 'rotate(180deg)' : 'none' }} /></button>}
       {open && (
         <div className="pb-body">
@@ -91,7 +94,7 @@ export default function PlanBriefCard({ b, children, folded = false }: { b: Plan
           {b.not_doing.length > 0 && <p className="pb-not"><b>Paused this month:</b> {b.not_doing.join(' · ')}</p>}
         </div>
       )}
-      {children && <footer className="pb-foot">{children}</footer>}
+      {children && !waiting && <div className="pb-foot">{children}</div>}
     </article>
   )
 }
@@ -147,6 +150,7 @@ const css = `
 .pb-accts em{font-style:normal;font-weight:600;color:var(--link)}
 .pb-not{font-size:14px;line-height:1.5}
 .pb-foot{border-top:1px solid var(--border);padding:14px 22px;display:flex;flex-direction:column;gap:8px;font-size:14px}
+.pb-foot-top{border-top:0;border-bottom:1px solid var(--border)}
 @container (min-width:1000px){.pb-weeks{grid-template-columns:repeat(auto-fit,minmax(215px,1fr))}}
 @container (max-width:520px){.pb-weeks{grid-template-columns:minmax(0,1fr)}.pb-top,.pb-body,.pb-foot{padding-left:16px;padding-right:16px}.pb-top h3{font-size:20px}.pb-ph{display:none}}
 `
