@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse, after } from 'next/server'
 import { deskPost, declinePost, assessDecline, improvePost } from '@/lib/approveDesk'
 import { runHandoff } from '@/lib/agentRun'
+import { isDiskFull } from '@/lib/dbFiles'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 300
@@ -19,7 +20,11 @@ export async function POST(req: NextRequest) {
   const id = Number(b?.id), note = typeof b?.note === 'string' ? b.note : ''
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 })
   if (b?.action === 'decline') {
-    const r = declinePost(id, note)
+    let r: ReturnType<typeof declinePost>
+    try { r = declinePost(id, note) } catch (e) {
+      console.error('[approve-desk] decline failed', e)
+      return NextResponse.json({ error: isDiskFull(e) ? 'RISE’s storage is full, so this didn’t save. It needs space cleared before anything else will save.' : 'That didn’t save. Try again.' }, { status: 500 })
+    }
     if ('error' in r) return NextResponse.json(r, { status: 400 })
     after(async () => {
       if (r.assessment_id) await assessDecline(id, r.assessment_id, note.trim()).catch(() => null)   // her words are already saved

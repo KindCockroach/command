@@ -23,6 +23,7 @@ import { getSkills, noSkill } from './skills'
 import { spendStatus } from './spendCap'
 import { unpricedModels } from './usage'
 
+import { BACKUP_RE } from './dbFiles'
 const DB_PATH = process.env.DB_PATH ?? path.join(process.cwd(), 'data', 'db.json')
 const DAY = 86400000
 const todayCT = () => new Date(Date.now() - 6 * 3600000).toISOString().slice(0, 10)
@@ -220,7 +221,11 @@ const direction: Check = async ({ db, today, full }, f, ok) => {
     if (mb > 25) f.push({ key: 'store:db-size', area: 'store', level: 'build', title: `db.json is ${mb.toFixed(1)} MB`, fix: 'Needs a build session: move activity, sends and usage history out of the one-file database.' })
     else ok.push(`db.json is ${mb.toFixed(1)} MB`)
     const dir = path.dirname(DB_PATH)
-    const backups = fs.readdirSync(dir).filter(n => /^db\.backup\..*\.json$/.test(n)).map(n => ({ n, t: fs.statSync(path.join(dir, n)).mtimeMs })).sort((a, b) => b.t - a.t)
+    const disk = fs.statfsSync(dir), used = 1 - disk.bavail / disk.blocks
+    const room = `${Math.round(disk.bavail * disk.bsize / 1e6)} MB free`
+    if (used > 0.8) f.push({ key: 'store:disk', area: 'store', level: 'needs_you', title: `RISE’s storage is ${Math.round(used * 100)}% full (${room})`, fix: 'Saves stop working when it fills. Needs a build session to clear space, or a bigger volume in Railway.' })
+    else ok.push(`Storage has ${room}`)
+    const backups = fs.readdirSync(dir).filter(n => BACKUP_RE.test(n)).map(n => ({ n, t: fs.statSync(path.join(dir, n)).mtimeMs })).sort((a, b) => b.t - a.t)
     if (!backups.length) f.push({ key: 'store:backup', area: 'store', level: 'fyi', title: 'No database backup next to db.json yet', fix: 'One is made automatically before every migration or import; nothing to do now.' })
     else ok.push(`Newest backup: ${backups[0].n} (${days(Date.now() - backups[0].t)} days old)`)
   } catch (e) { f.push({ key: 'store:db', area: 'store', level: 'build', title: `Couldn’t read db.json (${e instanceof Error ? e.message : 'error'})`, fix: 'Needs a build session: check DB_PATH and the volume.' }) }

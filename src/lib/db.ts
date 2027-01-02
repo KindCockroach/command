@@ -6,6 +6,7 @@ import { tagCharacters, setCardCharacters } from './characters'
 import { normPlatform } from './platformName'
 
 // DB_PATH env var lets Railway Volume override the default local path
+import { writeWhole, writeBackup } from './dbFiles'
 const DB_PATH = process.env.DB_PATH ?? path.join(process.cwd(), 'data', 'db.json')
 const DB_DIR = path.dirname(DB_PATH)
 
@@ -1478,38 +1479,38 @@ export function readDb(): Db {
   ensureDir()
   if (!fs.existsSync(DB_PATH)) {
     const db = defaultDb()
-    fs.writeFileSync(DB_PATH, JSON.stringify(db, null, 2))
+    writeWhole(DB_PATH, JSON.stringify(db, null, 2))
     return db
   }
   const db = JSON.parse(fs.readFileSync(DB_PATH, 'utf-8')) as Db
   // Migrate: add waitlist store if missing (Journal landing-page signups)
   if (!db.waitlist) {
     db.waitlist = []
-    fs.writeFileSync(DB_PATH, JSON.stringify(db, null, 2))
+    writeWhole(DB_PATH, JSON.stringify(db, null, 2))
   }
   // Migrate: add brand_accounts if missing
   if (!db.brand_accounts || db.brand_accounts.length === 0) {
     db.brand_accounts = defaultDb().brand_accounts
-    fs.writeFileSync(DB_PATH, JSON.stringify(db, null, 2))
+    writeWhole(DB_PATH, JSON.stringify(db, null, 2))
   }
   // Migrate: seed notes if missing
   if (!db.notes || db.notes.length === 0) {
     db.notes = defaultDb().notes
-    fs.writeFileSync(DB_PATH, JSON.stringify(db, null, 2))
+    writeWhole(DB_PATH, JSON.stringify(db, null, 2))
   } else {
     const noteTitles = db.notes.map(n => n.title)
     const missing = defaultDb().notes.filter(n => !noteTitles.includes(n.title))
     if (missing.length > 0) {
       const maxId = Math.max(...db.notes.map(n => n.id), 0)
       missing.forEach((n, i) => db.notes.push({ ...n, id: maxId + i + 1 }))
-      fs.writeFileSync(DB_PATH, JSON.stringify(db, null, 2))
+      writeWhole(DB_PATH, JSON.stringify(db, null, 2))
     }
   }
   // Migrate: add RISE Lite project if missing
   if (db.projects && !db.projects.find(p => p.name === 'RISE Lite')) {
     const def = defaultDb()
     const riseLite = def.projects.find(p => p.name === 'RISE Lite')
-    if (riseLite) { db.projects.push({ ...riseLite, id: Math.max(...db.projects.map(p => p.id), 0) + 1 }); fs.writeFileSync(DB_PATH, JSON.stringify(db, null, 2)) }
+    if (riseLite) { db.projects.push({ ...riseLite, id: Math.max(...db.projects.map(p => p.id), 0) + 1 }); writeWhole(DB_PATH, JSON.stringify(db, null, 2)) }
   }
   // Repair: de-duplicate colliding project ids (a seed counter bug gave user
   // projects the same id as a seeded one, so React hid one behind the other).
@@ -1523,23 +1524,23 @@ export function readDb(): Db {
     }
     const wantNext = maxId + 1
     if (changed || (db.next_project_id ?? 0) <= maxId) { db.next_project_id = wantNext; changed = true }
-    if (changed) fs.writeFileSync(DB_PATH, JSON.stringify(db, null, 2))
+    if (changed) writeWhole(DB_PATH, JSON.stringify(db, null, 2))
   }
   // Migrate: seed avatars if missing
   if (!db.avatars || db.avatars.length === 0) {
     db.avatars = defaultDb().avatars
-    fs.writeFileSync(DB_PATH, JSON.stringify(db, null, 2))
+    writeWhole(DB_PATH, JSON.stringify(db, null, 2))
   }
   // Migrate: add project_id to content pieces if missing
   if (db.content && db.content.some(c => !('project_id' in c))) {
     db.content = db.content.map(c => ({ project_id: null, ...c }))
-    fs.writeFileSync(DB_PATH, JSON.stringify(db, null, 2))
+    writeWhole(DB_PATH, JSON.stringify(db, null, 2))
   }
   // Migrate: add goals + watch_accounts
   if (!db.goals) {
     db.goals = defaultDb().goals
     db.next_goal_id = defaultDb().next_goal_id
-    fs.writeFileSync(DB_PATH, JSON.stringify(db, null, 2))
+    writeWhole(DB_PATH, JSON.stringify(db, null, 2))
   }
   // 2026-11-11: Mandi's tangible DAILY posting cadence, as standing goals. She
   // copy/pastes every naptime until there's capital/traction for automation, so
@@ -1563,21 +1564,21 @@ export function readDb(): Db {
       db.goals.push({ id: ++maxId, title: 'The Wellspring membership (2027)', account_id: null, target_per_week: 0, deadline: '2027-12-31', notes: 'PAUSED — 2027 build. RISE-native membership (Reset + community wall), Stripe→webhook→member label. Not this quarter; the weekly Reset engine earns the right to it first.', active: true, signup_tag: null, signup_target: null, signups_manual: null, created_at: cadenceNow, updated_at: cadenceNow })
       goalsChanged = true
     }
-    if (goalsChanged) { db.next_goal_id = maxId + 1; fs.writeFileSync(DB_PATH, JSON.stringify(db, null, 2)) }
+    if (goalsChanged) { db.next_goal_id = maxId + 1; writeWhole(DB_PATH, JSON.stringify(db, null, 2)) }
   }
   if (!db.watch_accounts) {
     db.watch_accounts = []
     db.next_watch_id = 1
-    fs.writeFileSync(DB_PATH, JSON.stringify(db, null, 2))
+    writeWhole(DB_PATH, JSON.stringify(db, null, 2))
   }
   if (!db.events) {
     db.events = []
     db.next_event_id = 1
-    fs.writeFileSync(DB_PATH, JSON.stringify(db, null, 2))
+    writeWhole(DB_PATH, JSON.stringify(db, null, 2))
   }
   if (!db.audiences) {
     db.audiences = []
-    fs.writeFileSync(DB_PATH, JSON.stringify(db, null, 2))
+    writeWhole(DB_PATH, JSON.stringify(db, null, 2))
   }
   // Migrate: backfill account_id from "Account: @handle" in notes / account tag
   if (db.content && db.content.some(c => !('account_id' in c))) {
@@ -1592,7 +1593,7 @@ export function readDb(): Db {
       }
       return { ...c, account_id, ghl_post_id: null, scheduled_at: null }
     })
-    fs.writeFileSync(DB_PATH, JSON.stringify(db, null, 2))
+    writeWhole(DB_PATH, JSON.stringify(db, null, 2))
   }
   // Migrate (2026-07-03): AI Mom at Work pivots to faceless content + RISE (off Room30)
   if (db.brand_accounts) {
@@ -1605,7 +1606,7 @@ export function readDb(): Db {
       amw.offer = 'Faceless content systems → RISE Lite (coming)'
       amw.offer_price = 'TBD'
       amw.notes = 'Pivoted off Room30 2026-07-03. Still rebuilding value ratio — give > ask. Room30 sales now live on the Sage account.'
-      fs.writeFileSync(DB_PATH, JSON.stringify(db, null, 2))
+      writeWhole(DB_PATH, JSON.stringify(db, null, 2))
     }
     // Migrate: Sage account for Room30 sales — restriction-safe by design
     if (!db.brand_accounts.find(a => a.id === 'sage')) {
@@ -1636,7 +1637,7 @@ export function readDb(): Db {
         offer: 'Room30.ai membership (affiliate)', offer_price: '$10/day',
         notes: 'RESTRICTION SAFETY — NON-NEGOTIABLE: never put links in captions or on-screen text. CTA is always "Comment SAGE" (keyword only). Give:ask ratio at least 4:1. No income claims, no "DM me now" pressure, no engagement bait, no follow-for-follow language. Calm > salesy, always.',
       })
-      fs.writeFileSync(DB_PATH, JSON.stringify(db, null, 2))
+      writeWhole(DB_PATH, JSON.stringify(db, null, 2))
     }
   }
   // Migrate: Sage avatar gets her 10 launch hooks + Room30 mission
@@ -1657,13 +1658,13 @@ export function readDb(): Db {
       ]
       sage.systemPrompt += '\nYou now sell Room30.ai (affiliate) through calm value-first content.\nRESTRICTION SAFETY: never mention or show links in captions or on-screen text. CTA is always "Comment SAGE". No income claims, no pressure tactics, no engagement bait.'
       sage.ctaTemplate = 'Comment SAGE and I\'ll send you the system.'
-      fs.writeFileSync(DB_PATH, JSON.stringify(db, null, 2))
+      writeWhole(DB_PATH, JSON.stringify(db, null, 2))
     }
     // Migrate: Sage's HeyGen photo + ElevenLabs voice (entered by Mandi 2026-07-03)
     if (sage && !sage.heygen_photo_id) {
       sage.heygen_photo_id = '477c97620c044af382c1a42ed11e5eb9'
       sage.elevenlabs_voice_id = 'cAaon0ZLFDZ56KlQB3Dn'
-      fs.writeFileSync(DB_PATH, JSON.stringify(db, null, 2))
+      writeWhole(DB_PATH, JSON.stringify(db, null, 2))
     }
   }
   // Migrate (2026-07-04): AI Mom Podcast content boundary — keep it clean
@@ -1672,19 +1673,19 @@ export function readDb(): Db {
     if (pod && !(pod.notes ?? '').includes('CONTENT BOUNDARY')) {
       pod.notes = 'CONTENT BOUNDARY (non-negotiable): AI Mom Podcast is AI for CONCERNED moms — a show on HOW to think, not WHAT to think, about AI. NEVER productivity-guru or "AI for regular moms" framing; never "make AI simple / use AI without the overwhelm." Teach discernment and attention — never adoption, never fear. No sales asks — pure give.'
       pod.topic = 'How to think — not what to think — about AI. For concerned moms.'
-      fs.writeFileSync(DB_PATH, JSON.stringify(db, null, 2))
+      writeWhole(DB_PATH, JSON.stringify(db, null, 2))
     }
     // Migrate (2026-07-06): AI Mom Podcast creative constitution — Attention is the real brand
     if (pod && !(pod.notes ?? '').includes('ATTENTION')) {
       pod.notes = (pod.notes ?? '') + ' CONSTITUTION: This is NOT a podcast about AI — it is about becoming better WITNESSES in the age of AI. The real brand is ATTENTION. Never teach AI for AI\'s sake; always reveal something about PEOPLE. Arc: begin with what they think they\'re here for (jobs/school/prompts/fear) → reveal what they\'re actually here for (attention/wonder/presence/discernment/humanity) → end with ONE unforgettable revelation, not advice. Voice: a wise friend, a philosopher doing laundry, a woman changing her mind in public — never an expert or futurist. Humor from big ideas colliding with ordinary motherhood. Signature endings (sparingly): "Let\'s plug in and stay human." / "Bring the people who knew you were weird before AI." Final rule: don\'t predict the future — help people become humans who can meet it.'
       pod.mission = 'Help people become better witnesses in the age of AI. Attention is the product.'
-      fs.writeFileSync(DB_PATH, JSON.stringify(db, null, 2))
+      writeWhole(DB_PATH, JSON.stringify(db, null, 2))
     }
   }
   // Migrate: update Room30 project description if still old
   if (db.projects) {
     const r30 = db.projects.find(p => p.name === 'Room30.ai Launch')
-    if (r30) { r30.name = 'Room30.ai Affiliate Push'; r30.description = 'Primary $30k revenue driver. Portugal retreat = $10k per referral. Need 3 referrals by Aug 3.'; r30.priority = 'urgent'; fs.writeFileSync(DB_PATH, JSON.stringify(db, null, 2)) }
+    if (r30) { r30.name = 'Room30.ai Affiliate Push'; r30.description = 'Primary $30k revenue driver. Portugal retreat = $10k per referral. Need 3 referrals by Aug 3.'; r30.priority = 'urgent'; writeWhole(DB_PATH, JSON.stringify(db, null, 2)) }
   }
   return db
 }
@@ -1750,7 +1751,7 @@ export function scheduleOf(c: ContentPiece): string | null {
 export function writeDb(db: Db) {
   syncCardCaptions(db)
   ensureDir()
-  fs.writeFileSync(DB_PATH, JSON.stringify(db, null, 2))
+  writeWhole(DB_PATH, JSON.stringify(db, null, 2))
 }
 
 // --- Waitlist (landing-page email capture) ---
@@ -3431,19 +3432,14 @@ export function deleteSavedHeadline(id: number): boolean {
 // then rewrites every `account_id` reference across ALL collections in a single
 // pass (map lookup → collision-safe even when an id is both a source and a target).
 // Copies the live db.json next to itself before any data migration. Returns the backup path.
-export function backupDb(label: string): string {
-  const db = readDb()
-  const ts = new Date().toISOString().replace(/[:.]/g, '-')
-  const backup = path.join(DB_DIR, `db.backup.${label}.${ts}.json`)
-  fs.writeFileSync(backup, JSON.stringify(db, null, 2))
-  return backup
+// Gzipped (lib/dbFiles.ts). oncePerDay is for everyday taps (Decline, Posted) that keep the card anyway.
+export function backupDb(label: string, opts: { oncePerDay?: boolean } = {}): string {
+  return writeBackup(DB_DIR, label, JSON.stringify(readDb(), null, 2), opts)
 }
 
 export function remapAccountIds(map: Record<string, string>): { backup: string; counts: Record<string, number> } {
   const db = readDb()
-  const ts = new Date().toISOString().replace(/[:.]/g, '-')
-  const backup = path.join(DB_DIR, `db.backup.${ts}.json`)
-  fs.writeFileSync(backup, JSON.stringify(db, null, 2))
+  const backup = writeBackup(DB_DIR, 'remap-accounts', JSON.stringify(db, null, 2))
 
   const counts: Record<string, number> = {}
   const bump = (k: string) => { counts[k] = (counts[k] ?? 0) + 1 }

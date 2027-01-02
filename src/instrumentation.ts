@@ -28,6 +28,13 @@ export async function register() {
   if (scheduled) return
   scheduled = true
 
+  // Shrink any plain database backups before the first request, so there is always room to save.
+  try {
+    const [{ compactBackups }, path] = [await import('./lib/dbFiles'), await import('path')]
+    const r = compactBackups(path.dirname(process.env.DB_PATH ?? path.join(process.cwd(), 'data', 'db.json')))
+    if (r.done) console.log(`[backups] compressed ${r.done}, freed ${Math.round(r.saved / 1e6)} MB`)
+  } catch (e) { console.error('[backups] compress failed', e) }
+
   const runDaily = () => {
     const now = new Date()
     const next = new Date(now)

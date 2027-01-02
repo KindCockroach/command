@@ -22,7 +22,7 @@ export function declineFromDeck(id: number, reason?: string, where = 'on Content
   const db = readDb()
   const c = db.content.find(x => x.id === id)
   if (!c) return { error: 'That card isn’t in RISE any more.' }
-  backupDb('contentday-decline')
+  backupDb('contentday-decline', { oncePerDay: true })
   const today = todayCT()
   const freed = (db.calendar_items ?? []).filter(i => i.content_id === id && i.date >= today).map(i => i.date)
   db.calendar_items = (db.calendar_items ?? []).filter(i => !(i.content_id === id && i.date >= today))
@@ -43,7 +43,7 @@ export function markPostedFromDeck(id: number, url?: string): { ok: true; platfo
   const c = db.content.find(x => x.id === id)
   if (!c) return { error: 'That card isn’t in RISE any more.' }
   if (c.status === 'published') return { error: 'It’s already marked posted.' }
-  backupDb('contentday-posted')
+  backupDb('contentday-posted', { oncePerDay: true })
   const now = new Date().toISOString()
   const acct = (db.brand_accounts ?? []).find(a => a.id === c.account_id)
   const plats = ownPlatforms(db, c, acct)
