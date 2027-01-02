@@ -1,5 +1,5 @@
 'use client'
-import { useState, type ReactNode } from 'react'
+import { Fragment, useState, type ReactNode } from 'react'
 import { ChevronDown, User, Compass, TriangleAlert, ChartNoAxesColumn, LifeBuoy } from 'lucide-react'
 import type { PlanBrief } from '@/lib/planBrief'
 import { STAGE, STAGE_ORDER, StageTile, StageBar, EVENT, MOMENT, BRANCH_LOOK } from './stageMeta'
@@ -45,24 +45,25 @@ export default function PlanBriefCard({ b, children, folded = false }: { b: Plan
 
           <h4>Week by week</h4>
           <div className="pb-weeks">
-            {b.weeks.map(w => (
-              <button type="button" key={w.from} className={`pb-week${week === w.from ? ' on' : ''}`} aria-expanded={week === w.from} onClick={() => setWeek(x => x === w.from ? null : w.from)}>
+            {/* Jan 2: a week's posts open right under that week (they used to open below every week, off a phone's screen). */}
+            {b.weeks.map(w => (<Fragment key={w.from}>
+              <button type="button" className={`pb-week${week === w.from ? ' on' : ''}`} aria-expanded={w.total ? week === w.from : undefined} onClick={() => setWeek(x => x === w.from ? null : w.from)}>
                 <span className="pb-wr">{range(w.from, w.to)}{w.now && <em>Now</em>}</span>
                 {w.event && <span className="pb-wev" style={{ background: ev.bg }}>{ev.emoji} {f(w.event.date, { weekday: 'short', month: 'short', day: 'numeric' })}</span>}
                 <b>{w.title}</b>
                 <span className="pb-focus">{w.focus}</span>
                 <span className="pb-ask"><b>We ask her to:</b> {w.ask}</span>
                 <span className="pb-bar"><StageBar stages={w.stages} total={w.total} />
-                  <span>{w.total ? <><b>{w.stages.ready + w.stages.scheduled + w.stages.posted} of {w.total}</b> posts made</> : <b>No posts planned yet</b>}{w.total > 0 && <ChevronDown size={16} style={{ transform: week === w.from ? 'rotate(180deg)' : 'none' }} />}</span></span>
+                  <span>{w.total ? <><b>{w.stages.ready + w.stages.scheduled + w.stages.posted} of {w.total}</b> posts made · {week === w.from ? 'hide' : 'see'} them</> : <b>No posts planned yet</b>}{w.total > 0 && <ChevronDown size={16} style={{ transform: week === w.from ? 'rotate(180deg)' : 'none' }} />}</span></span>
               </button>
-            ))}
-          </div>
-          {b.weeks.filter(w => w.from === week && w.total).map(w => (
-            <div key={w.from} className="pb-posts">
+              {week === w.from && w.total > 0 && (
+            <div className="pb-posts">
               <div className="pb-key">{STAGE_ORDER.filter(k => w.stages[k]).map(k => <span key={k}><StageTile stage={k} size={22} /> {w.stages[k]} {STAGE[k].label.toLowerCase()}</span>)}</div>
               <ul>{w.posts.map(p => <li key={p.id}><StageTile stage={p.stage} size={22} /><span className="pb-pd">{f(p.date, { weekday: 'short', day: 'numeric' })}</span><span className="pb-pt">{p.invite && '💌 '}{p.title}</span><span className="pb-ph">{p.handle}</span></li>)}</ul>
             </div>
-          ))}
+              )}
+            </Fragment>))}
+          </div>
 
           <h4>Dates to plan around</h4>
           <div className="pb-accts">
@@ -118,7 +119,7 @@ const css = `
 .pb-body{padding:20px 22px;display:flex;flex-direction:column;gap:12px}
 .pb-idea{font-size:16px;line-height:1.5;max-width:68ch}
 .pb h4{font-size:16px;font-weight:600;display:flex;align-items:center;gap:7px;margin-top:8px}
-.pb-weeks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.pb-weeks{display:grid;grid-auto-flow:row dense;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .pb-week{all:unset;box-sizing:border-box;cursor:pointer;display:flex;flex-direction:column;align-items:flex-start;gap:8px;background:var(--bg);border:1px solid var(--border);border-radius:14px;padding:14px;font-size:14px;line-height:1.45;transition:border-color .15s}
 .pb-week:hover,.pb-week.on{border-color:var(--act)}
 .pb-wr{font-weight:600;color:var(--text-muted);display:flex;gap:8px;align-items:center}
@@ -130,7 +131,7 @@ const css = `
 .pb-bar{margin-top:auto;padding-top:6px;width:100%;display:flex;flex-direction:column;gap:6px}
 .pb-bar>span:last-child{display:flex;align-items:center;gap:4px}
 .pb-bar svg{margin-left:auto}
-.pb-posts{border:1px solid var(--border);border-radius:14px;padding:12px 14px}
+.pb-posts{grid-column:1/-1;min-width:0;border:1px solid var(--border);border-radius:14px;padding:12px 14px}
 .pb-key{display:flex;gap:8px 16px;flex-wrap:wrap;font-size:14px;font-weight:600;margin-bottom:8px}
 .pb-key span{display:inline-flex;align-items:center;gap:6px}
 .pb ul{list-style:disc;padding-left:20px;font-size:15px;line-height:1.5;display:flex;flex-direction:column;gap:5px}
@@ -152,5 +153,5 @@ const css = `
 .pb-foot{border-top:1px solid var(--border);padding:14px 22px;display:flex;flex-direction:column;gap:8px;font-size:14px}
 .pb-foot-top{border-top:0;border-bottom:1px solid var(--border)}
 @container (min-width:1000px){.pb-weeks{grid-template-columns:repeat(auto-fit,minmax(215px,1fr))}}
-@container (max-width:520px){.pb-weeks{grid-template-columns:minmax(0,1fr)}.pb-top,.pb-body,.pb-foot{padding-left:16px;padding-right:16px}.pb-top h3{font-size:20px}.pb-ph{display:none}}
+@container (max-width:520px){.pb-weeks{grid-template-columns:minmax(0,1fr)}.pb-top,.pb-body,.pb-foot{padding-left:16px;padding-right:16px}.pb-top h3{font-size:20px}.pb-ph{display:none}.pb-pt{white-space:normal;overflow-wrap:anywhere}.pb .pb-posts ul{max-height:none}}
 `
