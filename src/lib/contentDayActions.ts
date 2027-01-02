@@ -9,7 +9,7 @@
 // - Move to bottom (Dec 14): not ready to make it, so it goes last and gets a later date (lib/notReady.ts).
 //   She never picks the date here; RISE does.
 import { readDb, writeDb, updateContent, backupDb, logActivity, type Handoff } from './db'
-import { ownPlatforms } from './cardMedia'
+import { isNative, ownPlatforms } from './cardMedia'
 import { openHandoff, startAttempt, completeHandoff, failHandoff } from './handoffs'
 import { fableText } from './fable'
 import { craftFor } from './craft'
@@ -46,7 +46,7 @@ export function markPostedFromDeck(id: number, url?: string): { ok: true; platfo
   backupDb('contentday-posted', { oncePerDay: true })
   const now = new Date().toISOString()
   const acct = (db.brand_accounts ?? []).find(a => a.id === c.account_id)
-  const plats = ownPlatforms(db, c, acct)
+  const plats = ownPlatforms(db, c, acct).filter(p => !isNative(c, p))   // she marks Facebook, TikTok and YouTube herself
   c.platform_posts ??= []
   for (const name of plats) {
     let pp = c.platform_posts.find(p => p.platform === name)

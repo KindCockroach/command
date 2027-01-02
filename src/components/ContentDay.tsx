@@ -622,7 +622,7 @@ export default function ContentDay() {
         {p.hook && <div><p style={label}>Hook (say this first)</p><p style={{ fontSize: '16px', fontWeight: 800 }}>{p.hook}</p></div>}
         {p.onscreen_text && <div><p style={label}>On-screen</p><p style={{ fontSize: '16px', fontWeight: 800 }}>{p.onscreen_text}</p></div>}
         <MusicLine p={p} onSaved={r => setPosts(ps => ps.map(x => x.id === p.id ? r : x))} />
-        {(p.hashtags ?? '').trim() && <p style={{ fontSize: '13px', color: 'var(--purple)' }}>{p.hashtags}</p>}
+        {(p.hashtags ?? '').trim() && !/#\w/.test(p.description ?? '') && <p style={{ fontSize: '13px', color: 'var(--purple)' }}>{p.hashtags}</p>}
         <div>
           <p style={label}>Characters</p>
           <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center', marginTop: '5px' }}>

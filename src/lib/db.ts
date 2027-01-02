@@ -178,6 +178,7 @@ export type PlatformPost = {
   // `ed` because before Nov 22 Ed was the checker. INTENTIONAL REVERSAL: Ed and Pod now WRITE and
   // Cap REVIEWS (confirms + schedules, or sends back). Don't "fix" this back.
   ed?: EdVerdict | null
+  native?: boolean                  // Jan 2: she posts this one by hand with its own caption (lib/nativeCaptions.ts); never holds up the card's own status
   prefilm?: boolean                 // written from the plan before filming; the writer refreshes it once footage lands
   updated_at: string
 }

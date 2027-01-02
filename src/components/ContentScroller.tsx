@@ -1,4 +1,5 @@
 'use client'
+import { withHashtags } from '@/lib/hashtags'
 import { useState, useEffect, useCallback } from 'react'
 import { openInAccount } from '@/lib/openCard'
 import { X, ChevronLeft, ChevronRight, CheckCircle2, Copy, RefreshCw, ExternalLink, ArrowRight, Trash2, Download, Pause, FolderPlus, Eye, ThumbsDown } from 'lucide-react'
@@ -156,7 +157,7 @@ export default function ContentScroller({ status, label, onClose }: { status: st
 
   const copyAll = () => {
     if (!p) return
-    navigator.clipboard.writeText([p.description, p.hashtags].filter(Boolean).join('\n\n'))
+    navigator.clipboard.writeText(withHashtags(p.description ?? '', p.hashtags ?? '', 5, p.account_id))
     setCopied(true); setTimeout(() => setCopied(false), 1500)
   }
 
@@ -213,7 +214,7 @@ export default function ContentScroller({ status, label, onClose }: { status: st
                 <p style={{ fontSize: '9px', fontWeight: 800, textTransform: 'uppercase', color: 'var(--text-subtle)', marginBottom: '3px' }}>Caption / body</p>
                 <p style={{ fontSize: '13px', color: 'var(--text-muted)', lineHeight: 1.65, whiteSpace: 'pre-wrap' }}>{p.description}</p>
               </div>
-              {p.hashtags && <p style={{ fontSize: '10px', color: acct?.color ?? 'var(--purple)', lineHeight: 1.5, wordBreak: 'break-word' }}>{p.hashtags}</p>}
+              {p.hashtags && !/#\w/.test(p.description ?? '') && <p style={{ fontSize: '10px', color: acct?.color ?? 'var(--purple)', lineHeight: 1.5, wordBreak: 'break-word' }}>{p.hashtags}</p>}
             </div>
           )}
         </div>

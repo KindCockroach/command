@@ -48,12 +48,16 @@ export function mirrorsOf(db: ReturnType<typeof readDb>, accountId: string | nul
   return (db.brand_accounts ?? []).filter(a => a.mirrors_account_id === accountId).map(a => ({ id: a.id, handle: a.handle, platform: normPlatform(a.platform), brand_name: a.brand_name }))
 }
 
+// Jan 2: a platform she posts to by hand with its own caption (platform_posts[].native).
+export const isNative = (c: ContentPiece, platform: string) => !!(c.platform_posts ?? []).find(p => p.platform === platform)?.native
+
 // The platforms this card posts to itself: a platform a mirrored account reposts
-// automatically is never one more caption to write or one more "Posted" to wait for.
+// automatically is never one more caption to write or one more "Posted" to wait for,
+// unless she gave it a native caption on this card.
 export function ownPlatforms(db: ReturnType<typeof readDb>, c: ContentPiece, acct?: BrandAccount | null): string[] {
   const own = acct ? normPlatform(acct.platform) : ''
   const mirrored = new Set(mirrorsOf(db, c.account_id).map(m => m.platform).filter(p => p !== own))
-  return cardPlatforms(c, acct).filter(p => !mirrored.has(p))
+  return cardPlatforms(c, acct).filter(p => !mirrored.has(p) || isNative(c, p))
 }
 
 export function missingFor(c: ContentPiece): HandoffMissing[] {
@@ -86,7 +90,7 @@ export function cardMediaView(id: number) {
     footage_at: c.footage_at ?? null,
     platforms: ownPlatforms(db, c, acct),
     platform_posts: c.platform_posts ?? [],
-    mirrors: mirrorsOf(db, c.account_id),
+    mirrors: mirrorsOf(db, c.account_id).filter(m => !isNative(c, m.platform)),
     handoff: handoff ? { ...handoff, missing: handoff.status === 'open' ? missingFor(c) : (handoff.missing ?? []) } : null,
     cover_note: c.cover_note ?? null,
     // Dec 9: b-roll and carousels say nothing on camera; an old ask for 'what you say' doesn't apply.
@@ -209,7 +213,7 @@ export function closeHandoff(id: string, by = 'cap'): Handoff | null {
 
 // ── per-platform caption + status ──
 const STATUSES: PlatformPostStatus[] = ['draft', 'scheduled', 'posted']
-export function setPlatformPost(id: number, platform: string, patch: Partial<Pick<PlatformPost, 'caption' | 'status' | 'scheduled_at' | 'posted_url' | 'ed'>>, by: 'cap' | 'ed' | 'pod' | 'mandi' = 'mandi') {
+export function setPlatformPost(id: number, platform: string, patch: Partial<Pick<PlatformPost, 'caption' | 'status' | 'scheduled_at' | 'posted_url' | 'ed' | 'native'>>, by: 'cap' | 'ed' | 'pod' | 'mandi' = 'mandi') {
   const name = normPlatform(platform)
   if (!name) return { error: 'Which platform?' }
   if (patch.status && !STATUSES.includes(patch.status)) return { error: 'Status is Draft, Scheduled or Posted.' }
@@ -220,6 +224,11 @@ export function setPlatformPost(id: number, platform: string, patch: Partial<Pic
   c.platform_posts ??= []
   let pp = c.platform_posts.find(p => p.platform === name)
   const now = nowIso()
+  const own = normPlatform(acct?.platform ?? '')
+  if (patch.native && name !== own && (!pp || mirrorsOf(db, c.account_id).some(m => m.platform === name))) {
+    if (!pp) { pp = { platform: name, caption: '', status: 'draft', updated_at: now }; c.platform_posts.push(pp) }
+    pp.native = true
+  }
   if (!pp) { pp = { platform: name, caption: '', status: 'draft', updated_at: now }; c.platform_posts.push(pp) }
   if (typeof patch.caption === 'string' && patch.caption !== pp.caption) {
     pp.caption = patch.caption.slice(0, 5000)
@@ -236,11 +245,13 @@ export function setPlatformPost(id: number, platform: string, patch: Partial<Pic
   if ('scheduled_at' in patch) { pp.scheduled_at = patch.scheduled_at || null; if (pp.scheduled_at) ensureScheduledOnCalendar(db, c, scheduleOf(c)) }
   if ('posted_url' in patch) pp.posted_url = patch.posted_url || null
   pp.updated_at = now
-  if (!(c.platforms ?? []).map(normPlatform).includes(name)) c.platforms = [...(c.platforms ?? []), name]
+  if (!pp.native && !(c.platforms ?? []).map(normPlatform).includes(name)) c.platforms = [...(c.platforms ?? []), name]
 
-  // The card's own status follows its platforms (only once every one has moved on).
-  const all = ownPlatforms(db, c, acct).map(p => c.platform_posts!.find(x => x.platform === p)?.status ?? 'draft')
-  if (all.length && all.every(s => s === 'posted')) {
+  // The card's own status follows its platforms (only once every one has moved on). Native ones are
+  // tracked on their own: they never hold the card back or move it.
+  const all = pp.native ? [] : ownPlatforms(db, c, acct).filter(p => !isNative(c, p)).map(p => c.platform_posts!.find(x => x.platform === p)?.status ?? 'draft')
+  if (pp.native) { /* the card's status stays as it is */ }
+  else if (all.length && all.every(s => s === 'posted')) {
     c.status = 'published'; c.published_at ??= now
     // Posted everywhere → nothing left for Cap on this card.
     for (const h of db.handoffs ?? []) if (h.content_id === id && h.status === 'open') { h.status = 'done'; h.done_at = now; h.done_by = 'posted'; h.receipt ??= 'Posted on every platform, so nothing is left to hand over.'; h.updated_at = now }

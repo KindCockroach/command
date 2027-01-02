@@ -3,6 +3,7 @@ import { openHandoff, listHandoffs } from '@/lib/handoffs'
 import { runHandoff } from '@/lib/agentRun'
 import { readDb, writeDb } from '@/lib/db'
 import { cardMediaView, startUpload, progressUpload, failUpload, discardUpload, attachMedia, removeMedia, setPlatformPost } from '@/lib/cardMedia'
+import { writeNativeCaptions } from '@/lib/nativeCaptions'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 300
@@ -75,6 +76,11 @@ export async function POST(req: NextRequest) {
     case 'platform': {
       const r = setPlatformPost(id, String(b.platform || ''), b.patch ?? {})
       return 'error' in r ? NextResponse.json(r, { status: 400 }) : NextResponse.json(r)
+    }
+    case 'native_captions': {
+      // Ed writes the Facebook, TikTok and YouTube captions for this post ({ platform } = just that one).
+      const r = await writeNativeCaptions(id, { platform: b.platform ? String(b.platform) : undefined, note: b.note ? String(b.note) : undefined })
+      return 'error' in r ? NextResponse.json(r, { status: 422 }) : NextResponse.json(r)
     }
     case 'handoffs': return NextResponse.json({ handoffs: listHandoffs({ content_id: id }) })
     default: return NextResponse.json({ error: `unknown action "${b.action}"` }, { status: 400 })

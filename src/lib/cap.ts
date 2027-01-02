@@ -24,6 +24,7 @@ import { parseReply } from './jsonkit'
 import { readDb, writeDb, createContent, type ContentPiece, type EdVerdict, type Handoff, type PlatformPost } from './db'
 import { ownPlatforms, setPlatformPost, normPlatform } from './cardMedia'
 import { craftFor } from './craft'
+import { PLATFORM_CRAFT, fitPlatform } from './platformCraft'
 import { fableText } from './fable'
 import { wellLinesFor, wellStatus } from './well'
 import { capReview } from './review'
@@ -41,9 +42,7 @@ export const writerFor = (platform: string): Writer => LONG_FORM.has(normPlatfor
 // Starting heuristics from the interview, not rules.
 const PLATFORM_STYLE: Record<string, string> = {
   Instagram: 'Instagram: can be more poetic. A first line that stops the scroll, short lines, 3-5 hashtags at the end.',
-  TikTok: 'TikTok: short. One to three lines, two or three hashtags.',
-  YouTube: 'YouTube: explanatory and actionable. Say plainly what she gets from watching and what to do next. No hashtag wall.',
-  Facebook: 'Facebook: fit the audience there, people who know her: warm, conversational, plain. Few or no hashtags.',
+  ...PLATFORM_CRAFT,   // Facebook, TikTok, YouTube (lib/platformCraft.ts)
   LinkedIn: 'LinkedIn: plain-spoken with one clear takeaway. At most 3 hashtags.',
   Pinterest: 'Pinterest: a searchable title-like first line plus one helpful sentence.',
   Medium: 'Medium: a short teaser paragraph for the story, written to make her want the whole piece.',
@@ -136,7 +135,7 @@ Reply ONLY with JSON: {"captions": {${targets.map(p => `"${p}": "..."`).join(', 
   const written: string[] = []
   const captions = await closeGaps(Object.fromEntries(targets.map(p => [p, String(parsed.captions?.[p] ?? '')])), c.account_id, topic)
   for (const p of targets) {
-    const text = (captions[p] ?? '').trim()
+    const text = fitPlatform(captions[p] ?? '', p, c.account_id)
     if (!text) continue
     const r = setPlatformPost(id, p, { caption: text, ed: null }, writer)
     if (!('error' in r)) written.push(p)
@@ -275,7 +274,7 @@ export async function runReview(h: Handoff) {
       ? { verdict: 'pass', reasons: [], notes: [...v.reasons.map(r => `Still: ${r}`), ...(v.notes ?? [])], round, checked_at: now, let_through: true }
       : { ...v, round, checked_at: now }
     if (verdict.verdict === 'pass') {
-      setPlatformPost(c.id, pp.platform, { ed: verdict, ...(slot ? { status: 'scheduled' as const, scheduled_at: slot } : {}) }, 'cap')
+      setPlatformPost(c.id, pp.platform, { ed: verdict, ...(slot && !pp.native ? { status: 'scheduled' as const, scheduled_at: slot } : {}) }, 'cap')
       confirmed.push(pp.platform + (last ? ' (let through)' : ''))
     } else {
       setPlatformPost(c.id, pp.platform, { ed: verdict }, 'cap')

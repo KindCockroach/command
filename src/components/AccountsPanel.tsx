@@ -5,6 +5,8 @@ import { setFocusCard } from '@/lib/focusCard'
 import { openRecord } from '@/lib/openRecord'
 import { OPEN_IN_ACCOUNT_EVENT } from '@/lib/openCard'
 import MusicLine from './MusicLine'
+import NativeCaptions from './NativeCaptions'
+import { withHashtags } from '@/lib/hashtags'
 import EditableSection, { rememberForUndo } from './EditableSection'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useDataChanged } from "@/lib/useDataChanged"
@@ -42,21 +44,18 @@ function cleanCaption(post: ContentPiece): string {
   return body
 }
 
-function cleanHashtags(post: ContentPiece): string {
-  let h = (post.hashtags || '').trim()
-  if (!h) return ''
-  // Comma-separated → space-separated; ensure each tag has #
-  h = h.split(/[,\s]+/).filter(Boolean).map(t => t.startsWith('#') ? t : `#${t.replace(/^#+/, '')}`).join(' ')
-  return h
-}
-
-const pasteReady = (post: ContentPiece) => [cleanCaption(post), cleanHashtags(post)].filter(Boolean).join('\n\n')
+// Jan 2: hashtags live at the end of the caption. An older card that still keeps them only in the
+// hashtags field shows (and copies) them there too, so none are lost.
+const captionWithTags = (caption: string, post: ContentPiece) => caption.trim() ? withHashtags(caption, (post.hashtags || '').replace(/,/g, ' '), 5, post.account_id) : caption
+const tagsIn = (caption: string) => (caption.match(/#[\p{L}\p{N}_]+/gu) ?? []).join(' ')
+const pasteReady = (post: ContentPiece) => captionWithTags(cleanCaption(post), post)
 
 // ── Platform preview: what the post will look like in the wild ───────────────
 export function PlatformPreviewModal({ post, account, onClose }: { post: ContentPiece; account: BrandAccount; onClose: () => void }) {
   const theme = themeFor(account.platform)
   const caption = cleanCaption(post)
-  const hashtags = cleanHashtags(post)
+  // Shown in their own color only when the caption doesn't already end with them.
+  const hashtags = tagsIn(caption) ? '' : tagsIn(pasteReady(post))
   const [copied, setCopied] = useState(false)
   const [slide, setSlide] = useState(0)
   const handle = account.handle.replace('@', '')
@@ -619,7 +618,7 @@ export function PostCard({ post, accentColor, onApprove, approving, approveNote,
 
   // Dec 8: every section edits in place (EditableSection) — no big edit mode, no scrolling to a pencil.
   const isVideoPost = post.type === 'video' || post.type === 'podcast'
-  const cardWords = () => ({ title: post.title, script: post.script ?? '', onscreen_text: post.onscreen_text ?? '', description: post.description ?? '', hashtags: post.hashtags ?? '', image_prompt: post.image_prompt ?? '', notes: post.notes ?? '' })
+  const cardWords = () => ({ title: post.title, script: post.script ?? '', onscreen_text: post.onscreen_text ?? '', description: captionWithTags(post.description ?? '', post), hashtags: post.hashtags ?? '', image_prompt: post.image_prompt ?? '', notes: post.notes ?? '' })
   const sectionSaved = (fixes?: string) => { if (fixes) setCapFixes(fixes); onChanged?.() }
 
   // Revise — Fable integrates Mandi's edits (her words win) and re-aligns the rest to the Craft Laws
@@ -1245,11 +1244,9 @@ export function PostCard({ post, accentColor, onApprove, approving, approveNote,
                   )}
                 </div>
               )}
-              <EditableSection postId={post.id} field="description" value={post.description ?? ''} accent={accentColor} learn onSaved={sectionSaved}
+              <EditableSection postId={post.id} field="description" value={captionWithTags(post.description ?? '', post)} also={v => ({ hashtags: tagsIn(v) })} accent={accentColor} learn onSaved={sectionSaved}
                 label="✅ Caption · this is what posts" placeholder="No caption yet. Click to write one, or use Fix this below." />
-              {(post.hashtags ?? '').trim() && (
-                <EditableSection postId={post.id} field="hashtags" value={post.hashtags ?? ''} accent={accentColor} proofread={false} onSaved={sectionSaved} label="# Hashtags" />
-              )}
+              <NativeCaptions post={post} mainPlatform={accounts?.find(a => a.id === post.account_id)?.platform} onChanged={onChanged} />
               {(post.description || post.onscreen_text) && (
                 <div style={{ border: '1px solid var(--border)', borderRadius: '10px', padding: '10px 11px', background: 'var(--surface)', display: 'flex', flexDirection: 'column', gap: '8px' }}>
                   <p style={{ fontSize: '9px', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.07em', color: 'var(--text-subtle)' }}>Fix this</p>

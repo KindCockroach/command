@@ -22,6 +22,7 @@ type Props = {
   proofread?: boolean           // Cap's sweep on the final save (default true)
   hint?: string                 // tiny grey line under the label
   children?: React.ReactNode    // extra row under the text (buttons that belong to this section)
+  also?: (value: string) => Record<string, string>   // other fields that follow this one on every save
   onSaved?: (fixes?: string) => void
 }
 
@@ -43,15 +44,15 @@ export function rememberForUndo(postId: number, fields: Record<string, string | 
   if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('section-undo', { detail: postId }))
 }
 
-async function patch(id: number, field: string, value: string, proofread: boolean) {
-  const r = await fetch('/api/content', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, [field]: value, ...(proofread ? { proofread: true } : {}) }) })
+async function patch(id: number, field: string, value: string, proofread: boolean, also?: Props['also']) {
+  const r = await fetch('/api/content', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, [field]: value, ...also?.(value), ...(proofread ? { proofread: true } : {}) }) })
   if (!r.ok) throw new Error(`save failed (${r.status})`)
   return r.json().catch(() => ({})) as Promise<Record<string, unknown> & { fixes?: string[] }>
 }
 
 const iconBtn: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '4px 8px', borderRadius: '6px', border: '1px solid var(--border)', background: 'var(--surface)', cursor: 'pointer', fontSize: '10px', fontWeight: 700, color: 'var(--text-muted)', flexShrink: 0, fontFamily: 'inherit' }
 
-export default function EditableSection({ postId, field, label, value, placeholder, big, copyable = true, accent = 'var(--purple)', frame = 'plain', learn, proofread = true, hint, children, onSaved }: Props) {
+export default function EditableSection({ postId, field, label, value, placeholder, big, copyable = true, accent = 'var(--purple)', frame = 'plain', learn, proofread = true, hint, children, also, onSaved }: Props) {
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(value)
   const [state, setState] = useState<'' | 'saving' | 'saved' | 'error'>('')
@@ -82,7 +83,7 @@ export default function EditableSection({ postId, field, label, value, placehold
   const quietSave = async (text: string) => {
     if (text === lastSaved.current) return
     setState('saving')
-    try { await patch(postId, field, text, false); lastSaved.current = text; setState('saved') } catch { setState('error') }
+    try { await patch(postId, field, text, false, also); lastSaved.current = text; setState('saved') } catch { setState('error') }
   }
   const onType = (text: string) => {
     setDraft(text); grow(); setState('')
@@ -102,7 +103,7 @@ export default function EditableSection({ postId, field, label, value, placehold
     if (draft === before) { setState(''); return }
     setState('saving')
     try {
-      const res = await patch(postId, field, draft, proofread)
+      const res = await patch(postId, field, draft, proofread, also)
       const final = typeof res[field] === 'string' ? res[field] as string : draft
       lastSaved.current = final; setDraft(final)
       pushUndo(before)
@@ -115,7 +116,7 @@ export default function EditableSection({ postId, field, label, value, placehold
   const cancel = async () => {
     if (timer.current) { clearTimeout(timer.current); timer.current = null }
     setEditing(false); setDraft(startVal.current)
-    if (lastSaved.current !== startVal.current) { try { await patch(postId, field, startVal.current, false); lastSaved.current = startVal.current; onSaved?.() } catch { setState('error') } }
+    if (lastSaved.current !== startVal.current) { try { await patch(postId, field, startVal.current, false, also); lastSaved.current = startVal.current; onSaved?.() } catch { setState('error') } }
     setState('')
   }
 
@@ -125,7 +126,7 @@ export default function EditableSection({ postId, field, label, value, placehold
     const prev = s[s.length - 1]
     setState('saving')
     try {
-      await patch(postId, field, prev, false)
+      await patch(postId, field, prev, false, also)
       const rest = s.slice(0, -1); writeStack(postId, field, rest); setStack(rest)
       lastSaved.current = prev; setDraft(prev); setState('saved'); setTimeout(() => setState(x => x === 'saved' ? '' : x), 2500)
       onSaved?.()

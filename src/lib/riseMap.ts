@@ -20,7 +20,7 @@ export const RISE_MAP = `THE MAP OF RISE (8 tabs across the bottom/top; each has
 
 4. PLAN: "Cap's plans, the calendar, your accounts, your goals and what's working."
    - Calendar: Cap's plan (monthly per branch → weekly cadence per account → the next two weeks of daily items). Month/Week/Day views, drag to move.
-   - Accounts: every social account and its posts (To review, ready, scheduled, posted).
+   - Accounts: every social account and its posts (To review, ready, scheduled, posted). On each card, hashtags live at the end of the caption (no separate box), and "Same post, other platforms" holds the native Facebook, TikTok and YouTube (title + description) captions she posts by hand; Ed writes them from the main caption, her own words are never written over, and marking one Posted never changes the card's own status.
    - Goals: active goals with real numbers (stepping stone + north star) and Cap's report, with the posting calendar.
    - Winners: paste the week's reel results; RISE scores each against the account's normal and says what to make more of ("Break it down", "Spin more").
    - Trends: the accounts she watches and logs herself, each with its hooks, formats, buzzwords and keywords (her writing library). What she clicks goes on Cap's list, and a pop-up lets her add a note (how to use it) that Ed follows; tap a pick on the list to edit its note. "Hooks that became posts" shows her favorited hooks that have a post written from them; tapping one opens those posts in Accounts, the ones waiting for approval first.
