@@ -86,9 +86,15 @@ export function owedWork(today = todayCT()): Owed[] {
 
 // Dec 4: posts waiting on her yes, per account. Approve sends her to that account to approve them there.
 export type PostsToApprove = { account_id: string; handle: string; count: number; questions: number; posts: { id: number; title: string; question: boolean }[] }
-// Dec 4: ONE queue in the order to approve them: on the calendar soonest first (overdue at the top),
-// then anything Cap is waiting on her for, then the rest (newest first).
-export type ApproveRow = { id: number; title: string; account_id: string; handle: string; date: string | null; waiting: boolean; question: boolean; why: string }
+// Jan 2 (Mandi): ONE queue, most urgent first: on the calendar, soonest first (overdue at the top) →
+// Cap is waiting on her, or the post has a question → posts RISE wrote from its scheduled sweeps of
+// her notes → everything else that isn't on the calendar. Newest first inside the last three.
+const SWEEP_SOURCES = new Set(['notes-sweep', 'notes-ideas', 'daily-notes', 'notes'])
+/** Written by a scheduled sweep of her notes? Before Jan 2 the morning sweep saved its cards as plain
+ *  'commander', the same as ones she made by hand, so those are told apart by the sweep's own 11:30 UTC run. */
+export const fromNoteSweep = (c: { river_source?: string; created_at?: string }) =>
+  SWEEP_SOURCES.has(c.river_source ?? '') || (c.river_source === 'commander' && /T11:(3\d|4[0-4]):/.test(c.created_at ?? ''))
+export type ApproveRow = { id: number; title: string; account_id: string; handle: string; date: string | null; waiting: boolean; question: boolean; sweep: boolean; why: string }
 export function approveQueue(): ApproveRow[] {
   const db = readDb()
   const live = new Map((db.brand_accounts ?? []).filter(a => (a.status === 'active' || a.status === 'restricted') && !a.mirrors_account_id && a.id !== 'aimomatwork').map(a => [a.id, a.handle]))
@@ -100,11 +106,12 @@ export function approveQueue(): ApproveRow[] {
     const date = due.get(c.id) ?? (c.scheduled_at ? c.scheduled_at.slice(0, 10) : null)
     const waiting = waitingOn.has(c.id)
     const question = (c.open_questions?.length ?? 0) > 0
+    const sweep = fromNoteSweep(c)
     const nd = (x: string) => new Date(x + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })
-    const why = date ? (date < today ? `Overdue (was due ${nd(date)})` : date === today ? 'Due today' : `Due ${nd(date)}`) : waiting ? 'Cap is waiting on you' : question ? 'Has a question for you' : 'Not on the calendar yet'
-    return { id: c.id, title: c.title || 'Untitled', account_id: c.account_id!, handle: live.get(c.account_id!)!, date, waiting, question, why }
+    const why = date ? (date < today ? `Overdue (was due ${nd(date)})` : date === today ? 'Due today' : `Due ${nd(date)}`) : waiting ? 'Cap is waiting on you' : question ? 'Has a question for you' : sweep ? 'From your notes · not on the calendar yet' : 'Not on the calendar yet'
+    return { id: c.id, title: c.title || 'Untitled', account_id: c.account_id!, handle: live.get(c.account_id!)!, date, waiting, question, sweep, why }
   })
-  const rank = (r: ApproveRow) => r.date ? 0 : r.waiting ? 1 : r.question ? 2 : 3
+  const rank = (r: ApproveRow) => r.date ? 0 : r.waiting ? 1 : r.question ? 2 : r.sweep ? 3 : 4
   return rows.sort((a, b) => rank(a) - rank(b) || (a.date ?? '').localeCompare(b.date ?? '') || b.id - a.id)
 }
 export function postsToApprove(): PostsToApprove[] {

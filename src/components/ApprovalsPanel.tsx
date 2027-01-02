@@ -129,12 +129,12 @@ export default function ApprovalsPanel({ board }: { board?: BoardPart } = {}) {
         ? <PlanBriefCard key={it.id} b={it.brief}>{controls(it)}</PlanBriefCard>
         : <div key={it.id} className="ap-g">{row(it)}</div>)}
 
-      {/* Dec 4: posts to approve, IN ORDER (calendar soonest/overdue → Cap waiting → the rest). Each row
+      {/* Dec 4: posts to approve, IN ORDER (calendar soonest/overdue → waiting on her → from her notes → the rest). Each row
           opens right here (12-11: components/ApprovePost.tsx); the chips open an account's whole To review list. */}
       {(d.queue ?? []).length > 0 && (
         <div className="ap-g">
           <p className="ap-gh">Posts to approve · {(d.queue ?? []).length} · in order</p>
-          <span className="ap-d">Top of the list goes out soonest. Open one to read it, then approve, decline or improve it right here. Approved posts go to Content Day.</span>
+          <span className="ap-d">Most urgent first: what’s due soonest, then anything waiting on your answer, then posts from your notes, then the rest. Open one to read it, then approve, decline or improve it right here. Approved posts go to Content Day.</span>
           {(d.queue ?? []).slice(0, qShown).map(postRow)}
           {(d.queue ?? []).length > qShown && <button type="button" className="ap-ghost" style={{ alignSelf: 'flex-start', marginTop: 6 }} onClick={() => setQShown(x => x + 20)}>Show {Math.min(20, (d.queue ?? []).length - qShown)} more</button>}
           <div className="ap-row" style={{ marginTop: 10 }}>

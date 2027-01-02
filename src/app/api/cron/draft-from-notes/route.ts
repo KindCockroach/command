@@ -77,7 +77,7 @@ async function run(req: NextRequest) {
 
       const compRes = await fetch(`${base}/api/commander`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mode: 'compose', shreds }),
+        body: JSON.stringify({ mode: 'compose', shreds, from: 'notes-sweep' }),
       })
       const comp = await compRes.json().catch(() => ({}))
       const posts = Array.isArray(comp.created) ? comp.created.map((c: { id: number; handle: string }) => ({ id: c.id, handle: c.handle })) : []

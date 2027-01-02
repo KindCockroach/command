@@ -124,7 +124,7 @@ Return ONLY valid JSON: { "title": "short internal title", "onscreen_text": "the
           hashtags: parsed.hashtags || '',
           image_prompt: parsed.image_prompt || '',
           open_questions: [],
-          river_source: 'commander',
+          river_source: body.from === 'notes-sweep' ? 'notes-sweep' : 'commander',   // Approve ranks the sweep's posts higher (lib/approvals.ts)
           source_context: s.source_quote ?? s.point ?? '',
         })
         created.push({ id: c.id, account_id: acct.id, handle: acct.handle, title: c.title })
